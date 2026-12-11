@@ -25,9 +25,6 @@
 #include <semaphore.h>
 #include <sys/time.h>
 #include <time.h>
-#ifdef __PS3__
-#include <sys/sys_time.h>
-#endif
 
 #include "SDL_thread.h"
 #include "SDL_timer.h"
@@ -104,7 +101,7 @@ int SDL_SemWaitTimeout(SDL_sem *sem, Uint32 timeout)
 {
     int retval = 0;
 #ifdef HAVE_SEM_TIMEDWAIT
-#if !defined(HAVE_CLOCK_GETTIME) && !defined(__PS3__)
+#ifndef HAVE_CLOCK_GETTIME
     struct timeval now;
 #endif
     struct timespec ts_timeout;
@@ -135,14 +132,6 @@ int SDL_SemWaitTimeout(SDL_sem *sem, Uint32 timeout)
     /* Add our timeout to current time */
     ts_timeout.tv_nsec += (timeout % 1000) * 1000000;
     ts_timeout.tv_sec += timeout / 1000;
-#elif defined(__PS3__)
-    {
-        sys_time_sec_t sec;
-        sys_time_nsec_t nsec;
-        sys_time_get_current_time(&sec, &nsec);
-        ts_timeout.tv_sec = (time_t)sec + (timeout / 1000);
-        ts_timeout.tv_nsec = (long)nsec + (timeout % 1000) * 1000000;
-    }
 #else
     gettimeofday(&now, NULL);
 

@@ -190,6 +190,9 @@
 #elif defined(_GAMING_XBOX_SCARLETT)
 #undef __XBOXSERIES__
 #define __XBOXSERIES__ 1
+#elif defined(_XBOX_VER) && defined(_M_PPC) /* Xbox 360 XDK */
+#undef __XBOX360__
+#define __XBOX360__ 1
 #else
 #undef __WINDOWS__
 #define __WINDOWS__ 1
@@ -199,13 +202,6 @@
 #if defined(__WINDOWS__)
 #undef __WIN32__
 #define __WIN32__ 1
-#endif
-/* Xbox 360 (XDK): the compiler defines _WIN32, _M_PPC and _XBOX_VER. The XDK
-   provides a Win32 subset through <xtl.h>, so __WIN32__ stays defined and
-   __XBOX360__ is used to leave out the parts that only exist on desktop Windows. */
-#if (defined(_XBOX_VER) && defined(_M_PPC)) || defined(XBOX_360)
-#undef __XBOX360__
-#define __XBOX360__ 1
 #endif
 /* This is to support generic "any GDK" separate from a platform-specific GDK */
 #if defined(__WINGDK__) || defined(__XBOXONE__) || defined(__XBOXSERIES__)

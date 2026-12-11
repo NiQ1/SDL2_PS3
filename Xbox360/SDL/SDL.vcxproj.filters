@@ -10,12 +10,6 @@
     <Filter Include="Header Files\audio\xbox360">
       <UniqueIdentifier>{95d70e2c-9b4c-576c-85b1-8d706ff554b3}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Header Files\core">
-      <UniqueIdentifier>{2752f244-2732-544b-ad6d-c1cb9a16aed8}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Header Files\core\windows">
-      <UniqueIdentifier>{360d6f52-33b8-5537-932f-a2ebb3b8e400}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Header Files\events">
       <UniqueIdentifier>{67f61376-0a98-52c8-bf14-54709d34c14f}</UniqueIdentifier>
     </Filter>
@@ -100,8 +94,8 @@
     <Filter Include="Source Files\core">
       <UniqueIdentifier>{11f5f8da-ccd0-5b41-af2b-cfb60b176196}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\core\windows">
-      <UniqueIdentifier>{3695a180-849b-58cc-ab6d-435093ebc32a}</UniqueIdentifier>
+    <Filter Include="Source Files\core\xbox360">
+      <UniqueIdentifier>{131b43d4-416f-5055-8540-d88d668fdec0}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files\cpuinfo">
       <UniqueIdentifier>{f3bf785b-a212-500e-aa2c-4a97e7d00a69}</UniqueIdentifier>
@@ -142,8 +136,8 @@
     <Filter Include="Source Files\loadso">
       <UniqueIdentifier>{6fa32fae-631f-55f9-8315-791951475c45}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\loadso\windows">
-      <UniqueIdentifier>{851df11e-f11c-50a1-8dc8-a442927f13c4}</UniqueIdentifier>
+    <Filter Include="Source Files\loadso\dummy">
+      <UniqueIdentifier>{fa365d72-2858-588a-a925-84e61aca026d}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files\locale">
       <UniqueIdentifier>{c2495591-b32e-53f7-975e-fb361925f0f8}</UniqueIdentifier>
@@ -255,8 +249,8 @@
     <ClCompile Include="..\..\src\audio\xbox360\SDL_xbox360audio.c">
       <Filter>Source Files\audio\xbox360</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\core\windows\SDL_windows.c">
-      <Filter>Source Files\core\windows</Filter>
+    <ClCompile Include="..\..\src\core\xbox360\SDL_xbox360.c">
+      <Filter>Source Files\core\xbox360</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\cpuinfo\SDL_cpuinfo.c">
       <Filter>Source Files\cpuinfo</Filter>
@@ -384,8 +378,8 @@
     <ClCompile Include="..\..\src\libm\s_tan.c">
       <Filter>Source Files\libm</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\loadso\windows\SDL_sysloadso.c">
-      <Filter>Source Files\loadso\windows</Filter>
+    <ClCompile Include="..\..\src\loadso\dummy\SDL_sysloadso.c">
+      <Filter>Source Files\loadso\dummy</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\locale\SDL_locale.c">
       <Filter>Source Files\locale</Filter>
@@ -886,21 +880,6 @@
     </ClInclude>
     <ClInclude Include="..\..\src\audio\xbox360\SDL_xbox360audio.h">
       <Filter>Header Files\audio\xbox360</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\src\core\windows\SDL_directx.h">
-      <Filter>Header Files\core\windows</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\src\core\windows\SDL_hid.h">
-      <Filter>Header Files\core\windows</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\src\core\windows\SDL_immdevice.h">
-      <Filter>Header Files\core\windows</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\src\core\windows\SDL_windows.h">
-      <Filter>Header Files\core\windows</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\src\core\windows\SDL_xinput.h">
-      <Filter>Header Files\core\windows</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\events\SDL_clipboardevents_c.h">
       <Filter>Header Files\events</Filter>

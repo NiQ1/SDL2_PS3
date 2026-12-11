@@ -41,7 +41,7 @@ extern "C" {
 
 
 /* Platform specific functions for Windows */
-#if (defined(__WIN32__) || defined(__GDK__)) && !defined(__XBOX360__)
+#if defined(__WIN32__) || defined(__GDK__)
 	
 typedef void (SDLCALL * SDL_WindowsMessageHook)(void *userdata, void *hWnd, unsigned int message, Uint64 wParam, Sint64 lParam);
 
@@ -55,9 +55,9 @@ typedef void (SDLCALL * SDL_WindowsMessageHook)(void *userdata, void *hWnd, unsi
  */
 extern DECLSPEC void SDLCALL SDL_SetWindowsMessageHook(SDL_WindowsMessageHook callback, void *userdata);
 
-#endif /* defined(__WIN32__) || defined(__GDK__) && !__XBOX360__ */
+#endif /* defined(__WIN32__) || defined(__GDK__) */
 
-#if (defined(__WIN32__) || defined(__WINGDK__)) && !defined(__XBOX360__)
+#if defined(__WIN32__) || defined(__WINGDK__)
 
 /**
  * Get the D3D9 adapter index that matches the specified display index.
@@ -106,9 +106,9 @@ typedef struct ID3D11Device ID3D11Device;
  */
 extern DECLSPEC ID3D11Device* SDLCALL SDL_RenderGetD3D11Device(SDL_Renderer * renderer);
 
-#endif /* defined(__WIN32__) || defined(__WINGDK__) && !__XBOX360__ */
+#endif /* defined(__WIN32__) || defined(__WINGDK__) */
 
-#if (defined(__WIN32__) || defined(__GDK__)) && !defined(__XBOX360__)
+#if defined(__WIN32__) || defined(__GDK__)
 
 typedef struct ID3D12Device ID3D12Device;
 
@@ -126,9 +126,9 @@ typedef struct ID3D12Device ID3D12Device;
  */
 extern DECLSPEC ID3D12Device* SDLCALL SDL_RenderGetD3D12Device(SDL_Renderer* renderer);
 
-#endif /* defined(__WIN32__) || defined(__GDK__) && !__XBOX360__ */
+#endif /* defined(__WIN32__) || defined(__GDK__) */
 
-#if (defined(__WIN32__) || defined(__WINGDK__)) && !defined(__XBOX360__)
+#if defined(__WIN32__) || defined(__WINGDK__)
 
 /**
  * Get the DXGI Adapter and Output indices for the specified display index.
@@ -150,7 +150,7 @@ extern DECLSPEC ID3D12Device* SDLCALL SDL_RenderGetD3D12Device(SDL_Renderer* ren
  */
 extern DECLSPEC SDL_bool SDLCALL SDL_DXGIGetOutputInfo( int displayIndex, int *adapterIndex, int *outputIndex );
 
-#endif /* defined(__WIN32__) || defined(__WINGDK__) && !__XBOX360__ */
+#endif /* defined(__WIN32__) || defined(__WINGDK__) */
 
 /* Platform specific functions for Linux */
 #ifdef __LINUX__

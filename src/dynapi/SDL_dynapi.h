@@ -71,7 +71,7 @@
 #define SDL_DYNAMIC_API 0 /* devkitARM doesn't support dynamic linking */
 #elif defined(DYNAPI_NEEDS_DLOPEN) && !defined(HAVE_DLOPEN)
 #define SDL_DYNAMIC_API 0 /* we need dlopen(), but don't have it.... */
-#elif (defined(_XBOX_VER) && defined(_M_PPC)) || defined(XBOX_360) /* Xbox 360: the XDK only supports static linking (SDL_platform.h isn't included yet) */
+#elif defined(_XBOX_VER) && defined(_M_PPC) /* Xbox 360: the XDK only supports static linking */
 #define SDL_DYNAMIC_API 0
 #endif
 

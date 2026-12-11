@@ -22,12 +22,12 @@
 
 #include "SDL_atomic.h"
 
-#if defined(__XBOX360__)
-/* The XDK provides the Interlocked functions as compiler intrinsics, but on the
-   Xbox 360 they don't imply any memory barrier, so wrap them in lwsync to get the
-   full barrier semantics SDL's atomics promise. These helpers must be defined
-   before the _Interlocked* names below are redirected to them. */
-#include "../core/windows/SDL_windows.h"
+#if defined(_MSC_VER) && defined(_M_PPC)
+/* MSVC on PowerPC (Xbox 360): the Interlocked functions are compiler
+   intrinsics, but they don't imply any memory barrier, so wrap them in lwsync
+   to get the full barrier semantics SDL's atomics promise. These helpers must
+   be defined before the _Interlocked* names below are redirected to them. */
+#include <xtl.h>
 #include <PPCIntrinsics.h>
 
 static SDL_INLINE long X360_InterlockedCompareExchange(volatile long *dst, long exchange, long comparand)

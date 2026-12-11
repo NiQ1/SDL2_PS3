@@ -29,14 +29,8 @@
 #include <pthread_np.h>
 #endif
 
-#ifndef __PS3__
 #include <signal.h>
-#endif
 #include <errno.h>
-
-#ifdef __PS3__
-#include <sys/ppu_thread.h>
-#endif
 
 #ifdef __LINUX__
 #include <sys/time.h>
@@ -66,7 +60,7 @@
 #endif
 
 
-#if !defined(__NACL__) && !defined(__PS3__)
+#ifndef __NACL__
 /* List of signals to mask in the subthreads */
 static const int sig_list[] = {
     SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGALRM, SIGTERM, SIGCHLD, SIGWINCH,
@@ -117,12 +111,6 @@ int SDL_SYS_CreateThread(SDL_Thread *thread)
     if (thread->stacksize) {
         pthread_attr_setstacksize(&type, thread->stacksize);
     }
-#ifdef __PS3__
-    else {
-        /* The default PPU thread stack is too small for most SDL threads */
-        pthread_attr_setstacksize(&type, 128 * 1024);
-    }
-#endif
 
     /* Create the thread and go! */
     if (pthread_create(&thread->handle, &type, RunThread, thread) != 0) {
@@ -134,10 +122,10 @@ int SDL_SYS_CreateThread(SDL_Thread *thread)
 
 void SDL_SYS_SetupThread(const char *name)
 {
-#if !defined(__NACL__) && !defined(__PS3__)
+#if !defined(__NACL__)
     int i;
     sigset_t mask;
-#endif /* !__NACL__ && !__PS3__ */
+#endif /* !__NACL__ */
 
     if (name) {
 #if (defined(__MACOSX__) || defined(__IPHONEOS__) || defined(__LINUX__) || defined(__ANDROID__)) && defined(HAVE_DLOPEN)
@@ -173,15 +161,15 @@ void SDL_SYS_SetupThread(const char *name)
 #endif
     }
 
-   /* NativeClient and the PS3 don't support signals.*/
-#if !defined(__NACL__) && !defined(__PS3__)
+   /* NativeClient does not yet support signals.*/
+#if !defined(__NACL__)
     /* Mask asynchronous signals for this thread */
     sigemptyset(&mask);
     for (i = 0; sig_list[i]; ++i) {
         sigaddset(&mask, sig_list[i]);
     }
     pthread_sigmask(SIG_BLOCK, &mask, 0);
-#endif /* !__NACL__ && !__PS3__ */
+#endif /* !__NACL__ */
 
 
 #ifdef PTHREAD_CANCEL_ASYNCHRONOUS
@@ -202,32 +190,6 @@ int SDL_SYS_SetThreadPriority(SDL_ThreadPriority priority)
 {
 #if defined(__NACL__) || defined(__RISCOS__) || defined(__OS2__)
     /* FIXME: Setting thread priority does not seem to be supported in NACL */
-    return 0;
-#elif defined(__PS3__)
-    /* PPU thread priorities go from 0 (highest) to 3071 (lowest), and the main
-       thread usually runs at 1000. pthreads on the PS3 are PPU threads, so this
-       sets the priority of the calling thread directly. */
-    sys_ppu_thread_t thread_id;
-    int value;
-
-    switch (priority) {
-    case SDL_THREAD_PRIORITY_LOW:
-        value = 1500;
-        break;
-    case SDL_THREAD_PRIORITY_HIGH:
-        value = 900;
-        break;
-    case SDL_THREAD_PRIORITY_TIME_CRITICAL:
-        value = 500;
-        break;
-    default:
-        value = 1000;
-        break;
-    }
-    if (sys_ppu_thread_get_id(&thread_id) != CELL_OK ||
-        sys_ppu_thread_set_priority(thread_id, value) != CELL_OK) {
-        return SDL_SetError("sys_ppu_thread_set_priority() failed");
-    }
     return 0;
 #else
     struct sched_param sched;

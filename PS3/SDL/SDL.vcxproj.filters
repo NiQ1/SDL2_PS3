@@ -58,8 +58,11 @@
     <Filter Include="Header Files\thread">
       <UniqueIdentifier>{8aaf9d08-7f1c-5d16-af1a-691d260eafc7}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Header Files\thread\pthread">
-      <UniqueIdentifier>{d1b4ef5a-3398-5f61-968d-7764bdcf528e}</UniqueIdentifier>
+    <Filter Include="Header Files\thread\generic">
+      <UniqueIdentifier>{996593ab-2faf-5b1e-b23c-255f08af2ad7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\thread\ps3">
+      <UniqueIdentifier>{d4bae106-e477-54dd-8345-470bfd6a9d79}</UniqueIdentifier>
     </Filter>
     <Filter Include="Header Files\timer">
       <UniqueIdentifier>{e3d58de1-9259-5275-baa9-93c7e46d3cc5}</UniqueIdentifier>
@@ -163,8 +166,11 @@
     <Filter Include="Source Files\thread">
       <UniqueIdentifier>{9938012a-0ea1-5d61-baeb-248d5578ba57}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\thread\pthread">
-      <UniqueIdentifier>{c0b50d46-abb6-539b-88db-64c1345631de}</UniqueIdentifier>
+    <Filter Include="Source Files\thread\generic">
+      <UniqueIdentifier>{d44cd69d-b25b-5ab7-9296-d24f383f6230}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\thread\ps3">
+      <UniqueIdentifier>{48f965be-8103-59d4-845b-6f16dbe685e8}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files\timer">
       <UniqueIdentifier>{d889f107-ccf6-5d40-9296-e8e0fafe7d59}</UniqueIdentifier>
@@ -447,20 +453,20 @@
     <ClCompile Include="..\..\src\thread\SDL_thread.c">
       <Filter>Source Files\thread</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\thread\pthread\SDL_syscond.c">
-      <Filter>Source Files\thread\pthread</Filter>
+    <ClCompile Include="..\..\src\thread\generic\SDL_syscond.c">
+      <Filter>Source Files\thread\generic</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\thread\pthread\SDL_sysmutex.c">
-      <Filter>Source Files\thread\pthread</Filter>
+    <ClCompile Include="..\..\src\thread\generic\SDL_systls.c">
+      <Filter>Source Files\thread\generic</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\thread\pthread\SDL_syssem.c">
-      <Filter>Source Files\thread\pthread</Filter>
+    <ClCompile Include="..\..\src\thread\ps3\SDL_sysmutex.c">
+      <Filter>Source Files\thread\ps3</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\thread\pthread\SDL_systhread.c">
-      <Filter>Source Files\thread\pthread</Filter>
+    <ClCompile Include="..\..\src\thread\ps3\SDL_syssem.c">
+      <Filter>Source Files\thread\ps3</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\thread\pthread\SDL_systls.c">
-      <Filter>Source Files\thread\pthread</Filter>
+    <ClCompile Include="..\..\src\thread\ps3\SDL_systhread.c">
+      <Filter>Source Files\thread\ps3</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\timer\SDL_timer.c">
       <Filter>Source Files\timer</Filter>
@@ -501,9 +507,6 @@
     <ClCompile Include="..\..\src\video\SDL_clipboard.c">
       <Filter>Source Files\video</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\video\SDL_egl.c">
-      <Filter>Source Files\video</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\src\video\SDL_fillrect.c">
       <Filter>Source Files\video</Filter>
     </ClCompile>
@@ -523,9 +526,6 @@
       <Filter>Source Files\video</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\video\SDL_video.c">
-      <Filter>Source Files\video</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\src\video\SDL_vulkan_utils.c">
       <Filter>Source Files\video</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\video\SDL_yuv.c">
@@ -1040,11 +1040,17 @@
     <ClInclude Include="..\..\src\thread\SDL_thread_c.h">
       <Filter>Header Files\thread</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\src\thread\pthread\SDL_sysmutex_c.h">
-      <Filter>Header Files\thread\pthread</Filter>
+    <ClInclude Include="..\..\src\thread\generic\SDL_syscond_c.h">
+      <Filter>Header Files\thread\generic</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\src\thread\pthread\SDL_systhread_c.h">
-      <Filter>Header Files\thread\pthread</Filter>
+    <ClInclude Include="..\..\src\thread\generic\SDL_sysmutex_c.h">
+      <Filter>Header Files\thread\generic</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\thread\generic\SDL_systhread_c.h">
+      <Filter>Header Files\thread\generic</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\thread\ps3\SDL_systhread_c.h">
+      <Filter>Header Files\thread\ps3</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\timer\SDL_timer_c.h">
       <Filter>Header Files\timer</Filter>

@@ -118,11 +118,7 @@
 #ifndef NOMINMAX   /* don't define min() and max(). */
 #define NOMINMAX
 #endif
-#if defined(__XBOX360__)
-#include <xtl.h>
-#else
 #include <windows.h>
-#endif
 #endif
 
 #ifndef GLAPI

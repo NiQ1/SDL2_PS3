@@ -31,7 +31,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #ifdef __PS3__
-#include <unistd.h> /* stat() */
+#include <unistd.h> /* the Cell SDK declares stat() here */
 #endif
 #endif
 
@@ -48,10 +48,7 @@ static Uint64 GetFileModificationTime(const char *file)
 {
     Uint64 modification_time = 0;
 
-#if defined(__XBOX360__)
-    /* There's no Steam on the Xbox 360 */
-    (void)file;
-#elif defined(__WIN32__)
+#ifdef __WIN32__
     WCHAR *wFile = WIN_UTF8ToStringW(file);
     if (wFile) {
         HANDLE hFile = CreateFileW(wFile, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);

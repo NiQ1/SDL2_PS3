@@ -22,9 +22,6 @@
 
 #include <sys/time.h>
 #include <time.h>
-#ifdef __PS3__
-#include <sys/sys_time.h>
-#endif
 #include <unistd.h>
 #include <errno.h>
 #include <pthread.h>
@@ -97,7 +94,7 @@ int SDL_CondBroadcast(SDL_cond *cond)
 int SDL_CondWaitTimeout(SDL_cond *cond, SDL_mutex *mutex, Uint32 ms)
 {
     int retval;
-#if !defined(HAVE_CLOCK_GETTIME) && !defined(__PS3__)
+#ifndef HAVE_CLOCK_GETTIME
     struct timeval delta;
 #endif
     struct timespec abstime;
@@ -111,14 +108,6 @@ int SDL_CondWaitTimeout(SDL_cond *cond, SDL_mutex *mutex, Uint32 ms)
 
     abstime.tv_nsec += (ms % 1000) * 1000000;
     abstime.tv_sec += ms / 1000;
-#elif defined(__PS3__)
-    {
-        sys_time_sec_t sec;
-        sys_time_nsec_t nsec;
-        sys_time_get_current_time(&sec, &nsec);
-        abstime.tv_sec = (time_t)sec + (ms / 1000);
-        abstime.tv_nsec = (long)nsec + (ms % 1000) * 1000000;
-    }
 #else
     gettimeofday(&delta, NULL);
 

@@ -35,7 +35,7 @@
 #endif
 
 /* Include system network headers */
-#if defined(XBOX_360) || (defined(_XBOX_VER) && defined(_M_PPC))
+#if defined(_XBOX_VER) && defined(_M_PPC)
 /* Xbox 360: Winsock through the XDK's XNet stack */
 #define SDLNET_XBOX360 1
 #define __USE_W32_SOCKETS
