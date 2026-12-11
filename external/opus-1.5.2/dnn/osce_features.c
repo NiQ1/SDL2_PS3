@@ -193,9 +193,9 @@ static void apply_filterbank(float *x_out, float *x_in, const int *center_bins, 
 
 static void mag_spec_320_onesided(float *out, float *in)
 {
-    celt_assert(OSCE_SPEC_WINDOW_SIZE == 320);
     kiss_fft_cpx buffer[OSCE_SPEC_WINDOW_SIZE];
     int k;
+    celt_assert(OSCE_SPEC_WINDOW_SIZE == 320);
     forward_transform(buffer, in);
 
     for (k = 0; k < OSCE_SPEC_NUM_FREQS; k++)
@@ -278,10 +278,10 @@ static void calculate_acorr(float *acorr, float *signal, int lag)
 
     for (k = -2; k <= 2; k++)
     {
-        acorr[k+2] = 0;
         float xx = 0;
         float xy = 0;
         float yy = 0;
+        acorr[k+2] = 0;
         for (n = 0; n < 80; n++)
         {
             /* obviously wasteful -> fix later */

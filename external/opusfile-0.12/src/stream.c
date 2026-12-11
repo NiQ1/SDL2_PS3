@@ -267,7 +267,24 @@ static const OpusFileCallbacks OP_UNSEEKABLE_FILE_CALLBACKS={
 
 # define WIN32_LEAN_AND_MEAN
 # define WIN32_EXTRA_LEAN
+# if defined(_XBOX) || defined(XBOX_360)
+# include <xtl.h>
+
+#define FILE_TYPE_UNKNOWN 0x0000
+#define FILE_TYPE_CHAR    0x0002
+#define FILE_TYPE_DISK    0x0001
+#define FILE_TYPE_PIPE    0x0003
+#define FILE_TYPE_REMOTE  0x8000
+
+// Xbox only support regular, disk files
+static __inline DWORD GetFileType(HANDLE hFile)
+{
+	return FILE_TYPE_DISK;
+}
+
+# else
 # include <windows.h>
+# endif
 
 static const OpusFileCallbacks *op_get_file_callbacks(FILE *_fp){
   intptr_t h_file;

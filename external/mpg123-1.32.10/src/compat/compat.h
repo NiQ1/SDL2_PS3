@@ -46,7 +46,9 @@
 #ifdef HAVE_SYS_TYPES_H
 #include <sys/types.h>
 #endif
+#ifdef HAVE_INTTYPES_H
 #include <inttypes.h>
+#endif
 #include <stdint.h>
 /* We want SIZE_MAX, etc. */
 #include <limits.h>

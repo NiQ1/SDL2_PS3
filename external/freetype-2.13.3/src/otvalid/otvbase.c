@@ -62,7 +62,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -300,7 +300,7 @@
     OTV_LIMIT_CHECK( 4 );
 
     if ( FT_NEXT_USHORT( p ) != 1 )  /* majorVersion */
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
 
     version = FT_NEXT_USHORT( p );   /* minorVersion */
 
@@ -317,7 +317,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_OPTIONAL_OFFSET( HorizAxis );

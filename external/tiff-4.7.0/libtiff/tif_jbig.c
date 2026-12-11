@@ -231,3 +231,5 @@ int TIFFInitJBIG(TIFF *tif, int scheme)
 }
 
 #endif /* JBIG_SUPPORT */
+
+void tif_jbig_dummy() {}

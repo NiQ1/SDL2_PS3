@@ -19,6 +19,7 @@
   3. This notice may not be removed or altered from any source distribution.
 */
 #include "SDL_mixer.h"
+#include "SDL_mixer_conf.h" /* MUSIC_* backend selection */
 
 #ifndef MUSIC_H_
 #define MUSIC_H_

@@ -326,7 +326,7 @@ FT_BEGIN_HEADER
 
 #define FT_ASSERT( condition )  do { } while ( 0 )
 
-#define FT_THROW( e )  FT_ERR_CAT( FT_ERR_PREFIX, e )
+//#define FT_THROW( e )  FT_ERR_CAT( FT_ERR_PREFIX, e )
 
 #endif /* !FT_DEBUG_LEVEL_ERROR */
 

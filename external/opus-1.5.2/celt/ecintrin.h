@@ -48,7 +48,7 @@
 /*Count leading zeros.
   This macro should only be used for implementing ec_ilog(), if it is defined.
   All other code should use EC_ILOG() instead.*/
-#if defined(_MSC_VER) && (_MSC_VER >= 1400)
+#if defined(_MSC_VER) && (_MSC_VER >= 1400) && !defined(_XBOX) && !defined(XBOX_360)
 #if defined(_MSC_VER) && (_MSC_VER >= 1910)
 # include <intrin0.h> /* Improve compiler throughput. */
 #else

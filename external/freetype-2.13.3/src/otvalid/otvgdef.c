@@ -63,7 +63,7 @@
 
     otv_Coverage_validate( Coverage, otvalid, (FT_Int)GlyphCount );
     if ( GlyphCount != otv_Coverage_get_count( Coverage ) )
-      FT_INVALID_DATA;
+      OTV_INVALID_DATA;
 
     OTV_LIMIT_CHECK( GlyphCount * 2 );
 
@@ -126,7 +126,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -208,7 +208,7 @@
     OTV_LIMIT_CHECK( 4 );
 
     if ( FT_NEXT_USHORT( p ) != 1 )  /* majorVersion */
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
 
     version = FT_NEXT_USHORT( p );   /* minorVersion */
 
@@ -246,7 +246,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     otvalid->glyph_count = glyph_count;

@@ -38,6 +38,9 @@
 #include <winnls.h>
 #include <shlwapi.h>
 #endif
+#if defined(_XBOX) || defined(XBOX_360)
+#include <xtl.h>
+#endif
 
 #include "../common/debug.h"
 
@@ -46,6 +49,7 @@
 char *INT123_compat_getenv(const char* name)
 {
 	char *ret = NULL;
+#if !defined(__PS3__) && !defined(_XBOX) && !defined(XBOX_360)
 #ifdef WANT_WIN32_UNICODE
 	wchar_t *env;
 	wchar_t *wname = NULL;
@@ -56,10 +60,10 @@ char *INT123_compat_getenv(const char* name)
 		if(env)
 			INT123_win32_wide_utf8(env, &ret, NULL);
 	}
-#elif !defined __PS3__
 	ret = getenv(name);
 	if(ret)
 		ret = INT123_compat_strdup(ret);
+#endif
 #endif
 	return ret;
 }
@@ -284,7 +288,7 @@ int INT123_compat_isdir(const char *path)
 struct compat_dir
 {
 	char *path;
-#ifdef WANT_WIN32_UNICODE
+#if defined(WANT_WIN32_UNICODE) || defined(_XBOX) || defined(XBOX_360)
 	int gotone; /* Got a result stored from FindFirstFileW. */
 	WIN32_FIND_DATAW d;
 	HANDLE ffn;
@@ -295,6 +299,7 @@ struct compat_dir
 
 struct compat_dir* INT123_compat_diropen(char *path)
 {
+#if !defined(_XBOX) && !defined(XBOX_360)
 	struct compat_dir *cd;
 	if(!path)
 		return NULL;
@@ -341,10 +346,14 @@ struct compat_dir* INT123_compat_diropen(char *path)
 		}
 	}
 	return cd;
+#else
+	return NULL;
+#endif
 }
 
 void INT123_compat_dirclose(struct compat_dir *cd)
 {
+#if !defined(_XBOX) && !defined(XBOX_360)
 	if(cd)
 	{
 		free(cd->path);
@@ -355,10 +364,12 @@ void INT123_compat_dirclose(struct compat_dir *cd)
 #endif
 		free(cd);
 	}
+#endif
 }
 
 char* INT123_compat_nextfile(struct compat_dir *cd)
 {
+#if !defined(_XBOX) && !defined(XBOX_360)
 	if(!cd)
 		return NULL;
 #ifdef WANT_WIN32_UNICODE
@@ -388,11 +399,13 @@ char* INT123_compat_nextfile(struct compat_dir *cd)
 		}
 	}
 #endif
+#endif
 	return NULL;
 }
 
 char* INT123_compat_nextdir(struct compat_dir *cd)
 {
+#if !defined(_XBOX) && !defined(XBOX_360)
 	if(!cd)
 		return NULL;
 #ifdef WANT_WIN32_UNICODE
@@ -422,6 +435,7 @@ char* INT123_compat_nextdir(struct compat_dir *cd)
 		}
 	}
 #endif
+#endif
 	return NULL;
 }
 
@@ -445,11 +459,12 @@ char* INT123_compat_nextdir(struct compat_dir *cd)
 size_t INT123_unintr_write(int fd, void const *buffer, size_t bytes)
 {
 	size_t written = 0;
+	ptrdiff_t part = 0;
 	errno = 0;
 	while(bytes)
 	{
 		errno = 0;
-		ptrdiff_t part = write(fd, (char*)buffer+written, bytes);
+		part = write(fd, (char*)buffer+written, bytes);
 		// Just on short writes, we do not abort. Only when
 		// there was no successful operation (even zero write) at all.
 		// Any other error than EINTR ends things here.
@@ -473,11 +488,12 @@ size_t INT123_unintr_write(int fd, void const *buffer, size_t bytes)
 size_t INT123_unintr_read(int fd, void *buffer, size_t bytes)
 {
 	size_t got = 0;
+	ptrdiff_t part = 0;
 	errno = 0;
 	while(bytes)
 	{
 		errno = 0;
-		ptrdiff_t part = read(fd, (char*)buffer+got, bytes);
+		part = read(fd, (char*)buffer+got, bytes);
 		if(part > 0) // == 0 is end of file
 		{
 			bytes -= part;
@@ -496,11 +512,12 @@ size_t INT123_unintr_read(int fd, void *buffer, size_t bytes)
 size_t INT123_unintr_fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream)
 {
 	size_t written = 0;
+	size_t part = 0;
 	errno = 0;
 	while(size && nmemb)
 	{
 		errno = 0;
-		size_t part = fwrite((char*)ptr+written*size, size, nmemb, stream);
+		part = fwrite((char*)ptr+written*size, size, nmemb, stream);
 		if(part > 0)
 		{
 			nmemb   -= part;

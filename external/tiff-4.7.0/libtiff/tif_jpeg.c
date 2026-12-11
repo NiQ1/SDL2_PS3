@@ -2896,3 +2896,5 @@ int TIFFInitJPEG(TIFF *tif, int scheme)
     return 1;
 }
 #endif /* JPEG_SUPPORT */
+
+void tif_jpeg_dummy() {}

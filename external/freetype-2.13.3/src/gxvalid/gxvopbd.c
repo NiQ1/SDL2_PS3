@@ -190,12 +190,12 @@
     /* only 0x00010000 is defined (1996) */
     GXV_TRACE(( "(version=0x%08lx)\n", version ));
     if ( 0x00010000UL != version )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     /* only values 0 and 1 are defined (1996) */
     GXV_TRACE(( "(format=0x%04x)\n", GXV_OPBD_DATA( format ) ));
     if ( 0x0001 < GXV_OPBD_DATA( format ) )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     gxvalid->lookupval_sign   = GXV_LOOKUPVALUE_UNSIGNED;
     gxvalid->lookupval_func   = gxv_opbd_LookupValue_validate;
@@ -208,7 +208,7 @@
     {
       GXV_TRACE((
         "found overlap between LookupTable and opbd_value array\n" ));
-      FT_INVALID_OFFSET;
+      GXV_INVALID_OFFSET;
     }
 
     FT_TRACE4(( "\n" ));

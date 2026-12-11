@@ -31,7 +31,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#if !defined(_XBOX) && !defined(XBOX_360)
 #include <unistd.h>
+#endif
 #include "kiss_fft.h"
 #include "common.h"
 #include <math.h>

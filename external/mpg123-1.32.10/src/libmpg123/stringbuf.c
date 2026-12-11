@@ -217,10 +217,11 @@ size_t attribute_align_arg mpg123_strlen(mpg123_string *sb, int utf8)
 
 int attribute_align_arg mpg123_chomp_string(mpg123_string *sb)
 {
+	char* c = NULL;
 	if(!sb || !sb->fill) return 0;
 
 	/* Ensure that it is zero-terminated. */
-	char *c = sb->p+sb->fill-1;
+	c = sb->p+sb->fill-1;
 	*c = 0;
 	for(; c >= sb->p; --c)
 	{

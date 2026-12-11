@@ -44,10 +44,13 @@
 #ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4132)
+#define CONST_DECL extern
+#else
+#define CONST_DECL static
 #endif
-static const TIFFFieldArray tiffFieldArray;
-static const TIFFFieldArray exifFieldArray;
-static const TIFFFieldArray gpsFieldArray;
+CONST_DECL const TIFFFieldArray tiffFieldArray;
+CONST_DECL const TIFFFieldArray exifFieldArray;
+CONST_DECL const TIFFFieldArray gpsFieldArray;
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
@@ -793,7 +796,7 @@ int TIFFFieldSetGetCountSize(const TIFFField *fip)
 
 const TIFFField *TIFFFindField(TIFF *tif, uint32_t tag, TIFFDataType dt)
 {
-    TIFFField key = {0, 0, 0, TIFF_NOTYPE, 0, 0, 0, 0, 0, 0, NULL, NULL};
+    TIFFField key = {0, 0, 0, TIFF_NOTYPE, 0, (TIFFSetGetFieldType)0, (TIFFSetGetFieldType)0, 0, 0, 0, NULL, NULL};
     TIFFField *pkey = &key;
     const TIFFField **ret;
     if (tif->tif_foundfield && tif->tif_foundfield->field_tag == tag &&
@@ -817,7 +820,7 @@ const TIFFField *TIFFFindField(TIFF *tif, uint32_t tag, TIFFDataType dt)
 static const TIFFField *_TIFFFindFieldByName(TIFF *tif, const char *field_name,
                                              TIFFDataType dt)
 {
-    TIFFField key = {0, 0, 0, TIFF_NOTYPE, 0, 0, 0, 0, 0, 0, NULL, NULL};
+    TIFFField key = {0, 0, 0, TIFF_NOTYPE, 0, (TIFFSetGetFieldType)0, (TIFFSetGetFieldType)0, 0, 0, 0, NULL, NULL};
     TIFFField *pkey = &key;
     const TIFFField **ret;
     if (tif->tif_foundfield &&

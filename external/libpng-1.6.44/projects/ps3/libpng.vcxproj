@@ -65,6 +65,7 @@
     <ClInclude Include="..\..\pngdebug.h" />
     <ClInclude Include="..\..\pnginfo.h" />
     <ClInclude Include="..\..\pnglibconf.h" />
+    <ClInclude Include="..\..\pnglibconf.ps3.h" />
     <ClInclude Include="..\..\pngpriv.h" />
     <ClInclude Include="..\..\pngstruct.h" />
   </ItemGroup>
@@ -85,8 +86,6 @@
     <ClCompile Include="..\..\pngwrite.c" />
     <ClCompile Include="..\..\pngwtran.c" />
     <ClCompile Include="..\..\pngwutil.c" />
-    <ClCompile Include="..\..\powerpc\filter_vsx_intrinsics.c" />
-    <ClCompile Include="..\..\powerpc\powerpc_init.c" />
   </ItemGroup>
   <Import Condition="'$(ConfigurationType)' == 'Makefile' and Exists('$(VCTargetsPath)\Platforms\$(Platform)\SCE.Makefile.$(Platform).targets')" Project="$(VCTargetsPath)\Platforms\$(Platform)\SCE.Makefile.$(Platform).targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

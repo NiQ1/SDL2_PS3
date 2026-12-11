@@ -69,19 +69,22 @@
 
 
     if ( transform->a <= 0 || transform->d <= 0 )
-      return FT_THROW( Invalid_Size_Handle );
+      //return FT_THROW( Invalid_Size_Handle );
+	  return CF2_Err_Invalid_Size_Handle;
 
     FT_ASSERT( unitsPerEm > 0 );
     FT_ASSERT( transform->b == 0 && transform->c == 0 );
     FT_ASSERT( transform->tx == 0 && transform->ty == 0 );
 
     if ( unitsPerEm > 0x7FFF )
-      return FT_THROW( Glyph_Too_Big );
+      //return FT_THROW( Glyph_Too_Big );
+	  return CF2_Err_Glyph_Too_Big;
 
     maxScale = FT_DivFix( CF2_MAX_SIZE, cf2_intToFixed( unitsPerEm ) );
 
     if ( transform->a > maxScale || transform->d > maxScale )
-      return FT_THROW( Glyph_Too_Big );
+      //return FT_THROW( Glyph_Too_Big );
+	  return CF2_Err_Glyph_Too_Big;
 
     return FT_Err_Ok;
   }
@@ -321,7 +324,8 @@
     {
       FT_ERROR(( "cf2_decoder_parse_charstrings (Type 1): "
                  "SubFont missing. Use `t1_make_subfont' first\n" ));
-      return FT_THROW( Invalid_Table );
+      //return FT_THROW( Invalid_Table );
+	  return CF2_Err_Invalid_Table;
     }
 
     memory = decoder->builder.memory;
@@ -337,7 +341,8 @@
 
       if ( FT_ALLOC( decoder->cf2_instance->data,
                      sizeof ( CF2_FontRec ) ) )
-        return FT_THROW( Out_Of_Memory );
+        //return FT_THROW( Out_Of_Memory );
+		return CF2_Err_Out_Of_Memory;
 
       font = (CF2_Font)decoder->cf2_instance->data;
 
@@ -432,7 +437,8 @@
 
       error2 = cf2_getGlyphOutline( font, &buf, &transform, &glyphWidth );
       if ( error2 )
-        return FT_ERR( Invalid_File_Format );
+        //return FT_ERR( Invalid_File_Format );
+		return CF2_Err_Invalid_File_Format;
 
       cf2_setGlyphWidth( &font->outline, glyphWidth );
 
@@ -680,7 +686,8 @@
     {
       gid = cff_lookup_glyph_by_stdcharcode( decoder->cff, code );
       if ( gid < 0 )
-        return FT_THROW( Invalid_Glyph_Format );
+        //return FT_THROW( Invalid_Glyph_Format );
+		return CF2_Err_Invalid_Glyph_Format;
     }
 
     error = decoder->get_glyph_callback( (TT_Face)decoder->builder.face,

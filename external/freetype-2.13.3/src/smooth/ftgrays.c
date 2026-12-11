@@ -1719,7 +1719,8 @@ typedef ptrdiff_t  FT_PtrDist;
     }
     else
     {
-      error = FT_THROW( Raster_Overflow );
+      //error = FT_THROW( Raster_Overflow );
+	  error = Smooth_Err_Raster_Overflow;
 
       FT_TRACE7(( "band [%d..%d]: to be bisected\n",
                   ras.min_ey, ras.max_ey ));
@@ -1945,7 +1946,8 @@ typedef ptrdiff_t  FT_PtrDist;
         if ( i == 0 )
         {
           FT_TRACE7(( "gray_convert_glyph: rotten glyph\n" ));
-          return FT_THROW( Raster_Overflow );
+          //return FT_THROW( Raster_Overflow );
+		  return Smooth_Err_Raster_Overflow;
         }
 
         band++;
@@ -1971,25 +1973,30 @@ typedef ptrdiff_t  FT_PtrDist;
 
 
     if ( !raster )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return Smooth_Err_Invalid_Argument;
 
     /* this version does not support monochrome rendering */
     if ( !( params->flags & FT_RASTER_FLAG_AA ) )
-      return FT_THROW( Cannot_Render_Glyph );
+      //return FT_THROW( Cannot_Render_Glyph );
+	  return Smooth_Err_Cannot_Render_Glyph;
 
     if ( !outline )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return Smooth_Err_Invalid_Outline;
 
     /* return immediately if the outline is empty */
     if ( outline->n_points == 0 || outline->n_contours == 0 )
       return Smooth_Err_Ok;
 
     if ( !outline->contours || !outline->points )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return Smooth_Err_Invalid_Outline;
 
     if ( outline->n_points !=
            outline->contours[outline->n_contours - 1] + 1 )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return Smooth_Err_Invalid_Outline;
 
     ras.outline = *outline;
 
@@ -2007,14 +2014,16 @@ typedef ptrdiff_t  FT_PtrDist;
     {
       /* if direct mode is not set, we must have a target bitmap */
       if ( !target_map )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return Smooth_Err_Invalid_Argument;
 
       /* nothing to do */
       if ( !target_map->width || !target_map->rows )
         return Smooth_Err_Ok;
 
       if ( !target_map->buffer )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return Smooth_Err_Invalid_Argument;
 
       if ( target_map->pitch < 0 )
         ras.target.origin = target_map->buffer;

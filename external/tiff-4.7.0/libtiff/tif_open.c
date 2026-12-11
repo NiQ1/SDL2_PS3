@@ -163,6 +163,7 @@ static void _TIFFEmitErrorAboveMaxCumulatedMemAlloc(TIFF *tif,
 /** malloc() version that takes into account memory-specific open options */
 void *_TIFFmallocExt(TIFF *tif, tmsize_t s)
 {
+	void* ptr = NULL;
     if (tif != NULL && tif->tif_max_single_mem_alloc > 0 &&
         s > tif->tif_max_single_mem_alloc)
     {
@@ -178,7 +179,7 @@ void *_TIFFmallocExt(TIFF *tif, tmsize_t s)
             _TIFFEmitErrorAboveMaxCumulatedMemAlloc(tif, "_TIFFmallocExt", s);
             return NULL;
         }
-        void *ptr = _TIFFmalloc(LEADING_AREA_TO_STORE_ALLOC_SIZE + s);
+        ptr = _TIFFmalloc(LEADING_AREA_TO_STORE_ALLOC_SIZE + s);
         if (!ptr)
             return NULL;
         tif->tif_cur_cumulated_mem_alloc += s;
@@ -191,6 +192,7 @@ void *_TIFFmallocExt(TIFF *tif, tmsize_t s)
 /** calloc() version that takes into account memory-specific open options */
 void *_TIFFcallocExt(TIFF *tif, tmsize_t nmemb, tmsize_t siz)
 {
+	void* ptr = NULL;
     if (nmemb <= 0 || siz <= 0 || nmemb > TIFF_TMSIZE_T_MAX / siz)
         return NULL;
     if (tif != NULL && tif->tif_max_single_mem_alloc > 0)
@@ -212,7 +214,7 @@ void *_TIFFcallocExt(TIFF *tif, tmsize_t nmemb, tmsize_t siz)
             _TIFFEmitErrorAboveMaxCumulatedMemAlloc(tif, "_TIFFcallocExt", s);
             return NULL;
         }
-        void *ptr = _TIFFcalloc(LEADING_AREA_TO_STORE_ALLOC_SIZE + s, 1);
+        ptr = _TIFFcalloc(LEADING_AREA_TO_STORE_ALLOC_SIZE + s, 1);
         if (!ptr)
             return NULL;
         tif->tif_cur_cumulated_mem_alloc += s;
@@ -225,6 +227,7 @@ void *_TIFFcallocExt(TIFF *tif, tmsize_t nmemb, tmsize_t siz)
 /** realloc() version that takes into account memory-specific open options */
 void *_TIFFreallocExt(TIFF *tif, void *p, tmsize_t s)
 {
+	void* newPtr = NULL;
     if (tif != NULL && tif->tif_max_single_mem_alloc > 0 &&
         s > tif->tif_max_single_mem_alloc)
     {
@@ -250,7 +253,7 @@ void *_TIFFreallocExt(TIFF *tif, void *p, tmsize_t s)
                                                     s - oldSize);
             return NULL;
         }
-        void *newPtr =
+        newPtr =
             _TIFFrealloc(oldPtr, LEADING_AREA_TO_STORE_ALLOC_SIZE + s);
         if (newPtr == NULL)
             return NULL;
@@ -299,6 +302,8 @@ TIFF *TIFFClientOpenExt(const char *name, const char *mode,
     TIFF *tif;
     int m;
     const char *cp;
+	tmsize_t size_to_alloc = 0;
+    TIFFHeaderUnion tif_header_swapped;
 
     /* The following are configuration checks. They should be redundant, but
      * should not compile to any actual code in an optimised release build
@@ -331,7 +336,7 @@ TIFF *TIFFClientOpenExt(const char *name, const char *mode,
     m = _TIFFgetMode(opts, clientdata, mode, module);
     if (m == -1)
         goto bad2;
-    tmsize_t size_to_alloc = (tmsize_t)(sizeof(TIFF) + strlen(name) + 1);
+    size_to_alloc = (tmsize_t)(sizeof(TIFF) + strlen(name) + 1);
     if (opts && opts->max_single_mem_alloc > 0 &&
         size_to_alloc > opts->max_single_mem_alloc)
     {
@@ -558,7 +563,6 @@ TIFF *TIFFClientOpenExt(const char *name, const char *mode,
         tif->tif_header.common.tiff_magic =
             (tif->tif_flags & TIFF_SWAB) ? TIFF_BIGENDIAN : TIFF_LITTLEENDIAN;
 #endif
-        TIFFHeaderUnion tif_header_swapped;
         if (!(tif->tif_flags & TIFF_BIGTIFF))
         {
             tif->tif_header.common.tiff_version = TIFF_VERSION_CLASSIC;

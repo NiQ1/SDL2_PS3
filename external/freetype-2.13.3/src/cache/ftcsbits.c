@@ -113,7 +113,8 @@
     if ( gindex - gnode->gindex >= snode->count )
     {
       FT_ERROR(( "ftc_snode_load: invalid glyph index" ));
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FTC_Err_Invalid_Argument;
     }
 
     sbit  = snode->sbits + ( gindex - gnode->gindex );
@@ -194,7 +195,8 @@
     /* we mark unloaded glyphs with `sbit.buffer == 0' */
     /* and `width == 255', `height == 0'               */
     /*                                                 */
-    if ( error && FT_ERR_NEQ( error, Out_Of_Memory ) )
+    //if ( error && FT_ERR_NEQ( error, Out_Of_Memory ) )
+	if (error && error != FTC_Err_Out_Of_Memory)
     {
     BadGlyph:
       sbit->width  = 255;
@@ -228,7 +230,8 @@
     total = clazz->family_get_count( family, cache->manager );
     if ( total == 0 || gindex >= total )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FTC_Err_Invalid_Argument;
       goto Exit;
     }
 

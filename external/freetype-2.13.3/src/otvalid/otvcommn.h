@@ -66,8 +66,10 @@ FT_BEGIN_HEADER
 
 
 #undef  FT_INVALID_
+//#define FT_INVALID_( _error )                                     \
+//          ft_validator_error( otvalid->root, FT_THROW( _error ) )
 #define FT_INVALID_( _error )                                     \
-          ft_validator_error( otvalid->root, FT_THROW( _error ) )
+          ft_validator_error( otvalid->root, _error )
 
 #define OTV_OPTIONAL_TABLE( _table )  FT_UShort  _table;      \
                                       FT_Bytes   _table ## _p
@@ -90,7 +92,7 @@ FT_BEGIN_HEADER
 #define OTV_LIMIT_CHECK( _count )                      \
           FT_BEGIN_STMNT                               \
             if ( p + (_count) > otvalid->root->limit ) \
-              FT_INVALID_TOO_SHORT;                    \
+              OTV_INVALID_TOO_SHORT;                   \
           FT_END_STMNT
 
 #define OTV_SIZE_CHECK( _size )                                     \
@@ -98,7 +100,7 @@ FT_BEGIN_HEADER
             if ( _size > 0 && _size < table_size )                  \
             {                                                       \
               if ( otvalid->root->level == FT_VALIDATE_PARANOID )   \
-                FT_INVALID_OFFSET;                                  \
+                OTV_INVALID_OFFSET;                                 \
               else                                                  \
               {                                                     \
                 /* strip off `const' */                             \
@@ -121,7 +123,7 @@ FT_BEGIN_HEADER
             if ( _size > 0 && _size < table_size )                  \
             {                                                       \
               if ( otvalid->root->level == FT_VALIDATE_PARANOID )   \
-                FT_INVALID_OFFSET;                                  \
+                OTV_INVALID_OFFSET;                                 \
               else                                                  \
               {                                                     \
                 /* strip off `const' */                             \

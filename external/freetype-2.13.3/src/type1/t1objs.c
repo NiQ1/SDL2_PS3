@@ -338,7 +338,8 @@
     if ( !psaux )
     {
       FT_ERROR(( "T1_Face_Init: cannot access `psaux' module\n" ));
-      error = FT_THROW( Missing_Module );
+      //error = FT_THROW( Missing_Module );
+	  error = T1_Err_Missing_Module;
       goto Exit;
     }
 
@@ -364,7 +365,8 @@
     if ( ( face_index & 0xFFFF ) > 0 )
     {
       FT_ERROR(( "T1_Face_Init: invalid face index\n" ));
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = T1_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -530,9 +532,12 @@
         charmap.encoding    = FT_ENCODING_UNICODE;
 
         error = FT_CMap_New( cmap_classes->unicode, NULL, &charmap, NULL );
+        //if ( error                                      &&
+        //     FT_ERR_NEQ( error, No_Unicode_Glyph_Name ) &&
+        //     FT_ERR_NEQ( error, Unimplemented_Feature ) )
         if ( error                                      &&
-             FT_ERR_NEQ( error, No_Unicode_Glyph_Name ) &&
-             FT_ERR_NEQ( error, Unimplemented_Feature ) )
+             error != T1_Err_No_Unicode_Glyph_Name      &&
+             error != T1_Err_Unimplemented_Feature )
           goto Exit;
         error = FT_Err_Ok;
 

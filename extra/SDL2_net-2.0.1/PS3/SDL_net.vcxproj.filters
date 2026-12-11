@@ -31,8 +31,5 @@
     <ClCompile Include="..\SDLnetUDP.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\showinterfaces.c">
-      <Filter>Source Files</Filter>
-    </ClCompile>
   </ItemGroup>
 </Project>

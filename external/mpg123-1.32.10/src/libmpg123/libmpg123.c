@@ -503,12 +503,13 @@ int attribute_align_arg mpg123_eq2(mpg123_handle *mh, int channel, int band, dou
 
 int attribute_align_arg mpg123_eq_bands(mpg123_handle *mh, int channel, int a, int b, double factor)
 {
+	int ret;
+	int n;
 	if(mh == NULL) return MPG123_BAD_HANDLE;
 #ifndef NO_EQUALIZER
-	int ret;
 	// Always count up.
 	if(a>b){ int s=a; a=b; b=s; }
-	for(int n=a; n<=b; ++n)
+	for(n=a; n<=b; ++n)
 		if( (ret=mpg123_eq(mh, channel, n, factor)) != MPG123_OK )
 			return ret;
 #endif
@@ -517,11 +518,12 @@ int attribute_align_arg mpg123_eq_bands(mpg123_handle *mh, int channel, int a, i
 
 int attribute_align_arg mpg123_eq_change(mpg123_handle *mh, int channel, int a, int b, double db)
 {
+	int band;
 	if(mh == NULL) return MPG123_BAD_HANDLE;
 #ifndef NO_EQUALIZER
 	// Always count up.
 	if(a>b){ int s=a; a=b; b=s; }
-	for(int band=a; band<=b; ++band)
+	for(band=a; band<=b; ++band)
 	{
 		if(band < 0 || band > 31){ mh->err = MPG123_BAD_BAND; return MPG123_ERR; }
 		if(channel & MPG123_LEFT)
@@ -572,13 +574,14 @@ double attribute_align_arg mpg123_geteq2(mpg123_handle *mh, int channel, int ban
 /* plain file access, no http! */
 int attribute_align_arg mpg123_open(mpg123_handle *mh, const char *path)
 {
+	int ret;
 	if(mh == NULL) return MPG123_BAD_HANDLE;
 
 	mpg123_close(mh);
 	if(!path)
 		return MPG123_ERR;
 	// sets callbacks, only allocating wrapperdata handle if internal callbacks involved
-	int ret = INT123_wrap_open( mh, NULL, path, -1
+	ret = INT123_wrap_open( mh, NULL, path, -1
 	,	mh->p.timeout, mh->p.flags & MPG123_QUIET );
 	if(!ret)
 		ret = INT123_open_stream_handle(mh, mh->wrapperdata);
@@ -592,10 +595,11 @@ int attribute_align_arg mpg123_open(mpg123_handle *mh, const char *path)
 // int64_t internally.
 static int INT123_open_fixed_pre(mpg123_handle *mh, int channels, int encoding)
 {
+	int err;
 	if(!mh)
 		return MPG123_BAD_HANDLE;
 	mh->p.flags |= MPG123_NO_FRANKENSTEIN;
-	int err = mpg123_format_none(mh);
+	err = mpg123_format_none(mh);
 	if(err == MPG123_OK)
 		err = mpg123_format2(mh, 0, channels, encoding);
 	return err;
@@ -603,10 +607,11 @@ static int INT123_open_fixed_pre(mpg123_handle *mh, int channels, int encoding)
 
 static int INT123_open_fixed_post(mpg123_handle *mh, int channels, int encoding)
 {
+	long rate;
+	int err;
 	if(!mh)
 		return MPG123_BAD_HANDLE;
-	long rate;
-	int err = mpg123_getformat(mh, &rate, &channels, &encoding);
+	err = mpg123_getformat(mh, &rate, &channels, &encoding);
 	if(err == MPG123_OK)
 		err = mpg123_format_none(mh);
 	if(err == MPG123_OK)
@@ -637,12 +642,13 @@ int attribute_align_arg mpg123_open_fixed( mpg123_handle *mh, const char *path
 
 int attribute_align_arg mpg123_open_fd(mpg123_handle *mh, int fd)
 {
+	int ret;
 	if(mh == NULL) return MPG123_BAD_HANDLE;
 
 	mpg123_close(mh);
 	if(fd < 0)
 		return MPG123_ERR;
-	int ret = INT123_wrap_open( mh, NULL, NULL, fd
+	ret = INT123_wrap_open( mh, NULL, NULL, fd
 	,	mh->p.timeout, mh->p.flags & MPG123_QUIET );
 	if(!ret)
 		ret = INT123_open_stream_handle(mh, mh->wrapperdata);
@@ -652,10 +658,10 @@ int attribute_align_arg mpg123_open_fd(mpg123_handle *mh, int fd)
 
 int attribute_align_arg mpg123_open_handle(mpg123_handle *mh, void *iohandle)
 {
+	int ret;
 	if(mh == NULL) return MPG123_BAD_HANDLE;
 
 	mpg123_close(mh);
-	int ret;
 #ifndef PORTABLE_API
 	ret = INT123_wrap_open( mh, iohandle, NULL, -1
 	,	mh->p.timeout, mh->p.flags & MPG123_QUIET );

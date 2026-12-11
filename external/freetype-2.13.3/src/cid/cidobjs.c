@@ -314,7 +314,8 @@
       if ( !psaux )
       {
         FT_ERROR(( "cid_face_init: cannot access `psaux' module\n" ));
-        error = FT_THROW( Missing_Module );
+        //error = FT_THROW( Missing_Module );
+		error = CID_Err_Missing_Module;
         goto Exit;
       }
 
@@ -349,7 +350,8 @@
     if ( ( face_index & 0xFFFF ) != 0 )
     {
       FT_ERROR(( "cid_face_init: invalid face index\n" ));
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = CID_Err_Invalid_Argument;
       goto Exit;
     }
 

@@ -325,7 +325,8 @@
 
       if ( oldsize == bigsize )
       {
-        error = FT_THROW( Out_Of_Memory );
+        //error = FT_THROW( Out_Of_Memory );
+		error = BDF_Err_Out_Of_Memory;
         goto Exit;
       }
       else if ( newsize < oldsize || newsize > bigsize )
@@ -441,7 +442,8 @@
     /* this, so an error is signaled.                                 */
     if ( separators == NULL || *separators == 0 )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = BDF_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -534,7 +536,8 @@
 
     if ( callback == NULL )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = BDF_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -589,7 +592,8 @@
           /* last line in file doesn't end in \r or \n; */
           /* ignore it then exit                        */
           if ( lineno == 1 )
-            error = FT_THROW( Missing_Startfont_Field );
+            //error = FT_THROW( Missing_Startfont_Field );
+			error = BDF_Err_Missing_Startfont_Field;
           break;
         }
 
@@ -603,11 +607,13 @@
           if ( buf_size >= 65536UL )  /* limit ourselves to 64KByte */
           {
             if ( lineno == 1 )
-              error = FT_THROW( Missing_Startfont_Field );
+              //error = FT_THROW( Missing_Startfont_Field );
+			  error = BDF_Err_Missing_Startfont_Field;
             else
             {
               FT_ERROR(( "bdf_readstream_: " ERRMSG6, lineno ));
-              error = FT_THROW( Invalid_Argument );
+              //error = FT_THROW( Invalid_Argument );
+			  error = BDF_Err_Invalid_Argument;
             }
             goto Exit;
           }
@@ -984,7 +990,8 @@
 
     if ( font == NULL || font->name == NULL || font->name[0] == 0 )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = BDF_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -999,7 +1006,8 @@
     if ( len >= 256 )
     {
       FT_ERROR(( "bdf_set_default_spacing_: " ERRMSG7, lineno ));
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = BDF_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1234,7 +1242,8 @@
       if ( !fp->value.atom )
       {
         FT_ERROR(( "bdf_add_property_: " ERRMSG8, lineno, "SPACING" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = BDF_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -1330,7 +1339,8 @@
       if ( _bdf_strncmp( line, "CHARS", 5 ) != 0 )
       {
         FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG1, lineno, "CHARS" ));
-        error = FT_THROW( Missing_Chars_Field );
+        //error = FT_THROW( Missing_Chars_Field );
+		error = BDF_Err_Missing_Chars_Field;
         goto Exit;
       }
 
@@ -1355,7 +1365,8 @@
       if ( p->cnt >= 0x110000UL )
       {
         FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG5, lineno, "CHARS" ));
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = BDF_Err_Invalid_Argument;
         goto Exit;
       }
 
@@ -1374,7 +1385,8 @@
       {
         /* Missing ENDCHAR field. */
         FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG1, lineno, "ENDCHAR" ));
-        error = FT_THROW( Corrupted_Font_Glyphs );
+        //error = FT_THROW( Corrupted_Font_Glyphs );
+		error = BDF_Err_Corrupted_Font_Glyphs;
         goto Exit;
       }
 
@@ -1413,7 +1425,8 @@
       {
         /* Missing ENDCHAR field. */
         FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG1, lineno, "ENDCHAR" ));
-        error = FT_THROW( Missing_Startchar_Field );
+        //error = FT_THROW( Missing_Startchar_Field );
+		error = BDF_Err_Missing_Startchar_Field;
         goto Exit;
       }
 
@@ -1432,7 +1445,8 @@
       if ( !s )
       {
         FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG8, lineno, "STARTCHAR" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = BDF_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -1453,7 +1467,8 @@
       {
         /* Missing STARTCHAR field. */
         FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG1, lineno, "STARTCHAR" ));
-        error = FT_THROW( Missing_Startchar_Field );
+        //error = FT_THROW( Missing_Startchar_Field );
+		error = BDF_Err_Missing_Startchar_Field;
         goto Exit;
       }
 
@@ -1712,7 +1727,8 @@
       {
         /* Missing BBX field. */
         FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG1, lineno, "BBX" ));
-        error = FT_THROW( Missing_Bbx_Field );
+        //error = FT_THROW( Missing_Bbx_Field );
+		error = BDF_Err_Missing_Bbx_Field;
         goto Exit;
       }
 
@@ -1723,7 +1739,8 @@
       if ( glyph->bpr > 0xFFFFU || bitmap_size > 0xFFFFU )
       {
         FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG4, lineno ));
-        error = FT_THROW( Bbx_Too_Big );
+        //error = FT_THROW( Bbx_Too_Big );
+		error = BDF_Err_Bbx_Too_Big;
         goto Exit;
       }
       else
@@ -1739,13 +1756,15 @@
     }
 
     FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG9, lineno ));
-    error = FT_THROW( Invalid_File_Format );
+    //error = FT_THROW( Invalid_File_Format );
+	error = BDF_Err_Invalid_File_Format;
     goto Exit;
 
   Missing_Encoding:
     /* Missing ENCODING field. */
     FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG1, lineno, "ENCODING" ));
-    error = FT_THROW( Missing_Encoding_Field );
+    //error = FT_THROW( Missing_Encoding_Field );
+	error = BDF_Err_Missing_Encoding_Field;
 
   Exit:
     if ( error && ( p->flags & BDF_GLYPH_ ) )
@@ -1911,7 +1930,8 @@
       {
         /* we don't emit an error message since this code gets */
         /* explicitly caught one level higher                  */
-        error = FT_THROW( Missing_Startfont_Field );
+        //error = FT_THROW( Missing_Startfont_Field );
+		error = BDF_Err_Missing_Startfont_Field;
         goto Exit;
       }
 
@@ -1960,7 +1980,8 @@
       {
         /* Missing the FONTBOUNDINGBOX field. */
         FT_ERROR(( "bdf_parse_start_: " ERRMSG1, lineno, "FONTBOUNDINGBOX" ));
-        error = FT_THROW( Missing_Fontboundingbox_Field );
+        //error = FT_THROW( Missing_Fontboundingbox_Field );
+		error = BDF_Err_Missing_Fontboundingbox_Field;
         goto Exit;
       }
 
@@ -1976,7 +1997,8 @@
         p->font->props_size = 0;
 
         FT_ERROR(( "bdf_parse_glyphs_: " ERRMSG5, lineno, "STARTPROPERTIES" ));
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = BDF_Err_Invalid_Argument;
         goto Exit;
       }
 
@@ -1999,7 +2021,8 @@
       {
         /* Missing the SIZE field. */
         FT_ERROR(( "bdf_parse_start_: " ERRMSG1, lineno, "SIZE" ));
-        error = FT_THROW( Missing_Size_Field );
+        //error = FT_THROW( Missing_Size_Field );
+		error = BDF_Err_Missing_Size_Field;
         goto Exit;
       }
 
@@ -2036,7 +2059,8 @@
       if ( !s )
       {
         FT_ERROR(( "bdf_parse_start_: " ERRMSG8, lineno, "FONT" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = BDF_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -2064,7 +2088,8 @@
       {
         /* Missing the FONT field. */
         FT_ERROR(( "bdf_parse_start_: " ERRMSG1, lineno, "FONT" ));
-        error = FT_THROW( Missing_Font_Field );
+        //error = FT_THROW( Missing_Font_Field );
+		error = BDF_Err_Missing_Font_Field;
         goto Exit;
       }
 
@@ -2115,7 +2140,8 @@
       {
         /* Missing the FONTBOUNDINGBOX field. */
         FT_ERROR(( "bdf_parse_start_: " ERRMSG1, lineno, "FONTBOUNDINGBOX" ));
-        error = FT_THROW( Missing_Fontboundingbox_Field );
+        //error = FT_THROW( Missing_Fontboundingbox_Field );
+		error = BDF_Err_Missing_Fontboundingbox_Field;
         goto Exit;
       }
 
@@ -2145,7 +2171,8 @@
     }
 
     FT_ERROR(( "bdf_parse_start_: " ERRMSG9, lineno ));
-    error = FT_THROW( Invalid_File_Format );
+    //error = FT_THROW( Invalid_File_Format );
+	error = BDF_Err_Invalid_File_Format;
 
   Exit:
     return error;
@@ -2255,20 +2282,23 @@
       {
         /* Error happened while parsing header. */
         FT_ERROR(( "bdf_load_font: " ERRMSG2, lineno ));
-        error = FT_THROW( Corrupted_Font_Header );
+        //error = FT_THROW( Corrupted_Font_Header );
+		error = BDF_Err_Corrupted_Font_Header;
         goto Fail;
       }
       else
       {
         /* Error happened when parsing glyphs. */
         FT_ERROR(( "bdf_load_font: " ERRMSG3, lineno ));
-        error = FT_THROW( Corrupted_Font_Glyphs );
+        //error = FT_THROW( Corrupted_Font_Glyphs );
+		error = BDF_Err_Corrupted_Font_Glyphs;
         goto Fail;
       }
     }
 
     if ( !p->font && !error )
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = BDF_Err_Invalid_File_Format;
 
     *font = p->font;
 

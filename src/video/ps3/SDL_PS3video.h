@@ -1,39 +1,37 @@
 /*
-    SDL - Simple DirectMedia Layer
-    Copyright (C) 1997-2010 Sam Lantinga
+  Simple DirectMedia Layer
+  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
 
-    This library is free software; you can redistribute it and/or
-    modify it under the terms of the GNU Lesser General Public
-    License as published by the Free Software Foundation; either
-    version 2.1 of the License, or (at your option) any later version.
+  This software is provided 'as-is', without any express or implied
+  warranty.  In no event will the authors be held liable for any damages
+  arising from the use of this software.
 
-    This library is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-    Lesser General Public License for more details.
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
 
-    You should have received a copy of the GNU Lesser General Public
-    License along with this library; if not, write to the Free Software
-    Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-
-    Sam Lantinga
-    slouken@libsdl.org
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
 */
-#include "SDL_config.h"
+#include "../../SDL_internal.h"
 
-#ifndef _SDL_PS3video_h
-#define _SDL_PS3video_h
+#ifndef SDL_PS3video_h_
+#define SDL_PS3video_h_
 
 #include "../SDL_sysvideo.h"
 
 #include <cell/gcm.h>
- #include <sysutil/sysutil_sysparam.h>
+#include <sysutil/sysutil_sysparam.h>
 
 /* Debugging
  * 0: No debug messages
  * 1: Video debug messages
- * 2: SPE debug messages
- * 3: Memory adresses
+ * 2: More video debug messages
  */
 #if defined(DEBUG) || defined(_DEBUG)
 #define VIDEO_DEBUG_LEVEL 1
@@ -41,31 +39,30 @@
 #define VIDEO_DEBUG_LEVEL 0
 #endif
 
-#ifdef VIDEO_DEBUG_LEVEL
-#define deprintf( level, fmt, args... ) \
-    do \
-{ \
-    if ( (unsigned)(level) <= VIDEO_DEBUG_LEVEL ) \
-    { \
-        fprintf( stdout, fmt, ##args ); \
-        fflush( stdout ); \
-    } \
-} while ( 0 )
-#else
-#define deprintf( level, fmt, args... )
-#endif
+#define deprintf(level, ...)                      \
+    do {                                          \
+        if ((unsigned)(level) <= VIDEO_DEBUG_LEVEL) { \
+            SDL_Log(__VA_ARGS__);                 \
+        }                                         \
+    } while (0)
+
+/* Number of RSX display buffers to flip between */
+#define PS3_NUM_DISPLAY_BUFFERS 2
 
 /* Private RSX data */
 typedef struct SDL_DeviceData
 {
-    // Context to keep track of the RSX buffer.
-    CellGcmContextData *_CommandBuffer;
+    /* Context to keep track of the RSX command buffer */
+    CellGcmContextData *gcm_context;
+    void *io_buffer; /* main memory shared with the RSX: command buffer + IO */
 
-    bool _keyboardConnected;
-    Uint32 _keyboardMapping;
+    SDL_bool io_module_loaded;
 
-    bool _mouseConnected;
-    Uint8 _mouseButtons;
+    SDL_bool keyboard_connected;
+    Uint32 keyboard_mapping;
+
+    SDL_bool mouse_connected;
+    Uint8 mouse_buttons;
 } SDL_DeviceData;
 
 typedef struct SDL_DisplayModeData
@@ -75,9 +72,25 @@ typedef struct SDL_DisplayModeData
 
 typedef struct SDL_WindowData
 {
+    /* The window framebuffer lives in main memory mapped into the RSX IO space,
+       so the RSX can DMA it into the display buffers. */
+    void *fb_pixels;
+    Uint32 fb_size;   /* size of the mapped area, a multiple of 1 MB */
+    Uint32 fb_offset; /* RSX IO offset of fb_pixels */
+    int fb_pitch;
+    int fb_w;
+    int fb_h;
 
+    /* Display buffers in RSX local memory */
+    void *display_buffers[PS3_NUM_DISPLAY_BUFFERS];
+    Uint32 display_offsets[PS3_NUM_DISPLAY_BUFFERS];
+    int display_pitch;
+    int display_w;
+    int display_h;
+    int current_buffer;
+    SDL_bool first_flip;
 } SDL_WindowData;
 
-#endif /* _SDL_PS3video_h */
+#endif /* SDL_PS3video_h_ */
 
 /* vi: set ts=4 sw=4 expandtab: */

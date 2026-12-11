@@ -19,6 +19,8 @@
   3. This notice may not be removed or altered from any source distribution.
 */
 
+// This file was created by Twilight. Licensed under LGPLv2.1+
+
 #include "../../SDL_internal.h"
 #include "../SDL_syslocale.h"
 #include <SDL_assert.h>
@@ -83,7 +85,7 @@ void SDL_SYS_GetPreferredLocales(char *buf, size_t buflen)
             SDL_strlcpy(buf, "da_DK", buflen);
             break;
         case CELL_SYSUTIL_LANG_NORWEGIAN:
-            SDL_strlcpy(buf, "no_NO", buflen);
+            SDL_strlcpy(buf, "nb_NO", buflen);
             break;
         case CELL_SYSUTIL_LANG_POLISH:
             SDL_strlcpy(buf, "pl_PL", buflen);

@@ -225,7 +225,8 @@
     return FT_Err_Ok;
 
   InvalidTable:
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = SFNT_Err_Invalid_Table;
 
   NoCpal:
     FT_FRAME_RELEASE( table );
@@ -273,14 +274,16 @@
 
 
     if ( !cpal || palette_index >= face->palette_data.num_palettes )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return SFNT_Err_Invalid_Argument;
 
     offset      = cpal->color_indices + 2 * palette_index;
     color_index = FT_PEEK_USHORT( offset );
 
     if ( color_index + face->palette_data.num_palette_entries >
            cpal->num_colors )
-      return FT_THROW( Invalid_Table );
+      //return FT_THROW( Invalid_Table );
+	  return SFNT_Err_Invalid_Table;
 
     p     = cpal->colors + COLOR_SIZE * color_index;
     q     = face->palette;

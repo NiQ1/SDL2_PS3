@@ -97,7 +97,8 @@
            y1 < 0   || y2 < 0   || y3 < 0   || y4 < 0   ||
            x1 > x2  || x2 > x3  || x3 > x4              ||
            y1 > 500 || y2 > 500 || y3 > 500 || y4 > 500 )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return FT_Err_Invalid_Argument;
 
       driver->darken_params[0] = x1;
       driver->darken_params[1] = y1;
@@ -163,7 +164,8 @@
            )
           driver->hinting_engine = *hinting_engine;
         else
-          error = FT_ERR( Unimplemented_Feature );
+          //error = FT_ERR( Unimplemented_Feature );
+		  error = FT_Err_Unimplemented_Feature;
       }
 
       return error;
@@ -222,7 +224,8 @@
 
     FT_TRACE2(( "ps_property_set: missing property `%s'\n",
                 property_name ));
-    return FT_THROW( Missing_Property );
+    ///return FT_THROW( Missing_Property );
+	return FT_Err_Missing_Property;
   }
 
 
@@ -277,7 +280,8 @@
 
     FT_TRACE2(( "ps_property_get: missing property `%s'\n",
                 property_name ));
-    return FT_THROW( Missing_Property );
+    //return FT_THROW( Missing_Property );
+	return FT_Err_Missing_Property;
   }
 
 

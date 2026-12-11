@@ -83,10 +83,10 @@
         /* reason there can't be a wrap-around region, which would */
         /* imply the use of the invalid glyph index 65535.         */
         if ( first_idx > last_idx )
-          FT_INVALID_DATA;
+          OTV_INVALID_DATA;
 
         if ( last_idx >= otvalid->glyph_count )
-          FT_INVALID_DATA;
+          OTV_INVALID_DATA;
       }
       break;
 
@@ -110,12 +110,12 @@
         /* Substitute */
         for ( ; GlyphCount > 0; GlyphCount-- )
           if ( FT_NEXT_USHORT( p ) >= otvalid->glyph_count )
-            FT_INVALID_GLYPH_ID;
+            OTV_INVALID_GLYPH_ID;
       }
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -156,7 +156,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -197,7 +197,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -229,14 +229,14 @@
     OTV_LIMIT_CHECK( 4 );
     LigatureGlyph = FT_NEXT_USHORT( p );
     if ( LigatureGlyph >= otvalid->glyph_count )
-      FT_INVALID_DATA;
+      OTV_INVALID_DATA;
 
     CompCount = FT_NEXT_USHORT( p );
 
     OTV_TRACE(( " (CompCount = %d)\n", CompCount ));
 
     if ( CompCount == 0 )
-      FT_INVALID_DATA;
+      OTV_INVALID_DATA;
 
     CompCount--;
 
@@ -271,7 +271,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -330,7 +330,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -391,7 +391,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -439,7 +439,7 @@
         if ( ExtensionLookupType == 0 ||
              ExtensionLookupType == 7 ||
              ExtensionLookupType > 8  )
-          FT_INVALID_DATA;
+          OTV_INVALID_DATA;
 
         validate = otvalid->type_funcs[ExtensionLookupType - 1];
         validate( table + ExtensionOffset, otvalid );
@@ -447,7 +447,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -510,19 +510,19 @@
       OTV_TRACE(( " (GlyphCount = %d)\n", GlyphCount ));
 
       if ( GlyphCount != otv_Coverage_get_count( Coverage ) )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
 
       OTV_LIMIT_CHECK( GlyphCount * 2 );
 
       /* Substitute */
       for ( ; GlyphCount > 0; GlyphCount-- )
         if ( FT_NEXT_USHORT( p ) >= otvalid->glyph_count )
-          FT_INVALID_DATA;
+          OTV_INVALID_DATA;
 
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -577,7 +577,7 @@
     OTV_LIMIT_CHECK( 4 );
 
     if ( FT_NEXT_USHORT( p ) != 1 )  /* majorVersion */
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
 
     version = FT_NEXT_USHORT( p );   /* minorVersion */
 
@@ -594,7 +594,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     ScriptList  = FT_NEXT_USHORT( p );

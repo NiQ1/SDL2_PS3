@@ -67,7 +67,7 @@
                    FT_Pos   *anadvance )
   {
     PFR_Face  pfrface = (PFR_Face)face;
-    FT_Error  error   = FT_ERR( Invalid_Argument );
+    FT_Error  error   = PFR_Err_Invalid_Argument; // FT_ERR( Invalid_Argument );
 
 
     *anadvance = 0;

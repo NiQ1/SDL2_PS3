@@ -73,7 +73,8 @@
 
     /* it is possible that a font doesn't have a glyf table at all */
     /* or its size is zero                                         */
-    if ( FT_ERR_EQ( error, Table_Missing ) )
+    //if ( FT_ERR_EQ( error, Table_Missing ) )
+	if (error == TT_Err_Table_Missing)
     {
       face->glyf_len    = 0;
       face->glyf_offset = 0;
@@ -94,7 +95,8 @@
     error = face->goto_table( face, TTAG_loca, stream, &table_len );
     if ( error )
     {
-      error = FT_THROW( Locations_Missing );
+      //error = FT_THROW( Locations_Missing );
+	  error = TT_Err_Locations_Missing;
       goto Exit;
     }
 

@@ -547,7 +547,7 @@ FLAC__bool FLAC__bitreader_read_raw_int64(FLAC__BitReader *br, FLAC__int64 *val,
 		return false;
 	/* sign-extend *val assuming it is currently bits wide. */
 	/* From: https://graphics.stanford.edu/~seander/bithacks.html#FixedSignExtend */
-	mask = bits >= 65 ? 0 : 1llu << (bits - 1);
+	mask = bits >= 65 ? 0 : 1ull << (bits - 1);
 	*val = (uval ^ mask) - mask;
 	return true;
 }

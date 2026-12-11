@@ -169,7 +169,8 @@
 
 
     if ( !cffslot )
-      return FT_THROW( Invalid_Slot_Handle );
+      //return FT_THROW( Invalid_Slot_Handle );
+	  return CFF_Err_Invalid_Slot_Handle;
 
     FT_TRACE1(( "cff_glyph_load: glyph index %d\n", glyph_index ));
 
@@ -185,7 +186,8 @@
     {
       /* these two objects must have the same parent */
       if ( size->face != slot->face )
-        return FT_THROW( Invalid_Face_Handle );
+        //return FT_THROW( Invalid_Face_Handle );
+		return CFF_Err_Invalid_Face_Handle;
     }
 
     /* now load the glyph outline if necessary */
@@ -226,7 +228,8 @@
         /* no fast retrieval for blended MM fonts without VVAR table */
         if ( ( FT_IS_NAMED_INSTANCE( face ) || FT_IS_VARIATION( face ) ) &&
              !( cffface->variation_support & TT_FACE_FLAG_VAR_VADVANCE ) )
-          return FT_THROW( Unimplemented_Feature );
+          //return FT_THROW( Unimplemented_Feature );
+		  return CFF_Err_Unimplemented_Feature;
 #endif
 
         /* check whether we have data from the `vmtx' table at all; */
@@ -260,7 +263,8 @@
         /* no fast retrieval for blended MM fonts without HVAR table */
         if ( ( FT_IS_NAMED_INSTANCE( face ) || FT_IS_VARIATION( face ) ) &&
              !( cffface->variation_support & TT_FACE_FLAG_VAR_HADVANCE ) )
-          return FT_THROW( Unimplemented_Feature );
+          //return FT_THROW( Unimplemented_Feature );
+		  return CFF_Err_Unimplemented_Feature;
 #endif
 
         /* check whether we have data from the `hmtx' table at all */
@@ -346,7 +350,8 @@
                    " cannot get glyph name from a CFF2 font\n" ));
         FT_ERROR(( "                   "
                    " without the `psnames' module\n" ));
-        error = FT_THROW( Missing_Module );
+        //error = FT_THROW( Missing_Module );
+		error = CFF_Err_Missing_Module;
         goto Exit;
       }
     }
@@ -357,7 +362,8 @@
                  " cannot get glyph name from CFF & CEF fonts\n" ));
       FT_ERROR(( "                   "
                  " without the `psnames' module\n" ));
-      error = FT_THROW( Missing_Module );
+      //error = FT_THROW( Missing_Module );
+	  error = CFF_Err_Missing_Module;
       goto Exit;
     }
 
@@ -470,7 +476,8 @@
 
     if ( cffface->is_cff2 )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = CFF_Err_Invalid_Argument;
       goto Fail;
     }
 
@@ -679,7 +686,8 @@
         error = service->get_cmap_info( charmap, cmap_info );
     }
     else
-      error = FT_THROW( Invalid_CharMap_Format );
+      //error = FT_THROW( Invalid_CharMap_Format );
+	  error = CFF_Err_Invalid_CharMap_Format;
 
     return error;
   }
@@ -714,7 +722,8 @@
 
       if ( dict->cid_registry == 0xFFFFU )
       {
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = CFF_Err_Invalid_Argument;
         goto Fail;
       }
 
@@ -796,13 +805,15 @@
 
       if ( dict->cid_registry == 0xFFFFU )
       {
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = CFF_Err_Invalid_Argument;
         goto Fail;
       }
 
       if ( glyph_index >= cff->num_glyphs )
       {
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = CFF_Err_Invalid_Argument;
         goto Fail;
       }
 

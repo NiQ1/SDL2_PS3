@@ -41,6 +41,10 @@
 #include "vec_neon.h"
 #else
 
+#if defined(_XBOX) || defined(XBOX_360)
+#define restrict
+#endif
+
 #include "os_support.h"
 
 #define MAX_INPUTS (2048)

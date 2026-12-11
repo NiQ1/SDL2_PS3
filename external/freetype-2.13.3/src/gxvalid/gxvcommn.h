@@ -269,12 +269,12 @@ FT_BEGIN_HEADER
 
 #undef  FT_INVALID_
 #define FT_INVALID_( _error )                                     \
-          ft_validator_error( gxvalid->root, FT_THROW( _error ) )
+          ft_validator_error( gxvalid->root, _error )
 
 #define GXV_LIMIT_CHECK( _count )                                       \
           FT_BEGIN_STMNT                                                \
             if ( p + _count > ( limit? limit : gxvalid->root->limit ) ) \
-              FT_INVALID_TOO_SHORT;                                     \
+              GXV_INVALID_TOO_SHORT;                                     \
           FT_END_STMNT
 
 
@@ -320,7 +320,7 @@ FT_BEGIN_HEADER
           FT_BEGIN_STMNT                  \
             {                             \
               if ( (a) & 3 )              \
-                FT_INVALID_OFFSET;        \
+                GXV_INVALID_OFFSET;       \
             }                             \
           FT_END_STMNT
 

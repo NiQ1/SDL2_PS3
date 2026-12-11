@@ -118,3 +118,5 @@ png_set_read_fn(png_structrp png_ptr, png_voidp io_ptr,
 #endif
 }
 #endif /* READ */
+
+void pngrio_dummy() {}

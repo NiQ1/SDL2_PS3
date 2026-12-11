@@ -1,52 +1,51 @@
 /*
-    SDL - Simple DirectMedia Layer
-    Copyright (C) 1997-2010 Sam Lantinga
+  Simple DirectMedia Layer
+  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
 
-    This library is free software; you can redistribute it and/or
-    modify it under the terms of the GNU Lesser General Public
-    License as published by the Free Software Foundation; either
-    version 2.1 of the License, or (at your option) any later version.
+  This software is provided 'as-is', without any express or implied
+  warranty.  In no event will the authors be held liable for any damages
+  arising from the use of this software.
 
-    This library is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-    Lesser General Public License for more details.
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
 
-    You should have received a copy of the GNU Lesser General Public
-    License along with this library; if not, write to the Free Software
-    Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-
-    Sam Lantinga
-    slouken@libsdl.org
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
 */
-#include "SDL_config.h"
+#include "../../SDL_internal.h"
 
-#pragma once
+#ifndef SDL_ps3audio_h_
+#define SDL_ps3audio_h_
 
 #include "../SDL_sysaudio.h"
 
+#include <sys/event.h>
 #include <cell/audio.h>
+
 /* Hidden "this" pointer for the audio functions */
-#define _THIS	SDL_AudioDevice *this
+#define _THIS SDL_AudioDevice *this
 
 struct SDL_PrivateAudioData
 {
-    //:TransferSoundData *sound;
-    /* The file descriptor for the audio device */
-
-	CellAudioPortParam params;
-	CellAudioPortConfig config;
-	u32 portNum;
-	u32 last_filled_buf;
-	sys_event_queue_t snd_queue; // Queue identifier
-	u64	snd_queue_key; // Queue Key
+    CellAudioPortConfig config;
+    uint32_t port;
+    SDL_bool port_open;
+    SDL_bool port_started;
+    SDL_bool audio_initialized;    /* we called cellAudioInit() and must call cellAudioQuit() */
+    SDL_bool module_loaded;        /* we loaded CELL_SYSMODULE_AUDIO and must unload it */
+    sys_event_queue_t queue;
+    sys_ipc_key_t queue_key;
+    SDL_bool queue_created;
+    SDL_bool queue_set;
+    Uint8 *mixbuf;                 /* one block, copied into the port ring in PlayDevice */
 };
 
-#define _params this->hidden->params
-#define _config this->hidden->config
-#define _portNum this->hidden->portNum
-#define _last_filled_buf this->hidden->last_filled_buf
-#define _snd_queue  this->hidden->snd_queue 
-#define _snd_queue_key this->hidden->snd_queue_key
+#endif /* SDL_ps3audio_h_ */
 
 /* vi: set ts=4 sw=4 expandtab: */

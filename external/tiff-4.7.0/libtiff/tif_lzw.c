@@ -1454,3 +1454,5 @@ bad:
  * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.
  */
 #endif /* LZW_SUPPORT */
+
+void tif_lzw_dummy() {}

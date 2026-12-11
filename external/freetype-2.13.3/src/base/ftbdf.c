@@ -37,14 +37,16 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     FT_FACE_FIND_SERVICE( face, service, BDF );
 
     if ( service && service->get_charset_id )
       error = service->get_charset_id( face, &encoding, &registry );
     else
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
 
     if ( acharset_encoding )
       *acharset_encoding = encoding;
@@ -69,10 +71,12 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !aproperty )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     aproperty->type = BDF_PROPERTY_TYPE_NONE;
 
@@ -81,7 +85,8 @@
     if ( service && service->get_property )
       error = service->get_property( face, prop_name, aproperty );
     else
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     return error;
   }

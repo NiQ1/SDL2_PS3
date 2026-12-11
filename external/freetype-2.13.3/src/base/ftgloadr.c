@@ -228,7 +228,8 @@
     {
       if ( new_max > FT_OUTLINE_POINTS_MAX )
       {
-        error = FT_THROW( Array_Too_Large );
+        //error = FT_THROW( Array_Too_Large );
+		error = FT_Err_Array_Too_Large;
         goto Exit;
       }
 
@@ -272,7 +273,8 @@
     {
       if ( new_max > FT_OUTLINE_CONTOURS_MAX )
       {
-        error = FT_THROW( Array_Too_Large );
+        //error = FT_THROW( Array_Too_Large );
+		error = FT_Err_Array_Too_Large;
         goto Exit;
       }
 

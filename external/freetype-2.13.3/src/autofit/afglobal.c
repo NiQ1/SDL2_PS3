@@ -433,7 +433,8 @@
 
     if ( gindex >= globals->glyph_count )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = AF_Err_Invalid_Argument;
       goto Exit;
     }
 

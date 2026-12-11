@@ -84,7 +84,6 @@
     <ClCompile Include="..\IMG_xpm.c" />
     <ClCompile Include="..\IMG_xv.c" />
     <ClCompile Include="..\IMG_xxx.c" />
-    <ClCompile Include="..\showimage.c" />
   </ItemGroup>
   <Import Condition="'$(ConfigurationType)' == 'Makefile' and Exists('$(VCTargetsPath)\Platforms\$(Platform)\SCE.Makefile.$(Platform).targets')" Project="$(VCTargetsPath)\Platforms\$(Platform)\SCE.Makefile.$(Platform).targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

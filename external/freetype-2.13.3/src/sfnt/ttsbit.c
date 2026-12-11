@@ -83,7 +83,8 @@
     if ( table_size < 8 )
     {
       FT_ERROR(( "tt_face_load_sbit_strikes: table too short\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -117,13 +118,15 @@
              ( (FT_ULong)version & 0xFFFF0000UL ) != 0x00030000UL &&
              ( (FT_ULong)version & 0x0000FFFFUL ) != 0x00000300UL )
         {
-          error = FT_THROW( Unknown_File_Format );
+          //error = FT_THROW( Unknown_File_Format );
+		  error = SFNT_Err_Unknown_File_Format;
           goto Exit;
         }
 
         if ( num_strikes >= 0x10000UL )
         {
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = SFNT_Err_Invalid_File_Format;
           goto Exit;
         }
 
@@ -158,7 +161,8 @@
 
         if ( version < 1 )
         {
-          error = FT_THROW( Unknown_File_Format );
+          //error = FT_THROW( Unknown_File_Format );
+		  error = SFNT_Err_Unknown_File_Format;
           goto Exit;
         }
 
@@ -168,7 +172,8 @@
         if ( !( flags == 1 || flags == 3 ) ||
              num_strikes >= 0x10000UL      )
         {
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = SFNT_Err_Invalid_File_Format;
           goto Exit;
         }
 
@@ -196,7 +201,8 @@
 
     default:
       /* we ignore unknown table formats */
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = SFNT_Err_Unknown_File_Format;
       break;
     }
 
@@ -289,7 +295,8 @@
     if ( face->sbit_strike_map )
     {
       if ( strike_index >= (FT_ULong)face->root.num_fixed_sizes )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return SFNT_Err_Invalid_Argument;
 
       /* map to real index */
       strike_index = face->sbit_strike_map[strike_index];
@@ -297,7 +304,8 @@
     else
     {
       if ( strike_index >= (FT_ULong)face->sbit_num_strikes )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return SFNT_Err_Invalid_Argument;
     }
 
     switch ( (FT_UInt)face->sbit_table_type )
@@ -409,7 +417,8 @@
         offset = FT_NEXT_ULONG( p );
 
         if ( offset + 4 > face->ebdt_size )
-          return FT_THROW( Invalid_File_Format );
+          //return FT_THROW( Invalid_File_Format );
+		  return SFNT_Err_Invalid_File_Format;
 
         if ( FT_STREAM_SEEK( face->ebdt_start + offset ) ||
              FT_FRAME_ENTER( 4 )                         )
@@ -444,7 +453,8 @@
       }
 
     default:
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return SFNT_Err_Unknown_File_Format;
     }
   }
 
@@ -476,7 +486,7 @@
                         FT_ULong             strike_index,
                         TT_SBit_MetricsRec*  metrics )
   {
-    FT_Error   error  = FT_ERR( Table_Missing );
+    FT_Error   error  = SFNT_Err_Table_Missing; // FT_ERR( Table_Missing );
     FT_Stream  stream = face->root.stream;
 
 
@@ -508,7 +518,8 @@
 
       if ( 8 + 48 * strike_index + 3 * 4 + 34 + 1 > face->sbit_table_size )
       {
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = SFNT_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -525,7 +536,8 @@
       if ( decoder->strike_index_array > face->sbit_table_size           ||
            decoder->strike_index_count >
              ( face->sbit_table_size - decoder->strike_index_array ) / 8 )
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = SFNT_Err_Invalid_File_Format;
     }
 
   Exit:
@@ -552,7 +564,8 @@
 
     if ( !decoder->metrics_loaded )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = SFNT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -595,7 +608,8 @@
       break;
 
     default:
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -664,7 +678,8 @@
 
   Fail:
     FT_TRACE1(( "tt_sbit_decoder_load_metrics: broken table\n" ));
-    return FT_THROW( Invalid_Argument );
+    //return FT_THROW( Invalid_Argument );
+	return SFNT_Err_Invalid_Argument;
   }
 
 
@@ -723,14 +738,16 @@
     {
       FT_TRACE1(( "tt_sbit_decoder_load_byte_aligned:"
                   " invalid bitmap dimensions\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
     if ( p + ( ( line_bits + 7 ) >> 3 ) * height > limit )
     {
       FT_TRACE1(( "tt_sbit_decoder_load_byte_aligned: broken bitmap\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -866,14 +883,16 @@
     {
       FT_TRACE1(( "tt_sbit_decoder_load_bit_aligned:"
                   " invalid bitmap dimensions\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
     if ( p + ( ( line_bits * height + 7 ) >> 3 ) > limit )
     {
       FT_TRACE1(( "tt_sbit_decoder_load_bit_aligned: broken bitmap\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1031,7 +1050,8 @@
     return error;
 
   Fail:
-    error = FT_THROW( Invalid_File_Format );
+    //error = FT_THROW( Invalid_File_Format );
+	error = SFNT_Err_Invalid_File_Format;
     goto Exit;
   }
 
@@ -1055,7 +1075,8 @@
     if ( limit - p < 4 )
     {
       FT_TRACE1(( "tt_sbit_decoder_load_png: broken bitmap\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1063,7 +1084,8 @@
     if ( (FT_ULong)( limit - p ) < png_len )
     {
       FT_TRACE1(( "tt_sbit_decoder_load_png: broken bitmap\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1108,7 +1130,8 @@
     if ( !glyph_size                                   ||
          glyph_start + glyph_size > decoder->ebdt_size )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1206,12 +1229,14 @@
         loader = tt_sbit_decoder_load_png;
         break;
 #else
-        error = FT_THROW( Unimplemented_Feature );
+        //error = FT_THROW( Unimplemented_Feature );
+		error = SFNT_Err_Unimplemented_Feature;
         goto Fail;
 #endif /* FT_CONFIG_OPTION_USE_PNG */
 
       default:
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = SFNT_Err_Invalid_Table;
         goto Fail;
       }
 
@@ -1432,7 +1457,8 @@
                                         metrics_only );
 
   Failure:
-    return FT_THROW( Invalid_Table );
+    //return FT_THROW( Invalid_Table );
+	return SFNT_Err_Invalid_Table;
 
   NoBitmap:
     if ( recurse_count )
@@ -1440,12 +1466,14 @@
       FT_TRACE4(( "tt_sbit_decoder_load_image:"
                   " missing subglyph sbit with glyph index %d\n",
                   glyph_index ));
-      return FT_THROW( Invalid_Composite );
+      //return FT_THROW( Invalid_Composite );
+	  return SFNT_Err_Invalid_Composite;
     }
 
     FT_TRACE4(( "tt_sbit_decoder_load_image:"
                 " no sbit found for glyph index %d\n", glyph_index ));
-    return FT_THROW( Missing_Bitmap );
+    //return FT_THROW( Missing_Bitmap );
+	return SFNT_Err_Missing_Bitmap;
   }
 
 
@@ -1482,11 +1510,13 @@
 
   retry:
     if ( glyph_index > (FT_UInt)face->root.num_glyphs )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return SFNT_Err_Invalid_Argument;
 
     if ( strike_offset >= face->ebdt_size                          ||
          face->ebdt_size - strike_offset < 4 + glyph_index * 4 + 8 )
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return SFNT_Err_Invalid_File_Format;
 
     if ( FT_STREAM_SEEK( face->ebdt_start  +
                          strike_offset + 4 +
@@ -1500,11 +1530,13 @@
     FT_FRAME_EXIT();
 
     if ( glyph_start == glyph_end )
-      return FT_THROW( Missing_Bitmap );
+      //return FT_THROW( Missing_Bitmap );
+	  return SFNT_Err_Missing_Bitmap;
     if ( glyph_start > glyph_end                     ||
          glyph_end - glyph_start < 8                 ||
          face->ebdt_size - strike_offset < glyph_end )
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return SFNT_Err_Invalid_File_Format;
 
     if ( FT_STREAM_SEEK( face->ebdt_start + strike_offset + glyph_start ) ||
          FT_FRAME_ENTER( glyph_end - glyph_start )                        )
@@ -1525,7 +1557,8 @@
         recurse_depth++;
         goto retry;
       }
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       break;
 
     case FT_MAKE_TAG( 'p', 'n', 'g', ' ' ):
@@ -1541,18 +1574,21 @@
                              TRUE,
                              metrics_only );
 #else
-      error = FT_THROW( Unimplemented_Feature );
+      //error = FT_THROW( Unimplemented_Feature );
+	  error = SFNT_Err_Unimplemented_Feature;
 #endif
       break;
 
     case FT_MAKE_TAG( 'j', 'p', 'g', ' ' ):
     case FT_MAKE_TAG( 't', 'i', 'f', 'f' ):
     case FT_MAKE_TAG( 'r', 'g', 'b', 'l' ): /* used on iOS 7.1 */
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = SFNT_Err_Unknown_File_Format;
       break;
 
     default:
-      error = FT_THROW( Unimplemented_Feature );
+      //error = FT_THROW( Unimplemented_Feature );
+	  error = SFNT_Err_Unimplemented_Feature;
       break;
     }
 
@@ -1640,7 +1676,8 @@
       break;
 
     default:
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = SFNT_Err_Unknown_File_Format;
       break;
     }
 

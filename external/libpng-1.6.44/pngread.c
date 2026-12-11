@@ -4226,3 +4226,5 @@ png_image_finish_read(png_imagep image, png_const_colorp background,
 
 #endif /* SIMPLIFIED_READ */
 #endif /* READ */
+
+void pngread_dummy() {}

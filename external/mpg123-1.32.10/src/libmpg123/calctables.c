@@ -81,14 +81,15 @@ static real gainpow2[256+118+4];
 static void print_char_array( const char *indent, const char *name
 ,	size_t count, unsigned char tab[], int calc )
 {
+	size_t block = 72/4;
+	size_t i = 0;
+	size_t j = 0;
 	if(calc)
 	{
 		if(name)
 			printf("static unsigned char %s[%zu];\n", name, count);
 		return;
 	}
-	size_t block = 72/4;
-	size_t i = 0;
 	if(name)
 		printf("static const unsigned char %s[%zu] = \n", name, count);
 	printf("%s{\n", indent);
@@ -96,7 +97,7 @@ static void print_char_array( const char *indent, const char *name
 	{
 		size_t line = block > count-i ? count-i : block;
 		printf("%s", indent);
-		for(size_t j=0; j<line; ++j, ++i)
+		for(j=0; j<line; ++j, ++i)
 			printf("%s%c%3u", i ? "," : "", j ? ' ' : '\t', tab[i]);
 		printf("\n");
 	}
@@ -136,6 +137,8 @@ static void print_array( int statick, int fixed, double fixed_scale
 ,	const char *indent, const char *name
 ,	size_t count, double tab[], int calc )
 {
+	size_t block = 72/18;
+	size_t i = 0;
 	if(calc)
 	{
 		if(!fixed && name)
@@ -143,20 +146,19 @@ static void print_array( int statick, int fixed, double fixed_scale
 			,	statick ? "static " : "", name, count );
 		return;
 	}
-	size_t block = 72/18;
-	size_t i = 0;
 	if(name)
 		printf( "%sconst%s real %s[%zu] = \n", statick ? "static " : ""
 		,	fixed ? "" : " ALIGNED(16)", name, count );
 	printf("%s{\n", indent);
 	while(i<count)
 	{
+		size_t j = 0;
 		size_t line = block > count-i ? count-i : block;
 		printf("%s", indent);
-		if(fixed) for(size_t j=0; j<line; ++j, ++i)
+		if(fixed) for(j=0; j<line; ++j, ++i)
 			printf( "%s%c%11ld", i ? "," : "", j ? ' ' : '\t'
 			,	(long)(DOUBLE_TO_REAL(fixed_scale*tab[i])) );
-		else for(size_t j=0; j<line; ++j, ++i)
+		else for(j=0; j<line; ++j, ++i)
 			printf("%s%c%15.8ef", i ? "," : "", j ? ' ' : '\t', limit_val(tab[i]));
 		printf("\n");
 	}
@@ -164,10 +166,12 @@ static void print_array( int statick, int fixed, double fixed_scale
 }
 
 // C99 allows passing VLA with the fast dimensions first.
+// Reverted back to C89 for the sake of the Xbox 360 compiler
 static void print_array2d( int fixed, double fixed_scale
 ,	const char *name, size_t x, size_t y
-, double tab[][y], int calc )
+, double* tab, int calc )
 {
+	size_t i = 0;
 	if(calc)
 	{
 		if(!fixed)
@@ -176,11 +180,11 @@ static void print_array2d( int fixed, double fixed_scale
 	}
 	printf( "static const%s real %s[%zu][%zu] = \n{\n", fixed ? "" : " ALIGNED(16)"
 	,	name, x, y );
-	for(size_t i=0; i<x; ++i)
+	for(i=0; i<x; ++i)
 	{
 		if(i)
 			printf(",");
-		print_array(1, fixed, fixed_scale, "\t", NULL, y, tab[i], calc);
+		print_array(1, fixed, fixed_scale, "\t", NULL, y, tab+i, calc);
 	}
 	printf("};\n");
 }
@@ -188,22 +192,23 @@ static void print_array2d( int fixed, double fixed_scale
 static void print_short_array( const char *indent, const char *name
 ,	size_t count, short tab[], int calc )
 {
+	size_t block = 72/8;
+	size_t i = 0;
 	if(calc)
 	{
 		if(name)
 			printf("static short %s[%zu];\n", name, count);
 		return;
 	}
-	size_t block = 72/8;
-	size_t i = 0;
 	if(name)
 		printf("static const short %s[%zu] = \n", name, count);
 	printf("%s{\n", indent);
 	while(i<count)
 	{
+		size_t j = 0;
 		size_t line = block > count-i ? count-i : block;
 		printf("%s", indent);
-		for(size_t j=0; j<line; ++j, ++i)
+		for(j=0; j<line; ++j, ++i)
 			printf("%s%c%6d", i ? "," : "", j ? ' ' : '\t', tab[i]);
 		printf("\n");
 	}
@@ -220,9 +225,10 @@ static void print_fixed_array( const char *indent, const char *name
 	printf("%s{\n", indent);
 	while(i<count)
 	{
+		size_t j = 0;
 		size_t line = block > count-i ? count-i : block;
 		printf("%s", indent);
-		for(size_t j=0; j<line; ++j, ++i)
+		for(j=0; j<line; ++j, ++i)
 			printf("%s%c%11ld", i ? "," : "", j ? ' ' : '\t', (long)tab[i]);
 		printf("\n");
 	}
@@ -232,22 +238,23 @@ static void print_fixed_array( const char *indent, const char *name
 static void print_ushort_array( const char *indent, const char *name
 ,	size_t count, unsigned short tab[], int calc )
 {
+	size_t block = 72/8;
+	size_t i = 0;
 	if(calc)
 	{
 		if(name)
 			printf("static unsigned short %s[%zu];\n", name, count);
 		return;
 	}
-	size_t block = 72/8;
-	size_t i = 0;
 	if(name)
 		printf("static const unsigned short %s[%zu] =\n", name, count);
 	printf("%s{\n", indent);
 	while(i<count)
 	{
+		size_t j = 0;
 		size_t line = block > count-i ? count-i : block;
 		printf("%s", indent);
-		for(size_t j=0; j<line; ++j, ++i)
+		for(j=0; j<line; ++j, ++i)
 			printf("%s%c%8u", i ? "," : "", j ? ' ' : '\t', tab[i]);
 		printf("\n");
 	}
@@ -256,8 +263,9 @@ static void print_ushort_array( const char *indent, const char *name
 
 // C99 allows passing VLA with the fast dimensions first.
 static void print_short_array2d( const char *name, size_t x, size_t y
-, short tab[][y], int calc )
+, short* tab, int calc )
 {
+	size_t i = 0;
 	if(calc)
 	{
 		printf("static short %s[%zu][%zu];\n", name, x, y);
@@ -265,19 +273,21 @@ static void print_short_array2d( const char *name, size_t x, size_t y
 	}
 	printf( "static const short %s[%zu][%zu] =\n{\n"
 	,	name, x, y );
-	for(size_t i=0; i<x; ++i)
+	for(i=0; i<x; ++i)
 	{
 		if(i)
 			printf(",");
-		print_short_array("\t", NULL, y, tab[i], calc);
+		print_short_array("\t", NULL, y, tab+i, calc);
 	}
 	printf("};\n");
 }
 
 void printer(int calc, char *arg)
 {
+	int fixed = 0;
+	int i = 0;
 	// No fixed point output for run-time calculation.
-	for(int fixed=0; fixed < (calc ? 1 : 2); ++fixed)
+	for(fixed=0; fixed < (calc ? 1 : 2); ++fixed)
 	{
 		printf("\n#ifdef %s\n\n", fixed ? "REAL_IS_FIXED" : "REAL_IS_FLOAT");
 		if(!fixed)
@@ -293,7 +303,7 @@ void printer(int calc, char *arg)
 		if(!strcmp("l12", arg))
 		{
 			print_array2d( fixed, SCALE_LAYER12/REAL_FACTOR, "layer12_table"
-			,	27, 64, layer12_table, calc );
+			,	27, 64, &layer12_table[0][0], calc );
 		}
 		if(!strcmp("l3", arg))
 		{
@@ -301,8 +311,8 @@ void printer(int calc, char *arg)
 			,	sizeof(ispow)/sizeof(*ispow), ispow, calc );
 			print_array(1, fixed, 1., "", "aa_ca", ASIZE(aa_ca), aa_ca, calc);
 			print_array(1, fixed, 1., "", "aa_cs", ASIZE(aa_cs), aa_cs, calc);
-			print_array2d(fixed, 1., "win", 4, 36, win, calc);
-			print_array2d(fixed, 1., "win1", 4, 36, win1, calc);
+			print_array2d(fixed, 1., "win", 4, 36, &win[0][0], calc);
+			print_array2d(fixed, 1., "win1", 4, 36, &win1[0][0], calc);
 			print_array(0, fixed, 1., "", "INT123_COS9", ASIZE(INT123_COS9), INT123_COS9, calc);
 			print_value(fixed, 1., "COS6_1", COS6_1, calc);
 			print_value(fixed, 1., "COS6_2", COS6_2, calc);
@@ -319,13 +329,13 @@ void printer(int calc, char *arg)
 			print_array( 1, fixed, SCALE_15/REAL_FACTOR, ""
 			,	"tan2_2", ASIZE(tan2_2), tan2_2, calc );
 			print_array2d( fixed, SCALE_15/REAL_FACTOR
-			,	"pow1_1", 2, 32, pow1_1, calc );
+			,	"pow1_1", 2, 32, &pow1_1[0][0], calc );
 			print_array2d( fixed, SCALE_15/REAL_FACTOR
-			,	"pow2_1", 2, 32, pow2_1, calc );
+			,	"pow2_1", 2, 32, &pow2_1[0][0], calc );
 			print_array2d( fixed, SCALE_15/REAL_FACTOR
-			,	"pow1_2", 2, 32, pow1_2, calc );
+			,	"pow1_2", 2, 32, &pow1_2[0][0], calc );
 			print_array2d( fixed, SCALE_15/REAL_FACTOR
-			,	"pow2_2", 2, 32, pow2_2, calc );
+			,	"pow2_2", 2, 32, &pow2_2[0][0], calc );
 			if(fixed)
 				print_fixed_array("", "gainpow2", ASIZE(gainpow2), gainpow2);
 		}
@@ -343,9 +353,9 @@ void printer(int calc, char *arg)
 	if(!strcmp("l3", arg))
 	{
 		printf("\n");
-		print_short_array2d("mapbuf0", 9, 152, mapbuf0, calc);
-		print_short_array2d("mapbuf1", 9, 156, mapbuf1, calc);
-		print_short_array2d("mapbuf2", 9,  44, mapbuf2, calc);
+		print_short_array2d("mapbuf0", 9, 152, &mapbuf0[0][0], calc);
+		print_short_array2d("mapbuf1", 9, 156, &mapbuf1[0][0], calc);
+		print_short_array2d("mapbuf2", 9,  44, &mapbuf2[0][0], calc);
 		if(calc)
 		{
 			printf("static short *map[9][3];\n");
@@ -354,12 +364,12 @@ void printer(int calc, char *arg)
 		else
 		{
 			printf("static const short *map[9][3] =\n{\n");
-			for(int i=0; i<9; ++i)
+			for(i=0; i<9; ++i)
 				printf( "%s\t{ mapbuf0[%d], mapbuf1[%d], mapbuf2[%d] }\n"
 				,	(i ? "," : ""), i, i, i );
 			printf("};\n");
 			printf("static const short *mapend[9][3] =\n{\n");
-			for(int i=0; i<9; ++i)
+			for(i=0; i<9; ++i)
 				printf( "%s\t{ mapbuf0[%d]+%d, mapbuf1[%d]+%d, mapbuf2[%d]+%d }\n"
 				,	(i ? "," : "")
 				,	i, (int)(mapend[i][0]-map[i][0])
@@ -374,6 +384,7 @@ void printer(int calc, char *arg)
 
 int main(int argc, char **argv)
 {
+	int i = 0;
 	if(argc != 2)
 	{
 		fprintf(stderr, "usage:\n\t%s <cos|l12|l3>\n\n", argv[0]);
@@ -381,7 +392,7 @@ int main(int argc, char **argv)
 	}
 	printf("// %s MPEG decoding tables\n", argv[1]);
 	printf("// output of:\n// %s", argv[0]);
-	for(int i=1; i<argc; ++i)
+	for(i=1; i<argc; ++i)
 		printf(" %s", argv[i]);
 	printf("\n");
 

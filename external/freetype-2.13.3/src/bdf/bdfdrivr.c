@@ -366,7 +366,8 @@ THE SOFTWARE.
     options.font_spacing    = BDF_PROPORTIONAL;
 
     error = bdf_load_font( stream, memory, &options, &font );
-    if ( FT_ERR_EQ( error, Missing_Startfont_Field ) )
+    //if ( FT_ERR_EQ( error, Missing_Startfont_Field ) )
+	if (error = BDF_Err_Missing_Startfont_Field)
     {
       FT_TRACE2(( "  not a BDF file\n" ));
       goto Fail;
@@ -387,7 +388,8 @@ THE SOFTWARE.
     {
       FT_ERROR(( "BDF_Face_Init: invalid face index\n" ));
       BDF_Face_Done( face );
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return BDF_Err_Invalid_Argument;
     }
 
     {
@@ -713,7 +715,8 @@ THE SOFTWARE.
 
   Fail:
     BDF_Face_Done( face );
-    return FT_THROW( Unknown_File_Format );
+    //return FT_THROW( Unknown_File_Format );
+	return BDF_Err_Unknown_File_Format;
   }
 
 
@@ -741,7 +744,7 @@ THE SOFTWARE.
     FT_Face          face    = size->face;
     FT_Bitmap_Size*  bsize   = face->available_sizes;
     bdf_font_t*      bdffont = ( (BDF_Face)face )->bdffont;
-    FT_Error         error   = FT_ERR( Invalid_Pixel_Size );
+    FT_Error         error   = BDF_Err_Invalid_Pixel_Size; // FT_ERR( Invalid_Pixel_Size );
     FT_Long          height;
 
 
@@ -762,7 +765,8 @@ THE SOFTWARE.
       break;
 
     default:
-      error = FT_THROW( Unimplemented_Feature );
+      //error = FT_THROW( Unimplemented_Feature );
+	  error = BDF_Err_Unimplemented_Feature;
       break;
     }
 
@@ -792,13 +796,15 @@ THE SOFTWARE.
 
     if ( !face )
     {
-      error = FT_THROW( Invalid_Face_Handle );
+      //error = FT_THROW( Invalid_Face_Handle );
+	  error = BDF_Err_Invalid_Face_Handle;
       goto Exit;
     }
 
     if ( glyph_index >= (FT_UInt)face->num_glyphs )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = BDF_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -919,7 +925,8 @@ THE SOFTWARE.
     }
 
   Fail:
-    return FT_THROW( Invalid_Argument );
+    //return FT_THROW( Invalid_Argument );
+	return BDF_Err_Invalid_Argument;
   }
 
 

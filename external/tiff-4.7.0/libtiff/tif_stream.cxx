@@ -25,6 +25,9 @@
 /*
  * TIFF Library UNIX-specific Routines.
  */
+
+#ifdef __cplusplus
+
 #include "tiffiop.h"
 #include <iostream>
 
@@ -402,3 +405,7 @@ TIFF *TIFFStreamOpen(const char *name, istream *is)
     // NB: We don't support mapped files with streams so add 'm'
     return _tiffStreamOpen(name, "rm", is);
 }
+
+#endif
+
+void tif_stream_dummy() {}

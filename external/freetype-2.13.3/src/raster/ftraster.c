@@ -596,7 +596,8 @@
       ras.maxBuff--;
       if ( ras.maxBuff <= ras.top )
       {
-        ras.error = FT_THROW( Raster_Overflow );
+        //ras.error = FT_THROW( Raster_Overflow );
+		ras.error = Raster_Err_Raster_Overflow;
         return FAILURE;
       }
 
@@ -646,7 +647,8 @@
       if ( ras.top >= ras.maxBuff )
       {
         FT_TRACE1(( "overflow in New_Profile\n" ));
-        ras.error = FT_THROW( Raster_Overflow );
+        //ras.error = FT_THROW( Raster_Overflow );
+		ras.error = Raster_Err_Raster_Overflow;
         return FAILURE;
       }
 
@@ -674,7 +676,8 @@
 
     default:
       FT_ERROR(( "New_Profile: invalid profile direction\n" ));
-      ras.error = FT_THROW( Invalid_Outline );
+      //ras.error = FT_THROW( Invalid_Outline );
+	  ras.error = Raster_Err_Invalid_Outline;
       return FAILURE;
     }
 
@@ -719,7 +722,8 @@
     if ( h < 0 )
     {
       FT_ERROR(( "End_Profile: negative height encountered\n" ));
-      ras.error = FT_THROW( Raster_Negative_Height );
+      //ras.error = FT_THROW( Raster_Negative_Height );
+	  ras.error = Raster_Err_Raster_Negative_Height;
       return FAILURE;
     }
 
@@ -952,7 +956,8 @@
 
     if ( top + size >= ras.maxBuff )
     {
-      ras.error = FT_THROW( Raster_Overflow );
+      //ras.error = FT_THROW( Raster_Overflow );
+		ras.error = Raster_Err_Raster_Overflow;
       return FAILURE;
     }
 
@@ -1109,7 +1114,8 @@
 
     if ( ( top + TRUNC( e2 - e ) + 1 ) >= ras.maxBuff )
     {
-      ras.error = FT_THROW( Raster_Overflow );
+      //ras.error = FT_THROW( Raster_Overflow );
+	  ras.error = Raster_Err_Raster_Overflow;
       return FAILURE;
     }
 
@@ -1787,7 +1793,8 @@
     return SUCCESS;
 
   Invalid_Outline:
-    ras.error = FT_THROW( Invalid_Outline );
+    //ras.error = FT_THROW( Invalid_Outline );
+	ras.error = Raster_Err_Invalid_Outline;
 
   Fail:
     return FAILURE;
@@ -2677,36 +2684,43 @@
 
 
     if ( !raster )
-      return FT_THROW( Raster_Uninitialized );
+      //return FT_THROW( Raster_Uninitialized );
+	  return Raster_Err_Raster_Uninitialized;
 
     if ( !outline )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return Raster_Err_Invalid_Outline;
 
     /* return immediately if the outline is empty */
     if ( outline->n_points == 0 || outline->n_contours == 0 )
       return Raster_Err_Ok;
 
     if ( !outline->contours || !outline->points )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return Raster_Err_Invalid_Outline;
 
     if ( outline->n_points !=
            outline->contours[outline->n_contours - 1] + 1 )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return Raster_Err_Invalid_Outline;
 
     /* this version of the raster does not support direct rendering, sorry */
     if ( params->flags & FT_RASTER_FLAG_DIRECT ||
          params->flags & FT_RASTER_FLAG_AA     )
-      return FT_THROW( Cannot_Render_Glyph );
+      //return FT_THROW( Cannot_Render_Glyph );
+	  return Raster_Err_Cannot_Render_Glyph;
 
     if ( !target_map )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return Raster_Err_Invalid_Argument;
 
     /* nothing to do */
     if ( !target_map->width || !target_map->rows )
       return Raster_Err_Ok;
 
     if ( !target_map->buffer )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return Raster_Err_Invalid_Argument;
 
     ras.outline = *outline;
 

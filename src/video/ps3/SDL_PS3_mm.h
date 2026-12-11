@@ -19,7 +19,7 @@ extern "C" {
 /*! \brief Initialize the RSX heap.
 \return 0 if no error, nonzero otherwise.
 */
-s32 rsxHeapInit();
+int rsxHeapInit(void);
 
 /*! \brief Dynamic allocation of RSX memory.
 \param size Size in bytes of buffer to be allocated.

@@ -209,6 +209,9 @@ void nsvgDelete(NSVGimage* image);
 	#define NSVG_INLINE inline
 #endif
 
+#if defined(_XBOX) || defined(XBOX_360)
+#define strtoll strtol
+#endif
 
 static int nsvg__isspace(char c)
 {

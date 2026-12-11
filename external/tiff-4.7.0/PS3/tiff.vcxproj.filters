@@ -56,6 +56,9 @@
     <ClInclude Include="..\libtiff\tiffconf.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\libtiff\tif_config.ps3.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\libtiff\tif_zstd.c">

@@ -255,7 +255,8 @@ THE SOFTWARE.
         /* this didn't work, try gzip support! */
         FT_TRACE2(( "  ... try gzip stream\n" ));
         error2 = FT_Stream_OpenGzip( &pcfface->comp_stream, stream );
-        if ( FT_ERR_EQ( error2, Unimplemented_Feature ) )
+        //if ( FT_ERR_EQ( error2, Unimplemented_Feature ) )
+		if (error2 == PCF_Err_Unimplemented_Feature)
           goto Fail;
 
         error = error2;
@@ -271,7 +272,8 @@ THE SOFTWARE.
         /* this didn't work, try LZW support! */
         FT_TRACE2(( "  ... try LZW stream\n" ));
         error3 = FT_Stream_OpenLZW( &pcfface->comp_stream, stream );
-        if ( FT_ERR_EQ( error3, Unimplemented_Feature ) )
+        //if ( FT_ERR_EQ( error3, Unimplemented_Feature ) )
+		if (error3 == PCF_Err_Unimplemented_Feature)
           goto Fail;
 
         error = error3;
@@ -327,7 +329,8 @@ THE SOFTWARE.
     {
       FT_ERROR(( "PCF_Face_Init: invalid face index\n" ));
       PCF_Face_Done( face );
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return PCF_Err_Invalid_Argument;
     }
 
     /* set up charmap */
@@ -387,7 +390,8 @@ THE SOFTWARE.
   Fail:
     FT_TRACE2(( "  not a PCF file\n" ));
     PCF_Face_Done( face );
-    error = FT_THROW( Unknown_File_Format );  /* error */
+    //error = FT_THROW( Unknown_File_Format );  /* error */
+	error = PCF_Err_Unknown_File_Format;
     goto Exit;
   }
 
@@ -415,7 +419,7 @@ THE SOFTWARE.
   {
     PCF_Face         face  = (PCF_Face)size->face;
     FT_Bitmap_Size*  bsize = size->face->available_sizes;
-    FT_Error         error = FT_ERR( Invalid_Pixel_Size );
+    FT_Error         error = PCF_Err_Invalid_Pixel_Size; // FT_ERR( Invalid_Pixel_Size );
     FT_Long          height;
 
 
@@ -436,7 +440,8 @@ THE SOFTWARE.
       break;
 
     default:
-      error = FT_THROW( Unimplemented_Feature );
+      //error = FT_THROW( Unimplemented_Feature );
+	  error = PCF_Err_Unimplemented_Feature;
       break;
     }
 
@@ -465,13 +470,15 @@ THE SOFTWARE.
 
     if ( !face )
     {
-      error = FT_THROW( Invalid_Face_Handle );
+      //error = FT_THROW( Invalid_Face_Handle );
+	  error = PCF_Err_Invalid_Face_Handle;
       goto Exit;
     }
 
     if ( glyph_index >= (FT_UInt)face->root.num_glyphs )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = PCF_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -505,7 +512,8 @@ THE SOFTWARE.
       break;
 
     default:
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return PCF_Err_Invalid_File_Format;
     }
 
     slot->format      = FT_GLYPH_FORMAT_BITMAP;
@@ -608,7 +616,8 @@ THE SOFTWARE.
       return FT_Err_Ok;
     }
 
-    return FT_THROW( Invalid_Argument );
+    //return FT_THROW( Invalid_Argument );
+	return PCF_Err_Invalid_Argument;
   }
 
 
@@ -695,7 +704,8 @@ THE SOFTWARE.
 
     FT_TRACE2(( "pcf_property_set: missing property `%s'\n",
                 property_name ));
-    return FT_THROW( Missing_Property );
+    //return FT_THROW( Missing_Property );
+	return PCF_Err_Missing_Property;
   }
 
 
@@ -733,7 +743,8 @@ THE SOFTWARE.
 
     FT_TRACE2(( "pcf_property_get: missing property `%s'\n",
                 property_name ));
-    return FT_THROW( Missing_Property );
+    //return FT_THROW( Missing_Property );
+	return PCF_Err_Missing_Property;
   }
 
 

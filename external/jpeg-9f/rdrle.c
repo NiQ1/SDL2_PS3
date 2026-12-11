@@ -378,3 +378,5 @@ jinit_read_rle (j_compress_ptr cinfo)
 }
 
 #endif /* RLE_SUPPORTED */
+
+void rdrle_dummy() {} // Surpress LNK4221

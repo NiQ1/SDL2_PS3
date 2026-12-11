@@ -104,13 +104,13 @@
 
 
     if ( table + 2 + 2 > valid->limit )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     p      = table + 2;           /* skip format */
     length = TT_NEXT_USHORT( p );
 
     if ( table + length > valid->limit || length < 262 )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     /* check glyph indices whenever necessary */
     if ( valid->level >= FT_VALIDATE_TIGHT )
@@ -123,7 +123,7 @@
       {
         idx = *p++;
         if ( idx >= TT_VALID_GLYPH_COUNT( valid ) )
-          FT_INVALID_GLYPH_ID;
+          SFNT_INVALID_TOO_SHORT;
       }
     }
 
@@ -311,13 +311,13 @@
 
 
     if ( table + 2 + 2 > valid->limit )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     p      = table + 2;           /* skip format */
     length = TT_NEXT_USHORT( p );
 
     if ( table + length > valid->limit || length < 6 + 512 )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     keys = table + 6;
 
@@ -331,7 +331,7 @@
 
       /* value must be multiple of 8 */
       if ( valid->level >= FT_VALIDATE_PARANOID && ( idx & 7 ) != 0 )
-        FT_INVALID_DATA;
+        SFNT_INVALID_DATA;
 
       idx >>= 3;
 
@@ -344,7 +344,7 @@
     subs      = p;
     glyph_ids = subs + ( max_subs + 1 ) * 8;
     if ( glyph_ids > valid->limit )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     /* parse sub-headers */
     for ( n = 0; n <= max_subs; n++ )
@@ -366,7 +366,7 @@
       if ( valid->level >= FT_VALIDATE_PARANOID )
       {
         if ( first_code >= 256 || code_count > 256 - first_code )
-          FT_INVALID_DATA;
+          SFNT_INVALID_DATA;
       }
 
       /* check offset */
@@ -377,7 +377,7 @@
 
         ids = p - 2 + offset;
         if ( ids < glyph_ids || ids + code_count * 2 > table + length )
-          FT_INVALID_OFFSET;
+          SFNT_INVALID_OFFSET;
 
         /* check glyph IDs */
         if ( valid->level >= FT_VALIDATE_TIGHT )
@@ -393,7 +393,7 @@
             {
               idx = (FT_UInt)( (FT_Int)idx + delta ) & 0xFFFFU;
               if ( idx >= TT_VALID_GLYPH_COUNT( valid ) )
-                FT_INVALID_GLYPH_ID;
+                SFNT_INVALID_GLYPH_ID;
             }
           }
         }
@@ -909,7 +909,7 @@
 
 
     if ( table + 2 + 2 > valid->limit )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     p      = table + 2;           /* skip format */
     length = TT_NEXT_USHORT( p );
@@ -919,7 +919,7 @@
     if ( table + length > valid->limit )
     {
       if ( valid->level >= FT_VALIDATE_TIGHT )
-        FT_INVALID_TOO_SHORT;
+        SFNT_INVALID_TOO_SHORT;
 
       length = (FT_UInt)( valid->limit - table );
     }
@@ -929,13 +929,13 @@
     if ( length < (FT_UInt)( valid->limit - table ) )
     {
       if ( valid->level >= FT_VALIDATE_PARANOID )
-        FT_INVALID_DATA;
+        SFNT_INVALID_DATA;
 
       length = (FT_UInt)( valid->limit - table );
     }
 
     if ( length < 16 )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     p        = table + 6;
     num_segs = TT_NEXT_USHORT( p );   /* read segCountX2 */
@@ -944,13 +944,13 @@
     {
       /* check that we have an even value here */
       if ( num_segs & 1 )
-        FT_INVALID_DATA;
+        SFNT_INVALID_DATA;
     }
 
     num_segs /= 2;
 
     if ( length < 16 + num_segs * 2 * 4 )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     /* check the search parameters - even though we never use them */
     /*                                                             */
@@ -963,7 +963,7 @@
 
 
       if ( ( search_range | range_shift ) & 1 )  /* must be even values */
-        FT_INVALID_DATA;
+        SFNT_INVALID_DATA;
 
       search_range /= 2;
       range_shift  /= 2;
@@ -974,7 +974,7 @@
            search_range * 2            < num_segs                 ||
            search_range + range_shift != num_segs                 ||
            search_range               != ( 1U << entry_selector ) )
-        FT_INVALID_DATA;
+        SFNT_INVALID_DATA;
     }
 
     ends      = table   + 14;
@@ -988,7 +988,7 @@
     {
       p = ends + ( num_segs - 1 ) * 2;
       if ( TT_PEEK_USHORT( p ) != 0xFFFFU )
-        FT_INVALID_DATA;
+        SFNT_INVALID_DATA;
     }
 
     {
@@ -1010,7 +1010,7 @@
         offset = TT_NEXT_USHORT( p_offset );
 
         if ( start > end )
-          FT_INVALID_DATA;
+          SFNT_INVALID_DATA;
 
         /* this test should be performed at default validation level; */
         /* unfortunately, some popular Asian fonts have overlapping   */
@@ -1019,7 +1019,7 @@
         if ( start <= last_end && n > 0 )
         {
           if ( valid->level >= FT_VALIDATE_TIGHT )
-            FT_INVALID_DATA;
+            SFNT_INVALID_DATA;
           else
           {
             /* allow overlapping segments, provided their start points */
@@ -1041,7 +1041,7 @@
           {
             if ( p < glyph_ids                                ||
                  p + ( end - start + 1 ) * 2 > table + length )
-              FT_INVALID_DATA;
+              SFNT_INVALID_DATA;
           }
           /* Some fonts handle the last segment incorrectly.  In */
           /* theory, 0xFFFF might point to an ordinary glyph --  */
@@ -1058,7 +1058,7 @@
           {
             if ( p < glyph_ids                              ||
                  p + ( end - start + 1 ) * 2 > valid->limit )
-              FT_INVALID_DATA;
+              SFNT_INVALID_DATA;
           }
 
           /* check glyph indices within the segment range */
@@ -1075,7 +1075,7 @@
                 idx = (FT_UInt)( (FT_Int)idx + delta ) & 0xFFFFU;
 
                 if ( idx >= TT_VALID_GLYPH_COUNT( valid ) )
-                  FT_INVALID_GLYPH_ID;
+                  SFNT_INVALID_GLYPH_ID;
               }
             }
           }
@@ -1088,7 +1088,7 @@
           if ( valid->level >= FT_VALIDATE_PARANOID    ||
                n != num_segs - 1                       ||
                !( start == 0xFFFFU && end == 0xFFFFU ) )
-            FT_INVALID_DATA;
+            SFNT_INVALID_DATA;
         }
 
         last_start = start;
@@ -1606,7 +1606,7 @@
 
 
     if ( table + 10 > valid->limit )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     p      = table + 2;
     length = TT_NEXT_USHORT( p );
@@ -1615,7 +1615,7 @@
     count  = TT_NEXT_USHORT( p );
 
     if ( table + length > valid->limit || length < 10 + count * 2 )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     /* check glyph indices */
     if ( valid->level >= FT_VALIDATE_TIGHT )
@@ -1627,7 +1627,7 @@
       {
         gindex = TT_NEXT_USHORT( p );
         if ( gindex >= TT_VALID_GLYPH_COUNT( valid ) )
-          FT_INVALID_GLYPH_ID;
+          SFNT_INVALID_GLYPH_ID;
       }
     }
 
@@ -1809,11 +1809,11 @@
 
 
     if ( table + 16 + 8192 > valid->limit )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     length = TT_NEXT_ULONG( p );
     if ( length > (FT_UInt32)( valid->limit - table ) || length < 8192 + 16 )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     is32       = table + 12;
     p          = is32  + 8192;          /* skip `is32' array */
@@ -1821,7 +1821,7 @@
 
     /* p + num_groups * 12 > valid->limit ? */
     if ( num_groups > (FT_UInt32)( valid->limit - p ) / 12 )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     /* check groups, they must be in increasing order */
     {
@@ -1838,10 +1838,10 @@
         start_id = TT_NEXT_ULONG( p );
 
         if ( start > end )
-          FT_INVALID_DATA;
+          SFNT_INVALID_DATA;
 
         if ( n > 0 && start <= last )
-          FT_INVALID_DATA;
+          SFNT_INVALID_DATA;
 
         if ( valid->level >= FT_VALIDATE_TIGHT )
         {
@@ -1851,7 +1851,7 @@
           /* start_id + end - start >= TT_VALID_GLYPH_COUNT( valid ) ? */
           if ( d > TT_VALID_GLYPH_COUNT( valid )             ||
                start_id >= TT_VALID_GLYPH_COUNT( valid ) - d )
-            FT_INVALID_GLYPH_ID;
+            SFNT_INVALID_GLYPH_ID;
 
           count = (FT_UInt32)( end - start + 1 );
 
@@ -1865,10 +1865,10 @@
               lo = (FT_UInt)( start & 0xFFFFU );
 
               if ( (is32[hi >> 3] & ( 0x80 >> ( hi & 7 ) ) ) == 0 )
-                FT_INVALID_DATA;
+                SFNT_INVALID_DATA;
 
               if ( (is32[lo >> 3] & ( 0x80 >> ( lo & 7 ) ) ) == 0 )
-                FT_INVALID_DATA;
+                SFNT_INVALID_DATA;
             }
           }
           else
@@ -1878,14 +1878,14 @@
 
             /* end_hi cannot be != 0! */
             if ( end & ~0xFFFFU )
-              FT_INVALID_DATA;
+              SFNT_INVALID_DATA;
 
             for ( ; count > 0; count--, start++ )
             {
               lo = (FT_UInt)( start & 0xFFFFU );
 
               if ( (is32[lo >> 3] & ( 0x80 >> ( lo & 7 ) ) ) != 0 )
-                FT_INVALID_DATA;
+                SFNT_INVALID_DATA;
             }
           }
         }
@@ -2075,7 +2075,7 @@
 
 
     if ( table + 20 > valid->limit )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     length = TT_NEXT_ULONG( p );
     p      = table + 16;
@@ -2085,7 +2085,7 @@
          /* length < 20 + count * 2 ? */
          length < 20                                 ||
          ( length - 20 ) / 2 < count                 )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     /* check glyph indices */
     if ( valid->level >= FT_VALIDATE_TIGHT )
@@ -2097,7 +2097,7 @@
       {
         gindex = TT_NEXT_USHORT( p );
         if ( gindex >= TT_VALID_GLYPH_COUNT( valid ) )
-          FT_INVALID_GLYPH_ID;
+          SFNT_INVALID_GLYPH_ID;
       }
     }
 
@@ -2286,7 +2286,7 @@
 
 
     if ( table + 16 > valid->limit )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     p      = table + 4;
     length = TT_NEXT_ULONG( p );
@@ -2298,7 +2298,7 @@
          /* length < 16 + 12 * num_groups ? */
          length < 16                                 ||
          ( length - 16 ) / 12 < num_groups           )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     /* check groups, they must be in increasing order */
     {
@@ -2312,10 +2312,10 @@
         start_id = TT_NEXT_ULONG( p );
 
         if ( start > end )
-          FT_INVALID_DATA;
+          SFNT_INVALID_DATA;
 
         if ( n > 0 && start <= last )
-          FT_INVALID_DATA;
+          SFNT_INVALID_DATA;
 
         if ( valid->level >= FT_VALIDATE_TIGHT )
         {
@@ -2325,7 +2325,7 @@
           /* start_id + end - start >= TT_VALID_GLYPH_COUNT( valid ) ? */
           if ( d > TT_VALID_GLYPH_COUNT( valid )             ||
                start_id >= TT_VALID_GLYPH_COUNT( valid ) - d )
-            FT_INVALID_GLYPH_ID;
+            SFNT_INVALID_GLYPH_ID;
         }
 
         last = end;
@@ -2630,7 +2630,7 @@
 
 
     if ( table + 16 > valid->limit )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     p      = table + 4;
     length = TT_NEXT_ULONG( p );
@@ -2642,7 +2642,7 @@
          /* length < 16 + 12 * num_groups ? */
          length < 16                                 ||
          ( length - 16 ) / 12 < num_groups           )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     /* check groups, they must be in increasing order */
     {
@@ -2656,15 +2656,15 @@
         glyph_id = TT_NEXT_ULONG( p );
 
         if ( start > end )
-          FT_INVALID_DATA;
+          SFNT_INVALID_DATA;
 
         if ( n > 0 && start <= last )
-          FT_INVALID_DATA;
+          SFNT_INVALID_DATA;
 
         if ( valid->level >= FT_VALIDATE_TIGHT )
         {
           if ( glyph_id >= TT_VALID_GLYPH_COUNT( valid ) )
-            FT_INVALID_GLYPH_ID;
+            SFNT_INVALID_GLYPH_ID;
         }
 
         last = end;
@@ -3019,7 +3019,7 @@
 
 
     if ( table + 2 + 4 + 4 > valid->limit )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     p             = table + 2;
     length        = TT_NEXT_ULONG( p );
@@ -3029,7 +3029,7 @@
          /* length < 10 + 11 * num_selectors ? */
          length < 10                                 ||
          ( length - 10 ) / 11 < num_selectors        )
-      FT_INVALID_TOO_SHORT;
+      SFNT_INVALID_TOO_SHORT;
 
     /* check selectors, they must be in increasing order */
     {
@@ -3047,10 +3047,10 @@
 
 
         if ( defOff >= length || nondefOff >= length )
-          FT_INVALID_TOO_SHORT;
+          SFNT_INVALID_TOO_SHORT;
 
         if ( varSel < lastVarSel )
-          FT_INVALID_DATA;
+          SFNT_INVALID_DATA;
 
         lastVarSel = varSel + 1;
 
@@ -3065,13 +3065,13 @@
 
 
           if ( defp + 4 > valid->limit )
-            FT_INVALID_TOO_SHORT;
+            SFNT_INVALID_TOO_SHORT;
 
           numRanges = TT_NEXT_ULONG( defp );
 
           /* defp + numRanges * 4 > valid->limit ? */
           if ( numRanges > (FT_ULong)( valid->limit - defp ) / 4 )
-            FT_INVALID_TOO_SHORT;
+            SFNT_INVALID_TOO_SHORT;
 
           for ( i = 0; i < numRanges; i++ )
           {
@@ -3080,10 +3080,10 @@
 
 
             if ( base + cnt >= 0x110000UL )              /* end of Unicode */
-              FT_INVALID_DATA;
+              SFNT_INVALID_DATA;
 
             if ( base < lastBase )
-              FT_INVALID_DATA;
+              SFNT_INVALID_DATA;
 
             lastBase = base + cnt + 1U;
           }
@@ -3098,13 +3098,13 @@
 
 
           if ( ndp + 4 > valid->limit )
-            FT_INVALID_TOO_SHORT;
+            SFNT_INVALID_TOO_SHORT;
 
           numMappings = TT_NEXT_ULONG( ndp );
 
           /* numMappings * 5 > (FT_ULong)( valid->limit - ndp ) ? */
           if ( numMappings > ( (FT_ULong)( valid->limit - ndp ) ) / 5 )
-            FT_INVALID_TOO_SHORT;
+            SFNT_INVALID_TOO_SHORT;
 
           for ( i = 0; i < numMappings; i++ )
           {
@@ -3113,16 +3113,16 @@
 
 
             if ( uni >= 0x110000UL )                     /* end of Unicode */
-              FT_INVALID_DATA;
+              SFNT_INVALID_DATA;
 
             if ( uni < lastUni )
-              FT_INVALID_DATA;
+              SFNT_INVALID_DATA;
 
             lastUni = uni + 1U;
 
             if ( valid->level >= FT_VALIDATE_TIGHT    &&
                  gid >= TT_VALID_GLYPH_COUNT( valid ) )
-              FT_INVALID_GLYPH_ID;
+              SFNT_INVALID_GLYPH_ID;
           }
         }
       }
@@ -3690,7 +3690,8 @@
 
 
     if ( !psnames->unicodes_init )
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return SFNT_Err_Unimplemented_Feature;
 
     return psnames->unicodes_init( memory,
                                    unicodes,
@@ -3789,7 +3790,8 @@
 
 
     if ( !p || face->cmap_size < 4 )
-      return FT_THROW( Invalid_Table );
+      //return FT_THROW( Invalid_Table );
+	  return SFNT_Err_Invalid_Table;
 
     /* Version 1.8.3 of the OpenType specification contains the following */
     /* (https://docs.microsoft.com/en-us/typography/opentype/spec/cmap):  */
@@ -3895,7 +3897,8 @@
     if ( clazz->get_cmap_info )
       return clazz->get_cmap_info( charmap, cmap_info );
     else
-      return FT_THROW( Invalid_CharMap_Format );
+      //return FT_THROW( Invalid_CharMap_Format );
+	  return SFNT_Err_Invalid_CharMap_Format;
   }
 
 

@@ -272,7 +272,8 @@
 
       if ( offsize < 1 || offsize > 4 )
       {
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = CFF_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -291,7 +292,8 @@
 
       if ( size == 0 )
       {
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = CFF_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -591,7 +593,8 @@
       }
     }
     else
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = CFF_Err_Invalid_Argument;
 
   Exit:
     return error;
@@ -731,7 +734,8 @@
       if ( !num_ranges )
       {
         FT_TRACE0(( "CFF_Load_FD_Select: empty FDSelect array\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -743,7 +747,8 @@
       break;
 
     default:    /* hmm... that's wrong */
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CFF_Err_Invalid_File_Format;
     }
 
   Exit:
@@ -995,7 +1000,8 @@
 
       default:
         FT_ERROR(( "cff_charset_load: invalid table format\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Exit;
       }
     }
@@ -1018,7 +1024,8 @@
         {
           FT_ERROR(( "cff_charset_load: implicit charset larger than\n" ));
           FT_ERROR(( "predefined charset (Adobe ISO-Latin)\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = CFF_Err_Invalid_File_Format;
           goto Exit;
         }
 
@@ -1036,7 +1043,8 @@
         {
           FT_ERROR(( "cff_charset_load: implicit charset larger than\n" ));
           FT_ERROR(( "predefined charset (Adobe Expert)\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = CFF_Err_Invalid_File_Format;
           goto Exit;
         }
 
@@ -1054,7 +1062,8 @@
         {
           FT_ERROR(( "cff_charset_load: implicit charset larger than\n" ));
           FT_ERROR(( "predefined charset (Adobe Expert Subset)\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = CFF_Err_Invalid_File_Format;
           goto Exit;
         }
 
@@ -1068,7 +1077,8 @@
         break;
 
       default:
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Exit;
       }
     }
@@ -1127,7 +1137,7 @@
                    FT_ULong        offset )
   {
     FT_Memory  memory = stream->memory;
-    FT_Error   error  = FT_ERR( Invalid_File_Format );
+    FT_Error   error  = CFF_Err_Invalid_File_Format; // FT_ERR( Invalid_File_Format );
 
     FT_ULong*  dataOffsetArray = NULL;
     FT_UInt    i, j;
@@ -1157,7 +1167,8 @@
         goto Exit;
       if ( format != 1 )
       {
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -1319,7 +1330,8 @@
                   count,
                   count == 1 ? "" : "s" ));
 
-      error = FT_THROW( Stack_Underflow );
+      //error = FT_THROW( Stack_Underflow );
+	  error = CFF_Err_Stack_Underflow;
       goto Exit;
     }
 
@@ -1421,7 +1433,8 @@
     {
       FT_TRACE4(( " cff_blend_build_vector:"
                   " Malformed Normalize Design Vector data\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CFF_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1433,14 +1446,16 @@
     if ( lenNDV != 0 && lenNDV != vs->axisCount )
     {
       FT_TRACE4(( " cff_blend_build_vector: Axis count mismatch\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CFF_Err_Invalid_File_Format;
       goto Exit;
     }
 
     if ( vsindex >= vs->dataCount )
     {
       FT_TRACE4(( " cff_blend_build_vector: vsindex out of range\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CFF_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1479,7 +1494,8 @@
       {
         FT_TRACE4(( " cff_blend_build_vector:"
                     " region index out of range\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -1640,7 +1656,8 @@
     /* Check for charset->sids.  If we do not have this, we fail. */
     if ( !charset->sids )
     {
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CFF_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1757,7 +1774,8 @@
 
       default:
         FT_ERROR(( "cff_encoding_load: invalid table format\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -1851,7 +1869,8 @@
 
       default:
         FT_ERROR(( "cff_encoding_load: invalid table format\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Exit;
       }
     }
@@ -2222,7 +2241,8 @@
            font->header_size < 5    )
       {
         FT_TRACE2(( "  not a CFF2 font header\n" ));
-        error = FT_THROW( Unknown_File_Format );
+        //error = FT_THROW( Unknown_File_Format );
+		error = CFF_Err_Unknown_File_Format;
         goto Exit;
       }
 
@@ -2242,7 +2262,8 @@
            absolute_offset > 4      )
       {
         FT_TRACE2(( "  not a CFF font header\n" ));
-        error = FT_THROW( Unknown_File_Format );
+        //error = FT_THROW( Unknown_File_Format );
+		error = CFF_Err_Unknown_File_Format;
         goto Exit;
       }
     }
@@ -2256,7 +2277,8 @@
       if ( pure_cff )
       {
         FT_TRACE2(( "  not a CFF file\n" ));
-        error = FT_THROW( Unknown_File_Format );
+        //error = FT_THROW( Unknown_File_Format );
+		error = CFF_Err_Unknown_File_Format;
       }
       goto Exit;
     }
@@ -2292,7 +2314,8 @@
         if ( pure_cff )
         {
           FT_TRACE2(( "  not a CFF file\n" ));
-          error = FT_THROW( Unknown_File_Format );
+          //error = FT_THROW( Unknown_File_Format );
+		  error = CFF_Err_Unknown_File_Format;
         }
         goto Exit;
       }
@@ -2304,8 +2327,10 @@
       {
         /* for pure CFFs, we still haven't checked enough bytes */
         /* to be sure that it is a CFF at all                   */
-        error = pure_cff ? FT_THROW( Unknown_File_Format )
-                         : FT_THROW( Invalid_File_Format );
+        //error = pure_cff ? FT_THROW( Unknown_File_Format )
+        //                 : FT_THROW( Invalid_File_Format );
+        error = pure_cff ? CFF_Err_Unknown_File_Format
+                         : CFF_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -2326,7 +2351,8 @@
       {
         FT_ERROR(( "cff_font_load:"
                    " not enough entries in Top DICT index\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Exit;
       }
     }
@@ -2343,7 +2369,8 @@
         FT_ERROR(( "cff_font_load:"
                    " invalid subfont index for pure CFF font (%d)\n",
                    subfont_index ));
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = CFF_Err_Invalid_Argument;
         goto Exit;
       }
 
@@ -2359,7 +2386,8 @@
                    " invalid CFF font with multiple subfonts\n" ));
         FT_ERROR(( "              "
                    " in SFNT wrapper\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Exit;
       }
     }
@@ -2471,7 +2499,8 @@
     if ( dict->charstrings_offset == 0 )
     {
       FT_ERROR(( "cff_font_load: no charstrings offset\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CFF_Err_Invalid_File_Format;
       goto Exit;
     }
 

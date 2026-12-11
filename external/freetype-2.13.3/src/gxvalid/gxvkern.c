@@ -147,7 +147,7 @@
         if ( last_gid_right < gid_right )
           last_gid_right = gid_right;
         else
-          FT_INVALID_DATA;
+          GXV_INVALID_DATA;
       }
       else if ( last_gid_left < gid_left )
       {
@@ -155,7 +155,7 @@
         last_gid_right = gid_right;
       }
       else
-        FT_INVALID_DATA;
+        GXV_INVALID_DATA;
 
       /* skip the kern value */
 #ifdef GXV_LOAD_UNUSED_VARS
@@ -294,7 +294,7 @@
 
 
       if ( valueOffset < vt_rec->valueTable )
-        FT_INVALID_OFFSET;
+        GXV_INVALID_OFFSET;
 
       p     = table + valueOffset;
       limit = table + vt_rec->valueTable + vt_rec->valueTable_length;
@@ -447,7 +447,7 @@
     if ( GXV_KERN_FMT2_DATA( offset_min[GXV_KERN_CLS_L] ) +
            GXV_KERN_FMT2_DATA( offset_min[GXV_KERN_CLS_R] )
          < GXV_KERN_FMT2_DATA( array )                      )
-      FT_INVALID_OFFSET;
+      GXV_INVALID_OFFSET;
 
     gxv_odtect_add_range( table + GXV_KERN_FMT2_DATA( array ),
                           GXV_KERN_FMT2_DATA( offset_max[GXV_KERN_CLS_L] )
@@ -489,7 +489,7 @@
     {
       GXV_TRACE(( "maxGID=%ld, but glyphCount=%d\n",
                   gxvalid->face->num_glyphs, glyphCount ));
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
     }
 
     if ( flags != 0 )
@@ -513,7 +513,7 @@
       p += gxvalid->subtable_length;
 
       if ( leftClassCount < max )
-        FT_INVALID_DATA;
+        GXV_INVALID_DATA;
     }
 
     /*
@@ -528,7 +528,7 @@
       p += gxvalid->subtable_length;
 
       if ( rightClassCount < max )
-        FT_INVALID_DATA;
+        GXV_INVALID_DATA;
     }
 
     /*
@@ -544,7 +544,7 @@
         {
           GXV_LIMIT_CHECK( 1 );
           if ( kernValueCount < FT_NEXT_BYTE( p ) )
-            FT_INVALID_OFFSET;
+            GXV_INVALID_OFFSET;
         }
       }
     }
@@ -814,7 +814,7 @@
     else if ( format == 3 )
       gxv_kern_subtable_fmt3_validate( table, table + length, gxvalid );
     else
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
   Exit:
     gxvalid->subtable_length = length;
@@ -864,7 +864,7 @@
                 GXV_KERN_DATA( version ) ));
 
     if ( 0x0001 < GXV_KERN_DATA( version ) )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
     else if ( KERN_IS_CLASSIC( gxvalid ) )
     {
       GXV_LIMIT_CHECK( 2 );
@@ -873,10 +873,10 @@
     else if ( KERN_IS_NEW( gxvalid ) )
     {
       if ( classic_only )
-        FT_INVALID_FORMAT;
+        GXV_INVALID_FORMAT;
 
       if ( 0x0000 != FT_NEXT_USHORT( p ) )
-        FT_INVALID_FORMAT;
+        GXV_INVALID_FORMAT;
 
       GXV_LIMIT_CHECK( 4 );
       nTables = FT_NEXT_ULONG( p );

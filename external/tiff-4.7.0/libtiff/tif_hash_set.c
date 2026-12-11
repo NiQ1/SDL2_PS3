@@ -31,7 +31,9 @@
 #include "tif_hash_set.h"
 
 #include <assert.h>
+#if !defined(_XBOX) && !defined(XBOX_360)
 #include <stdbool.h>
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -225,15 +227,17 @@ static void TIFFHashSetReturnListElt(TIFFHashSet *set, TIFFList *psList)
 
 static void TIFFHashSetClearInternal(TIFFHashSet *set, bool bFinalize)
 {
+	int i = 0;
+	TIFFList *psNext;
     assert(set != NULL);
-    for (int i = 0; i < set->nAllocatedSize; i++)
+    for (i = 0; i < set->nAllocatedSize; i++)
     {
         TIFFList *cur = set->tabList[i];
         while (cur)
         {
             if (set->fnFreeEltFunc)
                 set->fnFreeEltFunc(cur->pData);
-            TIFFList *psNext = cur->psNext;
+            psNext = cur->psNext;
             if (bFinalize)
                 free(cur);
             else
@@ -366,6 +370,7 @@ void TIFFHashSetForeach(TIFFHashSet *set, TIFFHashSetIterEltFunc fnIterFunc,
 static bool TIFFHashSetRehash(TIFFHashSet *set)
 {
     int nNewAllocatedSize = anPrimes[set->nIndiceAllocatedSize];
+	int i = 0;
     TIFFList **newTabList =
         (TIFFList **)(calloc(nNewAllocatedSize, sizeof(TIFFList *)));
     if (newTabList == NULL)
@@ -378,7 +383,7 @@ static bool TIFFHashSetRehash(TIFFHashSet *set)
               set->nCollisions * 100.0 / set->nSize);
     set->nCollisions = 0;
 #endif
-    for (int i = 0; i < set->nAllocatedSize; i++)
+    for (i = 0; i < set->nAllocatedSize; i++)
     {
         TIFFList *cur = set->tabList[i];
         while (cur)
@@ -439,8 +444,11 @@ static void **TIFFHashSetFindPtr(TIFFHashSet *set, const void *elt)
 
 bool TIFFHashSetInsert(TIFFHashSet *set, void *elt)
 {
+	void **pElt = NULL;
+	unsigned long nHashVal = 0;
+	TIFFList *new_elt = NULL;
     assert(set != NULL);
-    void **pElt = TIFFHashSetFindPtr(set, elt);
+    pElt = TIFFHashSetFindPtr(set, elt);
     if (pElt)
     {
         if (set->fnFreeEltFunc)
@@ -464,13 +472,13 @@ bool TIFFHashSetInsert(TIFFHashSet *set, void *elt)
         }
     }
 
-    const unsigned long nHashVal = set->fnHashFunc(elt) % set->nAllocatedSize;
+    nHashVal = set->fnHashFunc(elt) % set->nAllocatedSize;
 #ifdef HASH_DEBUG
     if (set->tabList[nHashVal])
         set->nCollisions++;
 #endif
 
-    TIFFList *new_elt = TIFFHashSetGetNewListElt(set);
+    new_elt = TIFFHashSetGetNewListElt(set);
     if (new_elt == NULL)
     {
         if (set->fnFreeEltFunc)
@@ -501,8 +509,9 @@ bool TIFFHashSetInsert(TIFFHashSet *set, void *elt)
 
 void *TIFFHashSetLookup(TIFFHashSet *set, const void *elt)
 {
+	void **pElt = NULL;
     assert(set != NULL);
-    void **pElt = TIFFHashSetFindPtr(set, elt);
+    pElt = TIFFHashSetFindPtr(set, elt);
     if (pElt)
         return *pElt;
 
@@ -516,6 +525,9 @@ void *TIFFHashSetLookup(TIFFHashSet *set, const void *elt)
 static bool TIFFHashSetRemoveInternal(TIFFHashSet *set, const void *elt,
                                       bool bDeferRehash)
 {
+	int nHashVal = 0;
+	TIFFList *cur = NULL;
+	TIFFList *prev = NULL;
     assert(set != NULL);
     if (set->nIndiceAllocatedSize > 0 && set->nSize <= set->nAllocatedSize / 2)
     {
@@ -532,9 +544,9 @@ static bool TIFFHashSetRemoveInternal(TIFFHashSet *set, const void *elt,
         }
     }
 
-    int nHashVal = (int)(set->fnHashFunc(elt) % set->nAllocatedSize);
-    TIFFList *cur = set->tabList[nHashVal];
-    TIFFList *prev = NULL;
+    nHashVal = (int)(set->fnHashFunc(elt) % set->nAllocatedSize);
+    cur = set->tabList[nHashVal];
+    prev = NULL;
     while (cur)
     {
         if (set->fnEqualFunc(cur->pData, elt))

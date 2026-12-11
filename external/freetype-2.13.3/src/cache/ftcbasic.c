@@ -195,7 +195,8 @@
           }
         }
         else
-          error = FT_THROW( Invalid_Argument );
+          //error = FT_THROW( Invalid_Argument );
+		  error = FTC_Err_Invalid_Argument;
       }
     }
 
@@ -298,7 +299,8 @@
 
     /* other argument checks delayed to `FTC_Cache_Lookup' */
     if ( !aglyph )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FTC_Err_Invalid_Argument;
 
     *aglyph = NULL;
     if ( anode )
@@ -362,7 +364,8 @@
 
     /* other argument checks delayed to `FTC_Cache_Lookup' */
     if ( !aglyph || !scaler )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FTC_Err_Invalid_Argument;
 
     *aglyph = NULL;
     if ( anode )
@@ -476,7 +479,8 @@
 
     /* other argument checks delayed to `FTC_Cache_Lookup' */
     if ( !ansbit )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FTC_Err_Invalid_Argument;
 
     *ansbit = NULL;
     if ( anode )
@@ -545,7 +549,8 @@
 
     /* other argument checks delayed to `FTC_Cache_Lookup' */
     if ( !ansbit || !scaler )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FTC_Err_Invalid_Argument;
 
     *ansbit = NULL;
     if ( anode )

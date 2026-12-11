@@ -179,7 +179,8 @@
 
   Too_Short:
     FT_ERROR(( "pfr_extra_items_parse: invalid extra items table\n" ));
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = PFR_Err_Invalid_Table;
     goto Exit;
   }
 
@@ -309,7 +310,8 @@
     {
       FT_ERROR(( "pfr_log_font_count:"
                  " invalid number of logical fonts\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = PFR_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -340,7 +342,8 @@
       goto Exit;
 
     if ( idx >= num_log_fonts )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return PFR_Err_Invalid_Argument;
 
     if ( FT_STREAM_SKIP( idx * 5 ) ||
          FT_READ_USHORT( size )    ||
@@ -433,7 +436,8 @@
 
   Too_Short:
     FT_ERROR(( "pfr_log_font_load: invalid logical font table\n" ));
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = PFR_Err_Invalid_Table;
     goto Fail;
   }
 
@@ -532,7 +536,8 @@
     return error;
 
   Too_Short:
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = PFR_Err_Invalid_Table;
     FT_ERROR(( "pfr_extra_item_load_bitmap_info:"
                " invalid bitmap info table\n" ));
     goto Exit;
@@ -613,7 +618,8 @@
     return error;
 
   Too_Short:
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = PFR_Err_Invalid_Table;
     FT_ERROR(( "pfr_extra_item_load_stem_snaps:"
                " invalid stem snaps table\n" ));
     goto Exit;
@@ -710,7 +716,8 @@
   Too_Short:
     FT_FREE( item );
 
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = PFR_Err_Invalid_Table;
     FT_ERROR(( "pfr_extra_item_load_kerning_pairs:"
                " invalid kerning pairs table\n" ));
     goto Exit;
@@ -859,7 +866,8 @@
     if ( !phy_font->outline_resolution ||
          !phy_font->metrics_resolution )
     {
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = PFR_Err_Invalid_Table;
       FT_ERROR(( "pfr_phy_font_load: invalid resolution\n" ));
       goto Fail;
     }
@@ -983,7 +991,8 @@
 
       if ( !phy_font->num_chars )
       {
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = PFR_Err_Invalid_Table;
         FT_ERROR(( "pfr_phy_font_load: no glyphs\n" ));
         goto Fail;
       }
@@ -1053,7 +1062,8 @@
     return error;
 
   Too_Short:
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = PFR_Err_Invalid_Table;
     FT_ERROR(( "pfr_phy_font_load: invalid physical font table\n" ));
     goto Fail;
   }

@@ -19,12 +19,12 @@
     Sam Lantinga
     slouken@libsdl.org
 */
-#include "SDL_config.h"
+#include "../../SDL_internal.h"
 
 #ifndef _SDL_ps3modes_h
 #define _SDL_ps3modes_h
 
-extern void PS3_InitModes(_THIS);
+extern int PS3_InitModes(_THIS);
 extern void PS3_GetDisplayModes(_THIS, SDL_VideoDisplay * display);
 extern int PS3_SetDisplayMode(_THIS, SDL_VideoDisplay * display, SDL_DisplayMode * mode);
 extern void PS3_QuitModes(_THIS);

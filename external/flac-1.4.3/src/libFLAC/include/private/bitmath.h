@@ -39,7 +39,10 @@
 #include "share/compat.h"
 
 #if defined(_MSC_VER)
+#if !defined(_XBOX) && !defined(XBOX_360)
 #include <intrin.h> /* for _BitScanReverse* */
+#define USE_BITSCANREVERSE
+#endif
 #endif
 
 /* Will never be emitted for MSVC, GCC, Intel compilers */
@@ -80,7 +83,7 @@ static inline uint32_t FLAC__clz_uint32(FLAC__uint32 v)
 /* This will translate either to (bsr ^ 31U), clz , ctlz, cntlz, lzcnt depending on
  * -march= setting or to a software routine in exotic machines. */
 	return __builtin_clz(v);
-#elif defined(_MSC_VER)
+#elif defined(USE_BITSCANREVERSE)
 	{
 		uint32_t idx;
 		_BitScanReverse(&idx, v);
@@ -158,7 +161,7 @@ static inline uint32_t FLAC__bitmath_ilog2(FLAC__uint32 v)
 	FLAC__ASSERT(v > 0);
 #if defined(__INTEL_COMPILER)
 	return _bit_scan_reverse(v);
-#elif defined(_MSC_VER)
+#elif defined(USE_BITSCANREVERSE)
 	{
 		uint32_t idx;
 		_BitScanReverse(&idx, v);

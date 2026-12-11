@@ -106,14 +106,17 @@ THE SOFTWARE.
 
     if ( FT_STREAM_SEEK( 0 )                          ||
          FT_STREAM_READ_FIELDS( pcf_toc_header, toc ) )
-      return FT_THROW( Cannot_Open_Resource );
+      //return FT_THROW( Cannot_Open_Resource );
+	  return PCF_Err_Cannot_Open_Resource;
 
     if ( toc->version != PCF_FILE_VERSION ||
          toc->count   == 0                )
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return PCF_Err_Invalid_File_Format;
 
     if ( stream->size < 16 )
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return PCF_Err_Invalid_File_Format;
 
     /* we need 16 bytes per TOC entry, */
     /* and there can be most 9 tables  */
@@ -167,7 +170,8 @@ THE SOFTWARE.
         if ( ( tables[i].size   > tables[i + 1].offset )                  ||
              ( tables[i].offset > tables[i + 1].offset - tables[i].size ) )
         {
-          error = FT_THROW( Invalid_Offset );
+          //error = FT_THROW( Invalid_Offset );
+		  error = PCF_Err_Invalid_Offset;
           goto Exit;
         }
       }
@@ -206,7 +210,8 @@ THE SOFTWARE.
       if ( ( tables->size   > size                ) ||
            ( tables->offset > size - tables->size ) )
       {
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = PCF_Err_Invalid_Table;
         goto Exit;
       }
       tables++;
@@ -215,7 +220,8 @@ THE SOFTWARE.
     /* only check `tables->offset' for last table element ... */
     if ( ( tables->offset > size ) )
     {
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = PCF_Err_Invalid_Table;
       goto Exit;
     }
     /* ... and adjust `tables->size' to the real value if necessary */
@@ -376,7 +382,7 @@ THE SOFTWARE.
                           FT_ULong  *aformat,
                           FT_ULong  *asize )
   {
-    FT_Error  error = FT_ERR( Invalid_File_Format );
+    FT_Error  error = PCF_Err_Invalid_File_Format; // FT_ERR( Invalid_File_Format );
     FT_ULong  i;
 
 
@@ -385,13 +391,15 @@ THE SOFTWARE.
       {
         if ( stream->pos > tables[i].offset )
         {
-          error = FT_THROW( Invalid_Stream_Skip );
+          //error = FT_THROW( Invalid_Stream_Skip );
+		  error = PCF_Err_Invalid_Stream_Skip;
           goto Fail;
         }
 
         if ( FT_STREAM_SKIP( tables[i].offset - stream->pos ) )
         {
-          error = FT_THROW( Invalid_Stream_Skip );
+          //error = FT_THROW( Invalid_Stream_Skip );
+		  error = PCF_Err_Invalid_Stream_Skip;
           goto Fail;
         }
 
@@ -521,7 +529,8 @@ THE SOFTWARE.
     /* rough estimate */
     if ( orig_nprops > size / PCF_PROPERTY_SIZE )
     {
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = PCF_Err_Invalid_Table;
       goto Bail;
     }
 
@@ -562,7 +571,8 @@ THE SOFTWARE.
     /* unnecessarily large allocation later on                       */
     if ( FT_STREAM_SKIP( ( orig_nprops - nprops ) * PCF_PROPERTY_SIZE ) )
     {
-      error = FT_THROW( Invalid_Stream_Skip );
+      //error = FT_THROW( Invalid_Stream_Skip );
+	  error = PCF_Err_Invalid_Stream_Skip;
       goto Bail;
     }
 
@@ -576,7 +586,8 @@ THE SOFTWARE.
       i = 4 - ( orig_nprops & 3 );
       if ( FT_STREAM_SKIP( i ) )
       {
-        error = FT_THROW( Invalid_Stream_Skip );
+        //error = FT_THROW( Invalid_Stream_Skip );
+		error = PCF_Err_Invalid_Stream_Skip;
         goto Bail;
       }
     }
@@ -593,7 +604,8 @@ THE SOFTWARE.
     /* rough estimate */
     if ( string_size > size - orig_nprops * PCF_PROPERTY_SIZE )
     {
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = PCF_Err_Invalid_Table;
       goto Bail;
     }
 
@@ -628,7 +640,8 @@ THE SOFTWARE.
       if ( ( name_offset < 0 )                     ||
            ( (FT_ULong)name_offset > string_size ) )
       {
-        error = FT_THROW( Invalid_Offset );
+        //error = FT_THROW( Invalid_Offset );
+		error = PCF_Err_Invalid_Offset;
         goto Bail;
       }
 
@@ -647,7 +660,8 @@ THE SOFTWARE.
         if ( ( value_offset < 0 )                     ||
              ( (FT_ULong)value_offset > string_size ) )
         {
-          error = FT_THROW( Invalid_Offset );
+          //error = FT_THROW( Invalid_Offset );
+		  error = PCF_Err_Invalid_Offset;
           goto Bail;
         }
 
@@ -706,7 +720,8 @@ THE SOFTWARE.
 
     if ( !PCF_FORMAT_MATCH( format, PCF_DEFAULT_FORMAT )     &&
          !PCF_FORMAT_MATCH( format, PCF_COMPRESSED_METRICS ) )
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return PCF_Err_Invalid_File_Format;
 
     if ( PCF_FORMAT_MATCH( format, PCF_DEFAULT_FORMAT ) )
     {
@@ -723,7 +738,8 @@ THE SOFTWARE.
         (void)FT_READ_USHORT_LE( orig_nmetrics );
     }
     if ( error )
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return PCF_Err_Invalid_File_Format;
 
     FT_TRACE4(( "  number of metrics: %ld\n", orig_nmetrics ));
 
@@ -731,16 +747,19 @@ THE SOFTWARE.
     if ( PCF_FORMAT_MATCH( format, PCF_DEFAULT_FORMAT ) )
     {
       if ( orig_nmetrics > size / PCF_METRIC_SIZE )
-        return FT_THROW( Invalid_Table );
+        //return FT_THROW( Invalid_Table );
+		return PCF_Err_Invalid_Table;
     }
     else
     {
       if ( orig_nmetrics > size / PCF_COMPRESSED_METRIC_SIZE )
-        return FT_THROW( Invalid_Table );
+        //return FT_THROW( Invalid_Table );
+		return PCF_Err_Invalid_Table;
     }
 
     if ( !orig_nmetrics )
-      return FT_THROW( Invalid_Table );
+      //return FT_THROW( Invalid_Table );
+	  return PCF_Err_Invalid_Table;
 
     /*
      * PCF is a format from ancient times; Unicode was in its infancy, and
@@ -856,7 +875,8 @@ THE SOFTWARE.
                 ( 8 << PCF_SCAN_UNIT_INDEX( format ) ) == 1 ? "" : "s" ));
 
     if ( !PCF_FORMAT_MATCH( format, PCF_DEFAULT_FORMAT ) )
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return PCF_Err_Invalid_File_Format;
 
     FT_TRACE4(( "  number of bitmaps: %ld\n", orig_nbitmaps ));
 
@@ -872,7 +892,8 @@ THE SOFTWARE.
 
     /* no extra bitmap for glyph 0 */
     if ( nbitmaps != face->nmetrics - 1 )
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return PCF_Err_Invalid_File_Format;
 
     /* start position of bitmap data */
     pos = stream->pos + nbitmaps * 4 + 4 * 4;
@@ -1007,7 +1028,8 @@ THE SOFTWARE.
 
     if ( !PCF_FORMAT_MATCH( format, PCF_DEFAULT_FORMAT ) &&
          !PCF_FORMAT_MATCH( format, PCF_BDF_ENCODINGS )  )
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return PCF_Err_Invalid_File_Format;
 
     if ( PCF_BYTE_ORDER( format ) == MSBFirst )
     {
@@ -1032,7 +1054,8 @@ THE SOFTWARE.
          enc->lastCol  > 0xFF         ||
          enc->firstRow > enc->lastRow ||
          enc->lastRow  > 0xFF         )
-      return FT_THROW( Invalid_Table );
+      //return FT_THROW( Invalid_Table );
+	  return PCF_Err_Invalid_Table;
 
     FT_TRACE5(( "\n" ));
 
@@ -1721,7 +1744,8 @@ THE SOFTWARE.
     {
       /* This is done to respect the behaviour of the original */
       /* PCF font driver.                                      */
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = PCF_Err_Invalid_File_Format;
     }
 
     return error;

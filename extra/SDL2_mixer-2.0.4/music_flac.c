@@ -22,6 +22,8 @@
     ~ Austen Dicken (admin@cvpcs.org)
 */
 
+#include "SDL_mixer_conf.h"
+
 #ifdef MUSIC_FLAC
 
 #include "SDL_assert.h"
@@ -234,11 +236,11 @@ static FLAC__bool flac_eof_music_cb(
     /* was the original position equal to the end (a.k.a. the seek didn't move)? */
     if (pos == end) {
         /* must be EOF */
-        return true;
+        return 1; /* FLAC__bool true */
     } else {
         /* not EOF, return to the original position */
         SDL_RWseek(data->src, pos, RW_SEEK_SET);
-        return false;
+        return 0; /* FLAC__bool false */
     }
 }
 

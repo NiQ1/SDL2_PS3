@@ -483,10 +483,12 @@
 
 
     if ( !abbox )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( !outline )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return FT_Err_Invalid_Outline;
 
     /* if outline is empty, return (0,0,0,0) */
     if ( outline->n_points == 0 || outline->n_contours == 0 )

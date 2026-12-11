@@ -322,7 +322,8 @@
 
 
     if ( !psnames->unicodes_init )
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return CF2_Err_Unimplemented_Feature;
 
     return psnames->unicodes_init( memory,
                                    unicodes,

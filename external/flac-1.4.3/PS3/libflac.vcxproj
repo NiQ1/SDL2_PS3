@@ -61,6 +61,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="..\config.h" />
+    <ClInclude Include="..\config_ps3.h" />
     <ClInclude Include="..\include\FLAC\all.h" />
     <ClInclude Include="..\include\FLAC\assert.h" />
     <ClInclude Include="..\include\FLAC\callback.h" />

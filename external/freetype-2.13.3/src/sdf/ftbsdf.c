@@ -577,7 +577,8 @@
 
     if ( !worker || !worker->distance_map )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -654,7 +655,8 @@
     /* again check the parameters (probably unnecessary) */
     if ( !source || !worker )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -665,7 +667,8 @@
     if ( worker->width < (FT_Int)source->width ||
          worker->rows  < (FT_Int)source->rows  )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -674,7 +677,8 @@
     {
       FT_ERROR(( "bsdf_copy_source_to_target:"
                  " Invalid pixel mode of source bitmap" ));
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -805,7 +809,8 @@
       FT_ERROR(( "bsdf_copy_source_to_target:"
                  " unsopported pixel mode of source bitmap\n" ));
 
-      error = FT_THROW( Unimplemented_Feature );
+      //error = FT_THROW( Unimplemented_Feature );
+	  error = Sdf_Err_Unimplemented_Feature;
       break;
     }
 
@@ -1049,7 +1054,8 @@
 
     if ( !worker || !worker->distance_map )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1101,7 +1107,8 @@
 
     if ( !worker || !target )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1112,7 +1119,8 @@
     if ( w != worker->width ||
          r != worker->rows  )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1240,14 +1248,16 @@
     /* check for valid parameters */
     if ( !raster || !params )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
     /* check whether the flag is set */
     if ( sdf_params->root.flags != FT_RASTER_FLAG_SDF )
     {
-      error = FT_THROW( Raster_Corrupted );
+      //error = FT_THROW( Raster_Corrupted );
+	  error = Sdf_Err_Raster_Corrupted;
       goto Exit;
     }
 
@@ -1257,7 +1267,8 @@
     /* check source and target bitmap */
     if ( !source || !target )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1267,7 +1278,8 @@
       FT_TRACE0(( "bsdf_raster_render: Raster not set up properly,\n" ));
       FT_TRACE0(( "                    unable to find memory handle.\n" ));
 
-      error = FT_THROW( Invalid_Handle );
+      //error = FT_THROW( Invalid_Handle );
+	  error = Sdf_Err_Invalid_Handle;
       goto Exit;
     }
 
@@ -1291,7 +1303,8 @@
       FT_TRACE0(( "                   "
                   " accordingly.\n" ));
 
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 

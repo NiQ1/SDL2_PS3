@@ -158,12 +158,12 @@
     if ( p < lat_base )
     {
       GXV_TRACE(( "p < lat_base (%ld byte rewind)\n", lat_base - p ));
-      FT_INVALID_OFFSET;
+      GXV_INVALID_OFFSET;
     }
     else if ( lat_limit < p )
     {
       GXV_TRACE(( "lat_limit < p (%ld byte overrun)\n", p - lat_limit ));
-      FT_INVALID_OFFSET;
+      GXV_INVALID_OFFSET;
     }
 
     {
@@ -198,7 +198,7 @@
                     " too negative offset moving all GID"
                     " below defined range: 0x%04lx\n",
                     offset & 0xFFFFU ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
       }
       else if ( ( offset & 0x3FFF0000UL ) == 0x00000000UL )
       { /* positive offset */
@@ -209,13 +209,13 @@
                     " too large offset moving all GID"
                     " over defined range: 0x%04lx\n",
                     offset & 0xFFFFU ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
       }
 
       GXV_TRACE(( "ligature action table includes"
                   " invalid offset to add to 16-bit GID:"
                   " 0x%08lx\n", offset ));
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
     }
   }
 
@@ -284,7 +284,7 @@
         GXV_LIMIT_CHECK( 2 );
         lig_gid = FT_NEXT_USHORT( p );
         if ( lig_gid < gxvalid->face->num_glyphs )
-          GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+          GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
       }
     }
 

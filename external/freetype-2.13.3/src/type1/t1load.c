@@ -169,7 +169,8 @@
     return error;
 
   Fail:
-    error = FT_THROW( Invalid_File_Format );
+    //error = FT_THROW( Invalid_File_Format );
+	error = T1_Err_Invalid_File_Format;
     goto Exit;
   }
 
@@ -184,7 +185,8 @@
     FT_Error  error;
 
 
-    error = FT_THROW( Invalid_Argument );
+    //error = FT_THROW( Invalid_Argument );
+	error = T1_Err_Invalid_Argument;
 
     if ( blend )
     {
@@ -391,7 +393,8 @@
 
 
     if ( !blend )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return T1_Err_Invalid_Argument;
 
     if ( num_coords > blend->num_axis )
       num_coords = blend->num_axis;
@@ -462,7 +465,8 @@
 
 
     if ( !blend )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return T1_Err_Invalid_Argument;
 
     mm_weights_unmap( blend->weight_vector,
                       axiscoords,
@@ -496,7 +500,8 @@
 
 
     if ( !blend )
-     return FT_THROW( Invalid_Argument );
+     //return FT_THROW( Invalid_Argument );
+	 return T1_Err_Invalid_Argument;
 
     if ( !len && !weightvector )
     {
@@ -506,7 +511,8 @@
     else
     {
       if ( !weightvector )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return T1_Err_Invalid_Argument;
 
       n = len < blend->num_designs ? len : blend->num_designs;
 
@@ -532,12 +538,14 @@
 
 
     if ( !blend )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return T1_Err_Invalid_Argument;
 
     if ( *len < blend->num_designs )
     {
       *len = blend->num_designs;
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return T1_Err_Invalid_Argument;
     }
 
     for ( i = 0; i < blend->num_designs; i++ )
@@ -564,7 +572,8 @@
 
 
     if ( !blend )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return T1_Err_Invalid_Argument;
 
     if ( num_coords > blend->num_axis )
       num_coords = blend->num_axis;
@@ -681,7 +690,8 @@
 
 
     if ( !blend )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return T1_Err_Invalid_Argument;
 
     mm_weights_unmap( blend->weight_vector,
                       axiscoords,
@@ -779,14 +789,16 @@
                      T1_MAX_MM_AXIS, &num_axis );
     if ( num_axis < 0 )
     {
-      error = FT_ERR( Ignore );
+      //error = FT_ERR( Ignore );
+	  error = T1_Err_Ignore;
       goto Exit;
     }
     if ( num_axis == 0 || num_axis > T1_MAX_MM_AXIS )
     {
       FT_ERROR(( "parse_blend_axis_types: incorrect number of axes: %d\n",
                  num_axis ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T1_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -814,7 +826,8 @@
       len = (FT_UInt)( token->limit - token->start );
       if ( len == 0 )
       {
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T1_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -866,7 +879,8 @@
                      T1_MAX_MM_DESIGNS, &num_designs );
     if ( num_designs < 0 )
     {
-      error = FT_ERR( Ignore );
+      //error = FT_ERR( Ignore );
+	  error = T1_Err_Ignore;
       goto Exit;
     }
     if ( num_designs == 0 || num_designs > T1_MAX_MM_DESIGNS )
@@ -874,7 +888,8 @@
       FT_ERROR(( "parse_blend_design_positions:"
                  " incorrect number of designs: %d\n",
                  num_designs ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T1_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -907,7 +922,8 @@
             FT_ERROR(( "parse_blend_design_positions:"
                        " invalid number of axes: %d\n",
                        n_axis ));
-            error = FT_THROW( Invalid_File_Format );
+            //error = FT_THROW( Invalid_File_Format );
+			error = T1_Err_Invalid_File_Format;
             goto Exit;
           }
 
@@ -928,7 +944,8 @@
         else if ( n_axis != num_axis )
         {
           FT_ERROR(( "parse_blend_design_positions: incorrect table\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = T1_Err_Invalid_File_Format;
           goto Exit;
         }
 
@@ -990,14 +1007,16 @@
                      T1_MAX_MM_AXIS, &num_axis );
     if ( num_axis < 0 )
     {
-      error = FT_ERR( Ignore );
+      //error = FT_ERR( Ignore );
+	  error = T1_Err_Ignore;
       goto Exit;
     }
     if ( num_axis == 0 || num_axis > T1_MAX_MM_AXIS )
     {
       FT_ERROR(( "parse_blend_design_map: incorrect number of axes: %d\n",
                  num_axis ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T1_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1032,14 +1051,16 @@
       if ( num_points <= 0 || num_points > T1_MAX_MM_MAP_POINTS )
       {
         FT_ERROR(( "parse_blend_design_map: incorrect table\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T1_Err_Invalid_File_Format;
         goto Exit;
       }
 
       if ( map->design_points )
       {
         FT_ERROR(( "parse_blend_design_map: duplicate table\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T1_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -1103,7 +1124,8 @@
                      T1_MAX_MM_DESIGNS, &num_designs );
     if ( num_designs < 0 )
     {
-      error = FT_ERR( Ignore );
+      //error = FT_ERR( Ignore );
+	  error = T1_Err_Ignore;
       goto Exit;
     }
     if ( num_designs == 0 || num_designs > T1_MAX_MM_DESIGNS )
@@ -1111,7 +1133,8 @@
       FT_ERROR(( "parse_weight_vector:"
                  " incorrect number of designs: %d\n",
                  num_designs ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T1_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1128,7 +1151,8 @@
                  " /BlendDesignPosition and /WeightVector have\n" ));
       FT_ERROR(( "                    "
                  " different number of elements\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T1_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1390,7 +1414,8 @@
     if( !incremental )
     {
       FT_ERROR(( "read_binary_data: invalid size field\n" ));
-      parser->root.error = FT_THROW( Invalid_File_Format );
+      //parser->root.error = FT_THROW( Invalid_File_Format );
+	  parser->root.error = T1_Err_Invalid_File_Format;
     }
 
     return 0;
@@ -1419,7 +1444,8 @@
 
     if ( result < 6 )
     {
-      parser->root.error = FT_THROW( Invalid_File_Format );
+      //parser->root.error = FT_THROW( Invalid_File_Format );
+	  parser->root.error = T1_Err_Invalid_File_Format;
       return;
     }
 
@@ -1436,7 +1462,8 @@
     if ( temp_scale == 0 )
     {
       FT_ERROR(( "t1_parse_font_matrix: invalid font matrix\n" ));
-      parser->root.error = FT_THROW( Invalid_File_Format );
+      //parser->root.error = FT_THROW( Invalid_File_Format );
+	  parser->root.error = T1_Err_Invalid_File_Format;
       return;
     }
 
@@ -1461,7 +1488,8 @@
     if ( !FT_Matrix_Check( matrix ) )
     {
       FT_ERROR(( "t1_parse_font_matrix: invalid font matrix\n" ));
-      parser->root.error = FT_THROW( Invalid_File_Format );
+      //parser->root.error = FT_THROW( Invalid_File_Format );
+	  parser->root.error = T1_Err_Invalid_File_Format;
       return;
     }
 
@@ -1489,7 +1517,8 @@
     if ( cur >= limit )
     {
       FT_ERROR(( "parse_encoding: out of bounds\n" ));
-      parser->root.error = FT_THROW( Invalid_File_Format );
+      //parser->root.error = FT_THROW( Invalid_File_Format );
+	  parser->root.error = T1_Err_Invalid_File_Format;
       return;
     }
 
@@ -1612,7 +1641,8 @@
             /* protect against invalid charcode */
             if ( cur == parser->root.cursor )
             {
-              parser->root.error = FT_THROW( Unknown_File_Format );
+              //parser->root.error = FT_THROW( Unknown_File_Format );
+			  parser->root.error = T1_Err_Unknown_File_Format;
               return;
             }
           }
@@ -1656,7 +1686,8 @@
             /* specification (it might be an encoding for a CID type1  */
             /* font, however), so we conclude that this font is NOT a  */
             /* type1 font.                                             */
-            parser->root.error = FT_THROW( Unknown_File_Format );
+            //parser->root.error = FT_THROW( Unknown_File_Format );
+			parser->root.error = T1_Err_Unknown_File_Format;
             return;
           }
         }
@@ -1710,7 +1741,8 @@
 
       else
       {
-        parser->root.error = FT_ERR( Ignore );
+        //parser->root.error = FT_ERR( Ignore );
+		parser->root.error = T1_Err_Ignore;
         FT_TRACE4(( "<unknown>\n" ));
       }
     }
@@ -1743,14 +1775,16 @@
       T1_Skip_Spaces  ( parser );
       if ( parser->root.cursor >= parser->root.limit ||
            *parser->root.cursor != ']'               )
-        parser->root.error = FT_THROW( Invalid_File_Format );
+        //parser->root.error = FT_THROW( Invalid_File_Format );
+		parser->root.error = T1_Err_Invalid_File_Format;
       return;
     }
 
     num_subrs = (FT_Int)T1_ToInt( parser );
     if ( num_subrs < 0 )
     {
-      parser->root.error = FT_THROW( Invalid_File_Format );
+      //parser->root.error = FT_THROW( Invalid_File_Format );
+	  parser->root.error = T1_Err_Invalid_File_Format;
       return;
     }
 
@@ -1872,7 +1906,8 @@
         /* least contain a `return'), but we support them anyway       */
         if ( size < (FT_ULong)t1face->type1.private_dict.lenIV )
         {
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = T1_Err_Invalid_File_Format;
           goto Fail;
         }
 
@@ -1940,7 +1975,8 @@
     num_glyphs = (FT_Int)T1_ToInt( parser );
     if ( num_glyphs < 0 )
     {
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T1_Err_Invalid_File_Format;
       goto Fail;
     }
 
@@ -2032,7 +2068,8 @@
       T1_Skip_PS_Token( parser );
       if ( parser->root.cursor >= limit )
       {
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T1_Err_Invalid_File_Format;
         goto Fail;
       }
       if ( parser->root.error )
@@ -2045,7 +2082,8 @@
 
         if ( cur + 2 >= limit )
         {
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = T1_Err_Invalid_File_Format;
           goto Fail;
         }
 
@@ -2085,7 +2123,8 @@
 
           if ( size <= (FT_ULong)t1face->type1.private_dict.lenIV )
           {
-            error = FT_THROW( Invalid_File_Format );
+            //error = FT_THROW( Invalid_File_Format );
+			error = T1_Err_Invalid_File_Format;
             goto Fail;
           }
 
@@ -2111,7 +2150,8 @@
 
     if ( !n )
     {
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T1_Err_Invalid_File_Format;
       goto Fail;
     }
 
@@ -2353,7 +2393,8 @@
 
         parser->root.cursor = start_binary;
         if ( !read_binary_data( parser, &s, &b, IS_INCREMENTAL ) )
-          return FT_THROW( Invalid_File_Format );
+          //return FT_THROW( Invalid_File_Format );
+		  return T1_Err_Invalid_File_Format;
         have_integer = 0;
       }
 
@@ -2366,7 +2407,8 @@
 
         parser->root.cursor = start_binary;
         if ( !read_binary_data( parser, &s, &b, IS_INCREMENTAL ) )
-          return FT_THROW( Invalid_File_Format );
+          //return FT_THROW( Invalid_File_Format );
+		  return T1_Err_Invalid_File_Format;
         have_integer = 0;
       }
 
@@ -2449,7 +2491,8 @@
                                                       keyword );
                 if ( parser->root.error )
                 {
-                  if ( FT_ERR_EQ( parser->root.error, Ignore ) )
+                  //if ( FT_ERR_EQ( parser->root.error, Ignore ) )
+                  if ( parser->root.error == T1_Err_Ignore )
                     parser->root.error = FT_Err_Ok;
                   else
                     return parser->root.error;
@@ -2659,7 +2702,8 @@
       if ( !loader.charstrings.init )
       {
         FT_ERROR(( "T1_Open_Face: no `/CharStrings' array in face\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T1_Err_Invalid_File_Format;
       }
 
     loader.charstrings.init  = 0;

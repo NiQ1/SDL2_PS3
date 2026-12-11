@@ -67,7 +67,8 @@
                    " invalid i/o; pos = 0x%lx, size = 0x%lx\n",
                    pos, stream->size ));
 
-        error = FT_THROW( Invalid_Stream_Operation );
+        //error = FT_THROW( Invalid_Stream_Operation );
+		error = FT_Err_Invalid_Stream_Operation;
       }
     }
     /* note that seeking to the first position after the file is valid */
@@ -77,7 +78,8 @@
                  " invalid i/o; pos = 0x%lx, size = 0x%lx\n",
                  pos, stream->size ));
 
-      error = FT_THROW( Invalid_Stream_Operation );
+      //error = FT_THROW( Invalid_Stream_Operation );
+	  error = FT_Err_Invalid_Stream_Operation;
     }
 
     if ( !error )
@@ -92,7 +94,8 @@
                   FT_Long    distance )
   {
     if ( distance < 0 )
-      return FT_THROW( Invalid_Stream_Operation );
+      //return FT_THROW( Invalid_Stream_Operation );
+	  return FT_Err_Invalid_Stream_Operation;
 
     return FT_Stream_Seek( stream, stream->pos + (FT_ULong)distance );
   }
@@ -130,7 +133,8 @@
                  " invalid i/o; pos = 0x%lx, size = 0x%lx\n",
                  pos, stream->size ));
 
-      return FT_THROW( Invalid_Stream_Operation );
+      //return FT_THROW( Invalid_Stream_Operation );
+	  return FT_Err_Invalid_Stream_Operation;
     }
 
     if ( stream->read )
@@ -154,7 +158,8 @@
                  " invalid read; expected %lu bytes, got %lu\n",
                  count, read_bytes ));
 
-      error = FT_THROW( Invalid_Stream_Operation );
+      //error = FT_THROW( Invalid_Stream_Operation );
+	  error = FT_Err_Invalid_Stream_Operation;
     }
 
     return error;
@@ -260,7 +265,8 @@
                    " frame size (%lu) larger than stream size (%lu)\n",
                    count, stream->size ));
 
-        error = FT_THROW( Invalid_Stream_Operation );
+        //error = FT_THROW( Invalid_Stream_Operation );
+		error = FT_Err_Invalid_Stream_Operation;
         goto Exit;
       }
 
@@ -285,7 +291,8 @@
                    count, read_bytes ));
 
         FT_FREE( stream->base );
-        error = FT_THROW( Invalid_Stream_Operation );
+        //error = FT_THROW( Invalid_Stream_Operation );
+		error = FT_Err_Invalid_Stream_Operation;
       }
 
       stream->cursor = stream->base;
@@ -302,7 +309,8 @@
                    " invalid i/o; pos = 0x%lx, count = %lu, size = 0x%lx\n",
                    stream->pos, count, stream->size ));
 
-        error = FT_THROW( Invalid_Stream_Operation );
+        //error = FT_THROW( Invalid_Stream_Operation );
+		error = FT_Err_Invalid_Stream_Operation;
         goto Exit;
       }
 
@@ -488,7 +496,8 @@
     return result;
 
   Fail:
-    *error = FT_THROW( Invalid_Stream_Operation );
+    //*error = FT_THROW( Invalid_Stream_Operation );
+	*error = FT_Err_Invalid_Stream_Operation;
     FT_ERROR(( "FT_Stream_ReadByte:"
                " invalid i/o; pos = 0x%lx, size = 0x%lx\n",
                stream->pos, stream->size ));
@@ -533,7 +542,8 @@
     return result;
 
   Fail:
-    *error = FT_THROW( Invalid_Stream_Operation );
+    //*error = FT_THROW( Invalid_Stream_Operation );
+	*error = FT_Err_Invalid_Stream_Operation;
     FT_ERROR(( "FT_Stream_ReadUShort:"
                " invalid i/o; pos = 0x%lx, size = 0x%lx\n",
                stream->pos, stream->size ));
@@ -578,7 +588,8 @@
     return result;
 
   Fail:
-    *error = FT_THROW( Invalid_Stream_Operation );
+    //*error = FT_THROW( Invalid_Stream_Operation );
+	*error = FT_Err_Invalid_Stream_Operation;
     FT_ERROR(( "FT_Stream_ReadUShortLE:"
                " invalid i/o; pos = 0x%lx, size = 0x%lx\n",
                stream->pos, stream->size ));
@@ -623,7 +634,8 @@
     return result;
 
   Fail:
-    *error = FT_THROW( Invalid_Stream_Operation );
+    //*error = FT_THROW( Invalid_Stream_Operation );
+	*error = FT_Err_Invalid_Stream_Operation;
     FT_ERROR(( "FT_Stream_ReadUOffset:"
                " invalid i/o; pos = 0x%lx, size = 0x%lx\n",
                stream->pos, stream->size ));
@@ -668,7 +680,8 @@
     return result;
 
   Fail:
-    *error = FT_THROW( Invalid_Stream_Operation );
+    //*error = FT_THROW( Invalid_Stream_Operation );
+	*error = FT_Err_Invalid_Stream_Operation;
     FT_ERROR(( "FT_Stream_ReadULong:"
                " invalid i/o; pos = 0x%lx, size = 0x%lx\n",
                stream->pos, stream->size ));
@@ -713,7 +726,8 @@
     return result;
 
   Fail:
-    *error = FT_THROW( Invalid_Stream_Operation );
+    //*error = FT_THROW( Invalid_Stream_Operation );
+	*error = FT_Err_Invalid_Stream_Operation;
     FT_ERROR(( "FT_Stream_ReadULongLE:"
                " invalid i/o; pos = 0x%lx, size = 0x%lx\n",
                stream->pos, stream->size ));
@@ -733,10 +747,12 @@
 
 
     if ( !fields )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( !stream )
-      return FT_THROW( Invalid_Stream_Handle );
+      //return FT_THROW( Invalid_Stream_Handle );
+	  return FT_Err_Invalid_Stream_Handle;
 
     cursor = stream->cursor;
 
@@ -768,7 +784,8 @@
 
           if ( len > (FT_Offset)( stream->limit - cursor ) )
           {
-            error = FT_THROW( Invalid_Stream_Operation );
+            //error = FT_THROW( Invalid_Stream_Operation );
+			error = FT_Err_Invalid_Stream_Operation;
             goto Exit;
           }
 

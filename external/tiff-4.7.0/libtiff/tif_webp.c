@@ -917,3 +917,5 @@ bad:
 }
 
 #endif /* WEBP_SUPPORT */
+
+void tif_webp_dummy() {}

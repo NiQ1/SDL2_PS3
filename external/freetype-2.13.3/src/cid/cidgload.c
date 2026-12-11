@@ -120,7 +120,8 @@
                     cid->num_dicts ));
       }
 
-      error = FT_THROW( Invalid_Offset );
+      //error = FT_THROW( Invalid_Offset );
+	  error = CID_Err_Invalid_Offset;
       goto Exit;
     }
     else if ( off2 > stream->size )
@@ -130,7 +131,8 @@
       FT_TRACE0(( "               end of the glyph data\n" ));
       FT_TRACE0(( "               is beyond the data stream\n" ));
 
-      error = FT_THROW( Invalid_Offset );
+      //error = FT_THROW( Invalid_Offset );
+	  error = CID_Err_Invalid_Offset;
       goto Exit;
     }
     else if ( off1 > off2 )
@@ -140,7 +142,8 @@
       FT_TRACE0(( "                the end position of glyph data\n" ));
       FT_TRACE0(( "                is set before the start position\n" ));
 
-      error = FT_THROW( Invalid_Offset );
+      //error = FT_THROW( Invalid_Offset );
+	  error = CID_Err_Invalid_Offset;
     }
 
     Exit:
@@ -255,7 +258,8 @@
         FT_TRACE0(( "cid_load_glyph: fail for glyph_index=%d, "
                     "offset to the charstring is beyond glyph length\n",
                     glyph_index ));
-        error = FT_THROW( Invalid_Offset );
+        //error = FT_THROW( Invalid_Offset );
+		error = CID_Err_Invalid_Offset;
         goto Exit;
       }
 
@@ -299,7 +303,8 @@
 
         /* Adobe's engine uses 16.16 numbers everywhere;              */
         /* as a consequence, glyphs larger than 2000ppem get rejected */
-        if ( FT_ERR_EQ( error, Glyph_Too_Big ) )
+        //if ( FT_ERR_EQ( error, Glyph_Too_Big ) )
+		if (error == CID_Err_Glyph_Too_Big)
         {
           /* this time, we retry unhinted and scale up the glyph later on */
           /* (the engine uses and sets the hardcoded value 0x10000 / 64 = */
@@ -442,7 +447,8 @@
 
     if ( glyph_index >= (FT_UInt)face->root.num_glyphs )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+		error = CID_Err_Invalid_Argument;
       goto Exit;
     }
 

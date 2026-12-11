@@ -110,7 +110,8 @@
     /* Skip stem darkening for broken fonts. */
     if ( !face->units_per_EM )
     {
-      error = FT_ERR( Corrupted_Font_Header );
+      //error = FT_ERR( Corrupted_Font_Header );
+      error = AF_Err_Corrupted_Font_Header;
       goto Exit;
     }
 
@@ -128,7 +129,8 @@
                                                    &stdVW );
     else
     {
-      error = FT_ERR( Unimplemented_Feature );
+      //error = FT_ERR( Unimplemented_Feature );
+      error = AF_Err_Unimplemented_Feature;
       goto Exit;
     }
 
@@ -494,7 +496,8 @@
 
     default:
       /* we don't support other formats (yet?) */
-      error = FT_THROW( Unimplemented_Feature );
+      //error = FT_THROW( Unimplemented_Feature );
+      error = AF_Err_Unimplemented_Feature;
     }
 
   Hint_Metrics:

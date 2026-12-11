@@ -382,7 +382,8 @@
         /* No unicode chars here! */
         FT_FREE( table->maps );
         if ( !error )
-          error = FT_THROW( No_Unicode_Glyph_Name );
+          //error = FT_THROW( No_Unicode_Glyph_Name );
+		  error = PSnames_Err_No_Unicode_Glyph_Name;
       }
       else
       {

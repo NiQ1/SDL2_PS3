@@ -214,17 +214,21 @@ static void free_id3_picture(mpg123_picture **list, size_t *size)
 static mpg123_text *add_id3_text( mpg123_text **list, size_t *size
 ,	char id[4], char lang[3], mpg123_string *description )
 {
+	size_t i;
+	mpg123_text* x;
+#if !defined(_XBOX) && !defined(XBOX_360)
 	mdebug( "add_id3_text id=%s lang=%s, desc=%s"
 	,	id ? (char[5]) { id[0], id[1], id[2], id[3], 0 } : "(nil)"
 	,	lang ? (char[4]) { lang[0], lang[1], lang[2], 0 }  : "(nil)"
 	,	description ? (description->fill ? description->p : "(empty)") : "(nil)" );
+#endif
 	if(lang && !description)
 		return NULL; // no lone language intended
 	if(id || description)
 	{
 		// Look through list of existing texts and return an existing entry
 		// if it should be overwritten.
-		for(size_t i=0; i<*size; ++i)
+		for(i=0; i<*size; ++i)
 		{
 			mpg123_text *entry = *list+i;
 			if(description)
@@ -241,7 +245,7 @@ static mpg123_text *add_id3_text( mpg123_text **list, size_t *size
 	}
 	mdebug("add_id3_text: append to list of %zu", *size);
 	// Nothing found, add new one.
-	mpg123_text *x = INT123_safe_realloc(*list, sizeof(mpg123_text)*(*size+1));
+	x = INT123_safe_realloc(*list, sizeof(mpg123_text)*(*size+1));
 	if(x == NULL) return NULL; /* bad */
 
 	*list  = x;
@@ -254,11 +258,13 @@ static mpg123_text *add_id3_text( mpg123_text **list, size_t *size
 
 static mpg123_picture *add_id3_picture(mpg123_picture **list, size_t *size, char type, mpg123_string *description)
 {
+	mpg123_picture* x;
+	size_t i;
 	if(!description)
 		return NULL;
 
 	// Return entry to overwrite, if appropriate.
-	for(size_t i=0; i<*size; ++i)
+	for(i=0; i<*size; ++i)
 	{
 		mpg123_picture *entry = *list+i;
 		if(  type == entry->type
@@ -269,7 +275,7 @@ static mpg123_picture *add_id3_picture(mpg123_picture **list, size_t *size, char
 			return entry;
 	}
 	// Append a new one.
-	mpg123_picture *x = INT123_safe_realloc(*list, sizeof(mpg123_picture)*(*size+1));
+	x = INT123_safe_realloc(*list, sizeof(mpg123_picture)*(*size+1));
 	if(x == NULL) return NULL; /* bad */
 
 	*list  = x;
@@ -456,9 +462,11 @@ static void process_text(mpg123_handle *fr, unsigned char *realdata, size_t real
 		if(NOQUIET) error("Unable to attach new text!");
 		return;
 	}
+#if !defined(_XBOX) && !defined(XBOX_360)
 	mdebug("process_text: (over)writing entry with ID %s", t->id[0]
 	?	(char[5]) { t->id[0], t->id[1], t->id[2], t->id[3], 0 }
 	:	"(nil)" );
+#endif
 	memcpy(t->id, id, 4);
 	store_id3_text(&t->text, realdata, realsize, NOQUIET, fr->p.flags & MPG123_PLAIN_ID3TEXT);
 	if(VERBOSE4) // Do not print unsanitized text to terminals!
@@ -469,11 +477,13 @@ static void process_picture(mpg123_handle *fr, unsigned char *realdata, size_t r
 {
 	unsigned char encoding;
 	mpg123_picture *i = NULL;
-	unsigned char* workpoint = NULL;
-	mpg123_string mime; mpg123_init_string(&mime);
 	unsigned char image_type = 0;
-	mpg123_string description;	mpg123_init_string(&description);
 	unsigned char *image_data = NULL;
+	unsigned char* workpoint = NULL;
+	mpg123_string mime; 
+	mpg123_string description;	
+	mpg123_init_string(&mime);
+	mpg123_init_string(&description);
 	if(realsize < 1)
 	{
 		debug("Empty id3 data!");

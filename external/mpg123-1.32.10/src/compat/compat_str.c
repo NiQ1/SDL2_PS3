@@ -18,8 +18,12 @@
    "want windows-specific API, and only the unicode variants of which". */
 #if defined (_WIN32) || defined (__CYGWIN__)
 #include <wchar.h>
+#if defined(_XBOX) || defined(XBOX_360)
+#include <xtl.h>
+#else
 #include <windows.h>
 #include <winnls.h>
+#endif
 #endif
 
 #if HAVE_LOCALE_H

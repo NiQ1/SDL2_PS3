@@ -79,7 +79,8 @@
                     " within range [%d, %d] (value provided: %d)\n",
                     MIN_SPREAD, MAX_SPREAD, val ));
 
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = Sdf_Err_Invalid_Argument;
         goto Exit;
       }
 
@@ -122,7 +123,8 @@
     {
       FT_TRACE0(( "[sdf] sdf_property_set:"
                   " missing property `%s'\n", property_name ));
-      error = FT_THROW( Missing_Property );
+      //error = FT_THROW( Missing_Property );
+	  error = Sdf_Err_Missing_Property;
     }
 
   Exit:
@@ -176,7 +178,8 @@
     {
       FT_TRACE0(( "[sdf] sdf_property_get:"
                   " missing property `%s'\n", property_name ));
-      error = FT_THROW( Missing_Property );
+      //error = FT_THROW( Missing_Property );
+	  error = Sdf_Err_Missing_Property;
     }
 
     return error;
@@ -271,14 +274,16 @@
     /* check whether slot format is correct before rendering */
     if ( slot->format != render->glyph_format )
     {
-      error = FT_THROW( Invalid_Glyph_Format );
+      //error = FT_THROW( Invalid_Glyph_Format );
+	  error = Sdf_Err_Invalid_Glyph_Format;
       goto Exit;
     }
 
     /* check whether render mode is correct */
     if ( mode != FT_RENDER_MODE_SDF )
     {
-      error = FT_THROW( Cannot_Render_Glyph );
+      //error = FT_THROW( Cannot_Render_Glyph );
+	  error = Sdf_Err_Cannot_Render_Glyph;
       goto Exit;
     }
 
@@ -294,7 +299,8 @@
     /* with a slightly bigger size and different pixel mode */
     if ( ft_glyphslot_preset_bitmap( slot, FT_RENDER_MODE_NORMAL, origin ) )
     {
-      error = FT_THROW( Raster_Overflow );
+      //error = FT_THROW( Raster_Overflow );
+	  error = Sdf_Err_Raster_Overflow;
       goto Exit;
     }
 
@@ -383,7 +389,8 @@
 
     if ( slot->format != render->glyph_format )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -489,14 +496,16 @@
     /* check whether slot format is correct before rendering */
     if ( slot->format != render->glyph_format )
     {
-      error = FT_THROW( Invalid_Glyph_Format );
+      //error = FT_THROW( Invalid_Glyph_Format );
+	  error = Sdf_Err_Invalid_Glyph_Format;
       goto Exit;
     }
 
     /* check whether render mode is correct */
     if ( mode != FT_RENDER_MODE_SDF )
     {
-      error = FT_THROW( Cannot_Render_Glyph );
+      //error = FT_THROW( Cannot_Render_Glyph );
+	  error = Sdf_Err_Cannot_Render_Glyph;
       goto Exit;
     }
 
@@ -504,7 +513,8 @@
     {
       FT_ERROR(( "ft_bsdf_render: can't translate the bitmap\n" ));
 
-      error = FT_THROW( Unimplemented_Feature );
+      //error = FT_THROW( Unimplemented_Feature );
+	  error = Sdf_Err_Unimplemented_Feature;
       goto Exit;
     }
 
@@ -519,7 +529,8 @@
       FT_ERROR(( "ft_bsdf_render: can't generate SDF from"
                  " unowned source bitmap\n" ));
 
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 

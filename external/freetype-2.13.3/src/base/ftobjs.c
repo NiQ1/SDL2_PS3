@@ -205,10 +205,12 @@
     *astream = NULL;
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !args )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     memory = library->memory;
     mode   = args->flags &
@@ -254,7 +256,8 @@
 
     else
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( ( args->flags & FT_OPEN_STREAM ) && args->stream )
         FT_Stream_Close( args->stream );
     }
@@ -682,10 +685,12 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !face->driver )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     driver = face->driver;
     clazz  = driver->clazz;
@@ -909,7 +914,8 @@
 
 
     if ( !face || !face->size || !face->glyph )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     /* The validity test for `glyph_index' is performed by the */
     /* font drivers.                                           */
@@ -1233,7 +1239,8 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     glyph_index = (FT_UInt)char_code;
     if ( face->charmap )
@@ -1386,7 +1393,8 @@
     first = face->charmaps;
 
     if ( !first )
-      return FT_THROW( Invalid_CharMap_Handle );
+      //return FT_THROW( Invalid_CharMap_Handle );
+	  return FT_Err_Invalid_CharMap_Handle;
 
     /*
      * The original TrueType specification(s) only specified charmap
@@ -1448,7 +1456,8 @@
       }
     }
 
-    return FT_THROW( Invalid_CharMap_Handle );
+    //return FT_THROW( Invalid_CharMap_Handle );
+	return FT_Err_Invalid_CharMap_Handle;
   }
 
 
@@ -1572,7 +1581,8 @@
     /* is returned.                                                      */
 
     /* no error should happen, but we want to play safe */
-    if ( error2 && FT_ERR_NEQ( error2, Invalid_CharMap_Handle ) )
+    //if ( error2 && FT_ERR_NEQ( error2, Invalid_CharMap_Handle ) )
+	if (error2 && error2 != FT_Err_Invalid_CharMap_Handle)
     {
       error = error2;
       goto Fail;
@@ -1613,7 +1623,8 @@
 
     /* test for valid `library' and `aface' delayed to `FT_Open_Face' */
     if ( !pathname )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     args.flags    = FT_OPEN_PATHNAME;
     args.pathname = (char*)pathname;
@@ -1639,7 +1650,8 @@
 
     /* test for valid `library' and `face' delayed to `FT_Open_Face' */
     if ( !file_base )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     args.flags       = FT_OPEN_MEMORY;
     args.memory_base = file_base;
@@ -1710,10 +1722,12 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !base )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     *astream = NULL;
     memory   = library->memory;
@@ -1756,7 +1770,8 @@
       if ( !args.driver )
       {
         FT_FREE( base );
-        return FT_THROW( Missing_Module );
+        //return FT_THROW( Missing_Module );
+		return FT_Err_Missing_Module;
       }
 
       args.flags = args.flags | FT_OPEN_DRIVER;
@@ -1823,7 +1838,8 @@
     if ( FT_READ_ULONG( tag ) )
       return error;
     if ( tag != TTAG_typ1 )
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return FT_Err_Unknown_File_Format;
 
     if ( FT_READ_USHORT( numTables ) )
       return error;
@@ -1861,7 +1877,8 @@
         return FT_Err_Ok;
     }
 
-    return FT_THROW( Table_Missing );
+    //return FT_THROW( Table_Missing );
+	return FT_Err_Table_Missing;
   }
 
 
@@ -1901,13 +1918,15 @@
     if ( offset > stream->size )
     {
       FT_TRACE2(( "open_face_PS_from_sfnt_stream: invalid table offset\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = FT_Err_Invalid_Table;
       goto Exit;
     }
     else if ( length > stream->size - offset )
     {
       FT_TRACE2(( "open_face_PS_from_sfnt_stream: invalid table length\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = FT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -1936,7 +1955,8 @@
       FT_Error  error1;
 
 
-      if ( FT_ERR_EQ( error, Unknown_File_Format ) )
+      //if ( FT_ERR_EQ( error, Unknown_File_Format ) )
+	  if (error == FT_Err_Unknown_File_Format)
       {
         error1 = FT_Stream_Seek( stream, pos );
         if ( error1 )
@@ -1964,7 +1984,7 @@
                           FT_Long     face_index,
                           FT_Face    *aface )
   {
-    FT_Error   error  = FT_ERR( Cannot_Open_Resource );
+    FT_Error   error  = FT_Err_Cannot_Open_Resource; //FT_ERR( Cannot_Open_Resource );
     FT_Memory  memory = library->memory;
 
     FT_Byte*   pfb_data = NULL;
@@ -2004,7 +2024,8 @@
                     " 0x%08lx\n",
                     FT_MAC_RFORK_MAX_LEN ));
 
-        error = FT_THROW( Invalid_Offset );
+        //error = FT_THROW( Invalid_Offset );
+		error = FT_Err_Invalid_Offset;
         goto Exit;
       }
 
@@ -2021,7 +2042,8 @@
                   " pfb_len confused: pfb_len=0x%08lx\n",
                   pfb_len ));
 
-      error = FT_THROW( Array_Too_Large );
+      //error = FT_THROW( Array_Too_Large );
+	  error = FT_Err_Array_Too_Large;
       goto Exit;
     }
 
@@ -2053,7 +2075,8 @@
        */
       if ( 0x7FFFFFFFUL < rlen )
       {
-        error = FT_THROW( Invalid_Offset );
+        //error = FT_THROW( Invalid_Offset );
+		error = FT_Err_Invalid_Offset;
         goto Exit2;
       }
 
@@ -2064,7 +2087,8 @@
                   " offsets=0x%08lx, rlen=0x%08lx, flags=0x%04x\n",
                   i, offsets[i], rlen, flags ));
 
-      error = FT_ERR( Array_Too_Large );
+      //error = FT_ERR( Array_Too_Large );
+	  error = FT_Err_Array_Too_Large;
 
       /* postpone the check of `rlen longer than buffer' */
       /* until `FT_Stream_Read'                          */
@@ -2136,7 +2160,8 @@
       pfb_pos += rlen;
     }
 
-    error = FT_ERR( Array_Too_Large );
+    //error = FT_ERR( Array_Too_Large );
+	error = FT_Err_Array_Too_Large;
 
     if ( pfb_pos + 2 > pfb_len + 2 )
       goto Exit2;
@@ -2158,14 +2183,17 @@
                                   aface );
 
   Exit2:
-    if ( FT_ERR_EQ( error, Array_Too_Large ) )
+    //if ( FT_ERR_EQ( error, Array_Too_Large ) )
+	if (error == FT_Err_Array_Too_Large)
       FT_TRACE2(( "  Abort due to too-short buffer to store"
                   " all POST fragments\n" ));
-    else if ( FT_ERR_EQ( error, Invalid_Offset ) )
+    //else if ( FT_ERR_EQ( error, Invalid_Offset ) )
+	else if (error == FT_Err_Invalid_Offset)
       FT_TRACE2(( "  Abort due to invalid offset in a POST fragment\n" ));
 
     if ( error )
-      error = FT_ERR( Cannot_Open_Resource );
+      //error = FT_ERR( Cannot_Open_Resource );
+	  error = FT_Err_Cannot_Open_Resource;
     FT_FREE( pfb_data );
 
   Exit:
@@ -2198,7 +2226,8 @@
     if ( face_index < 0 )
       face_index = -face_index - 1;
     if ( face_index >= resource_cnt )
-      return FT_THROW( Cannot_Open_Resource );
+      //return FT_THROW( Cannot_Open_Resource );
+	  return FT_Err_Cannot_Open_Resource;
 
     flag_offset = (FT_ULong)offsets[face_index];
     error = FT_Stream_Seek( stream, flag_offset );
@@ -2208,9 +2237,11 @@
     if ( FT_READ_ULONG( rlen ) )
       goto Exit;
     if ( !rlen )
-      return FT_THROW( Cannot_Open_Resource );
+      //return FT_THROW( Cannot_Open_Resource );
+	  return FT_Err_Cannot_Open_Resource;
     if ( rlen > FT_MAC_RFORK_MAX_LEN )
-      return FT_THROW( Invalid_Offset );
+      //return FT_THROW( Invalid_Offset );
+	  return FT_Err_Invalid_Offset;
 
     error = open_face_PS_from_sfnt_stream( library,
                                            stream,
@@ -2327,7 +2358,8 @@
 
 
     if ( !stream )
-      return FT_THROW( Invalid_Stream_Operation );
+      //return FT_THROW( Invalid_Stream_Operation );
+	  return FT_Err_Invalid_Stream_Operation;
 
     error = FT_Stream_Seek( stream, 0 );
     if ( error )
@@ -2345,7 +2377,8 @@
                     header[63] !=   0 ||
          header[2 + header[1]] !=   0 ||
                   header[0x53] > 0x7F )
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return FT_Err_Unknown_File_Format;
 
     dlen = ( header[0x53] << 24 ) |
            ( header[0x54] << 16 ) |
@@ -2378,7 +2411,7 @@
 #define FT_COMPONENT  raccess
 
     FT_Memory  memory = library->memory;
-    FT_Error   error  = FT_ERR( Unknown_File_Format );
+    FT_Error   error  = FT_Err_Unknown_File_Format; // FT_ERR( Unknown_File_Format );
     FT_UInt    i;
 
     char*      file_names[FT_RACCESS_N_RULES];
@@ -2419,7 +2452,8 @@
                   i, args2.pathname, offsets[i] ));
 
       error = FT_Stream_New( library, &args2, &stream2 );
-      if ( is_darwin_vfs && FT_ERR_EQ( error, Cannot_Open_Stream ) )
+      //if ( is_darwin_vfs && FT_ERR_EQ( error, Cannot_Open_Stream ) )
+	  if ( is_darwin_vfs && error == FT_Err_Cannot_Open_Stream )
         vfs_rfork_has_no_font = TRUE;
 
       if ( error )
@@ -2448,7 +2482,8 @@
 
     /* Caller (load_mac_face) requires FT_Err_Unknown_File_Format. */
     if ( error )
-      error = FT_ERR( Unknown_File_Format );
+      //error = FT_ERR( Unknown_File_Format );
+	  error = FT_Err_Unknown_File_Format;
 
     return error;
 
@@ -2477,7 +2512,8 @@
 
 
     error = IsMacBinary( library, stream, face_index, aface );
-    if ( FT_ERR_EQ( error, Unknown_File_Format ) )
+    //if ( FT_ERR_EQ( error, Unknown_File_Format ) )
+	if (error == FT_Err_Unknown_File_Format)
     {
 
 #undef  FT_COMPONENT
@@ -2498,8 +2534,9 @@
 
     }
 
-    if ( ( FT_ERR_EQ( error, Unknown_File_Format )      ||
-           FT_ERR_EQ( error, Invalid_Stream_Operation ) ) &&
+    //if ( ( FT_ERR_EQ( error, Unknown_File_Format )      ||
+    //       FT_ERR_EQ( error, Invalid_Stream_Operation ) ) &&
+	if (error == FT_Err_Unknown_File_Format || error == FT_Err_Invalid_Stream_Operation &&
          ( args->flags & FT_OPEN_PATHNAME )               )
       error = load_face_in_embedded_rfork( library, stream,
                                            face_index, aface, args );
@@ -2570,7 +2607,8 @@
     /* test for valid `library' delayed to `FT_Stream_New' */
 
     if ( !args )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     external_stream = FT_BOOL( ( args->flags & FT_OPEN_STREAM ) &&
                                args->stream                     );
@@ -2584,7 +2622,8 @@
     /* 'close' callback is called.                                  */
     if ( !aface && face_index >= 0 )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Fail3;
     }
 
@@ -2615,14 +2654,16 @@
           goto Success;
       }
       else
-        error = FT_THROW( Invalid_Handle );
+        //error = FT_THROW( Invalid_Handle );
+		error = FT_Err_Invalid_Handle;
 
       FT_Stream_Free( stream, external_stream );
       goto Fail;
     }
     else
     {
-      error = FT_ERR( Missing_Module );
+      //error = FT_ERR( Missing_Module );
+	  error = FT_Err_Missing_Module;
 
       /* check each font driver for an appropriate format */
       cur   = library->modules;
@@ -2653,7 +2694,8 @@
 #ifdef FT_CONFIG_OPTION_MAC_FONTS
           if ( test_mac_fonts                                           &&
                ft_strcmp( cur[0]->clazz->module_name, "truetype" ) == 0 &&
-               FT_ERR_EQ( error, Table_Missing )                        )
+               //FT_ERR_EQ( error, Table_Missing )                        )
+			   error == FT_Err_Table_Missing )
           {
             /* TrueType but essential tables are missing */
             error = FT_Stream_Seek( stream, 0 );
@@ -2674,7 +2716,8 @@
           }
 #endif
 
-          if ( FT_ERR_NEQ( error, Unknown_File_Format ) )
+          //if ( FT_ERR_NEQ( error, Unknown_File_Format ) )
+		  if (error != FT_Err_Unknown_File_Format)
             goto Fail3;
         }
       }
@@ -2683,9 +2726,12 @@
       /* If we are on the mac, and we get an                          */
       /* FT_Err_Invalid_Stream_Operation it may be because we have an */
       /* empty data fork, so we need to check the resource fork.      */
-      if ( FT_ERR_NEQ( error, Cannot_Open_Stream )       &&
-           FT_ERR_NEQ( error, Unknown_File_Format )      &&
-           FT_ERR_NEQ( error, Invalid_Stream_Operation ) )
+      //if ( FT_ERR_NEQ( error, Cannot_Open_Stream )       &&
+      //     FT_ERR_NEQ( error, Unknown_File_Format )      &&
+      //     FT_ERR_NEQ( error, Invalid_Stream_Operation ) )
+	  if (error != FT_Err_Cannot_Open_Stream &&
+		  error != FT_Err_Unknown_File_Format &&
+		  error != FT_Err_Invalid_Stream_Operation)
         goto Fail2;
 
 #if !defined( FT_MACINTOSH ) && defined( FT_CONFIG_OPTION_MAC_FONTS )
@@ -2705,12 +2751,14 @@
         }
       }
 
-      if ( FT_ERR_NEQ( error, Unknown_File_Format ) )
+      //if ( FT_ERR_NEQ( error, Unknown_File_Format ) )
+	  if (error != FT_Err_Unknown_File_Format)
         goto Fail2;
 #endif  /* !FT_MACINTOSH && FT_CONFIG_OPTION_MAC_FONTS */
 
       /* no driver is able to handle this format */
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = FT_Err_Unknown_File_Format;
 
   Fail2:
       FT_Stream_Free( stream, external_stream );
@@ -2864,7 +2912,8 @@
     /* test for valid `face' delayed to `FT_Attach_Stream' */
 
     if ( !filepathname )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     open.stream   = NULL;
     open.flags    = FT_OPEN_PATHNAME;
@@ -2890,11 +2939,13 @@
     /* test for valid `parameters' delayed to `FT_Stream_New' */
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     driver = face->driver;
     if ( !driver )
-      return FT_THROW( Invalid_Driver_Handle );
+      //return FT_THROW( Invalid_Driver_Handle );
+	  return FT_Err_Invalid_Driver_Handle;
 
     error = FT_Stream_New( driver->root.library, parameters, &stream );
     if ( error )
@@ -2903,7 +2954,8 @@
     /* we implement FT_Attach_Stream in each driver through the */
     /* `attach_file' interface                                  */
 
-    error = FT_ERR( Unimplemented_Feature );
+    //error = FT_ERR( Unimplemented_Feature );
+	error = FT_Err_Unimplemented_Feature;
     clazz = driver->clazz;
     if ( clazz->attach_file )
       error = clazz->attach_file( face, stream );
@@ -2924,7 +2976,8 @@
   FT_Reference_Face( FT_Face  face )
   {
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     face->internal->refcount++;
 
@@ -2943,7 +2996,8 @@
     FT_ListNode  node;
 
 
-    error = FT_ERR( Invalid_Face_Handle );
+    //error = FT_ERR( Invalid_Face_Handle );
+	error = FT_Err_Invalid_Face_Handle;
     if ( face && face->driver )
     {
       face->internal->refcount--;
@@ -2991,13 +3045,16 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !asize )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( !face->driver )
-      return FT_THROW( Invalid_Driver_Handle );
+      //return FT_THROW( Invalid_Driver_Handle );
+	  return FT_Err_Invalid_Driver_Handle;
 
     *asize = NULL;
 
@@ -3053,15 +3110,18 @@
 
 
     if ( !size )
-      return FT_THROW( Invalid_Size_Handle );
+      //return FT_THROW( Invalid_Size_Handle );
+	  return FT_Err_Invalid_Size_Handle;
 
     face = size->face;
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     driver = face->driver;
     if ( !driver )
-      return FT_THROW( Invalid_Driver_Handle );
+      //return FT_THROW( Invalid_Driver_Handle );
+	  return FT_Err_Invalid_Driver_Handle;
 
     memory = driver->root.memory;
 
@@ -3082,7 +3142,8 @@
       destroy_size( memory, size, driver );
     }
     else
-      error = FT_THROW( Invalid_Size_Handle );
+      //error = FT_THROW( Invalid_Size_Handle );
+	  error = FT_Err_Invalid_Size_Handle;
 
     return error;
   }
@@ -3101,11 +3162,13 @@
 
 
     if ( !FT_HAS_FIXED_SIZES( face ) )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     /* FT_Bitmap_Size doesn't provide enough info... */
     if ( req->type != FT_SIZE_REQUEST_TYPE_NOMINAL )
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return FT_Err_Unimplemented_Feature;
 
     w = FT_REQUEST_WIDTH ( req );
     h = FT_REQUEST_HEIGHT( req );
@@ -3119,7 +3182,8 @@
     h = FT_PIX_ROUND( h );
 
     if ( !w || !h )
-      return FT_THROW( Invalid_Pixel_Size );
+      //return FT_THROW( Invalid_Pixel_Size );
+	  return FT_Err_Invalid_Pixel_Size;
 
     for ( i = 0; i < face->num_fixed_sizes; i++ )
     {
@@ -3142,7 +3206,8 @@
 
     FT_TRACE3(( "FT_Match_Size: no matching bitmap strike\n" ));
 
-    return FT_THROW( Invalid_Pixel_Size );
+    //return FT_THROW( Invalid_Pixel_Size );
+	return FT_Err_Invalid_Pixel_Size;
   }
 
 
@@ -3308,7 +3373,8 @@
         if ( h == 0 )
         {
           FT_ERROR(( "FT_Request_Metrics: Divide by zero\n" ));
-          error = FT_ERR( Divide_By_Zero );
+          //error = FT_ERR( Divide_By_Zero );
+		  error = FT_Err_Divide_By_Zero;
           goto Exit;
         }
 
@@ -3320,7 +3386,8 @@
         if ( w == 0 )
         {
           FT_ERROR(( "FT_Request_Metrics: Divide by zero\n" ));
-          error = FT_ERR( Divide_By_Zero );
+          //error = FT_ERR( Divide_By_Zero );
+		  error = FT_Err_Divide_By_Zero;
           goto Exit;
         }
 
@@ -3360,7 +3427,8 @@
            scaled_h > (FT_Long)FT_USHORT_MAX )
       {
         FT_ERROR(( "FT_Request_Metrics: Resulting ppem size too large\n" ));
-        error = FT_ERR( Invalid_Pixel_Size );
+        //error = FT_ERR( Invalid_Pixel_Size );
+		error = FT_Err_Invalid_Pixel_Size;
         goto Exit;
       }
 
@@ -3392,10 +3460,12 @@
 
 
     if ( !face || !FT_HAS_FIXED_SIZES( face ) )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( strike_index < 0 || strike_index >= face->num_fixed_sizes )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     clazz = face->driver->clazz;
 
@@ -3451,14 +3521,17 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !face->size )
-      return FT_THROW( Invalid_Size_Handle );
+      //return FT_THROW( Invalid_Size_Handle );
+	  return FT_Err_Invalid_Size_Handle;
 
     if ( !req || req->width < 0 || req->height < 0 ||
          req->type >= FT_SIZE_REQUEST_TYPE_MAX )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     /* signal the auto-hinter to recompute its size metrics */
     /* (if requested)                                       */
@@ -3618,10 +3691,12 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !akerning )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     driver = face->driver;
 
@@ -3696,14 +3771,17 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !akerning )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     FT_FACE_FIND_SERVICE( face, service, KERNING );
     if ( !service )
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return FT_Err_Unimplemented_Feature;
 
     error = service->get_track( face,
                                 point_size,
@@ -3725,11 +3803,13 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     /* FT_ENCODING_NONE is a valid encoding for BDF, PCF, and Windows FNT */
     if ( encoding == FT_ENCODING_NONE && !face->num_charmaps )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     /* FT_ENCODING_UNICODE is special.  We try to find the `best' Unicode */
     /* charmap available, i.e., one with UCS-4 characters, if possible.   */
@@ -3740,7 +3820,8 @@
 
     cur = face->charmaps;
     if ( !cur )
-      return FT_THROW( Invalid_CharMap_Handle );
+      //return FT_THROW( Invalid_CharMap_Handle );
+	  return FT_Err_Invalid_CharMap_Handle;
 
     limit = cur + face->num_charmaps;
 
@@ -3753,7 +3834,8 @@
       }
     }
 
-    return FT_THROW( Invalid_Argument );
+    //return FT_THROW( Invalid_Argument );
+	return FT_Err_Invalid_Argument;
   }
 
 
@@ -3768,11 +3850,13 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     cur = face->charmaps;
     if ( !cur || !charmap )
-      return FT_THROW( Invalid_CharMap_Handle );
+      //return FT_THROW( Invalid_CharMap_Handle );
+	  return FT_Err_Invalid_CharMap_Handle;
 
     limit = cur + face->num_charmaps;
 
@@ -3786,7 +3870,8 @@
       }
     }
 
-    return FT_THROW( Invalid_Argument );
+    //return FT_THROW( Invalid_Argument );
+	return FT_Err_Invalid_Argument;
   }
 
 
@@ -3885,7 +3970,8 @@
 
 
     if ( !clazz || !charmap || !charmap->face )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     face   = charmap->face;
     memory = FT_FACE_MEMORY( face );
@@ -4023,7 +4109,8 @@
 
     if ( num_properties > 0 && !properties )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -4055,7 +4142,8 @@
           face->internal->lcd_filter_func = ft_lcd_filter_fir;
         }
 #else
-        error = FT_THROW( Unimplemented_Feature );
+        //error = FT_THROW( Unimplemented_Feature );
+		error = FT_Err_Unimplemented_Feature;
         goto Exit;
 #endif
       }
@@ -4075,7 +4163,8 @@
       }
       else
       {
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = FT_Err_Invalid_Argument;
         goto Exit;
       }
 
@@ -4316,25 +4405,30 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !buffer || buffer_max == 0 )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     /* clean up buffer */
     ((FT_Byte*)buffer)[0] = '\0';
 
     if ( (FT_Long)glyph_index >= face->num_glyphs )
-      return FT_THROW( Invalid_Glyph_Index );
+      //return FT_THROW( Invalid_Glyph_Index );
+	  return FT_Err_Invalid_Glyph_Index;
 
     if ( !FT_HAS_GLYPH_NAMES( face ) )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     FT_FACE_LOOKUP_SERVICE( face, service, GLYPH_DICT );
     if ( service && service->get_name )
       error = service->get_name( face, glyph_index, buffer, buffer_max );
     else
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
 
     return error;
   }
@@ -4403,11 +4497,13 @@
 
 
     if ( !face || !FT_IS_SFNT( face ) )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     FT_FACE_FIND_SERVICE( face, service, SFNT_TABLE );
     if ( !service )
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return FT_Err_Unimplemented_Feature;
 
     return service->load_table( face, tag, offset, buffer, length );
   }
@@ -4428,11 +4524,13 @@
     /* test for valid `length' delayed to `service->table_info' */
 
     if ( !face || !FT_IS_SFNT( face ) )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     FT_FACE_FIND_SERVICE( face, service, SFNT_TABLE );
     if ( !service )
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return FT_Err_Unimplemented_Feature;
 
     return service->table_info( face, table_index, tag, &offset, length );
   }
@@ -4495,11 +4593,13 @@
 
 
     if ( !size )
-      return FT_THROW( Invalid_Size_Handle );
+      //return FT_THROW( Invalid_Size_Handle );
+	  return FT_Err_Invalid_Size_Handle;
 
     face = size->face;
     if ( !face || !face->driver )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     /* we don't need anything more complex than that; all size objects */
     /* are already listed by the face                                  */
@@ -4703,26 +4803,30 @@
 
     if ( !library )
     {
-      error = FT_THROW( Invalid_Library_Handle );
+      //error = FT_THROW( Invalid_Library_Handle );
+	  error = FT_Err_Invalid_Library_Handle;
       goto Exit;
     }
 
     if ( !renderer )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
     if ( num_params > 0 && !parameters )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
     node = FT_List_Find( &library->renderers, renderer );
     if ( !node )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -4845,12 +4949,14 @@
         else
           renderer = FT_Lookup_Renderer( library, slot->format, &node );
 
-        error = FT_ERR( Cannot_Render_Glyph );
+        //error = FT_ERR( Cannot_Render_Glyph );
+		error = FT_Err_Cannot_Render_Glyph;
         while ( renderer )
         {
           error = renderer->render( renderer, slot, render_mode, NULL );
           if ( !error                                   ||
-               FT_ERR_NEQ( error, Cannot_Render_Glyph ) )
+               //FT_ERR_NEQ( error, Cannot_Render_Glyph ) )
+			   error != FT_Err_Cannot_Render_Glyph )
             break;
 
           /* FT_Err_Cannot_Render_Glyph is returned if the render mode   */
@@ -4863,7 +4969,8 @@
         }
 
         /* it is not an error if we cannot render a bitmap glyph */
-        if ( FT_ERR_EQ( error, Cannot_Render_Glyph ) &&
+        //if ( FT_ERR_EQ( error, Cannot_Render_Glyph ) &&
+		if (error == FT_Err_Cannot_Render_Glyph &&
              slot->format == FT_GLYPH_FORMAT_BITMAP  )
           error = FT_Err_Ok;
       }
@@ -5004,7 +5111,8 @@
 
 
     if ( !slot || !slot->face )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     library = FT_FACE_LIBRARY( slot->face );
 
@@ -5085,14 +5193,17 @@
                                 FREETYPE_MINOR                  )
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !clazz )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     /* check FreeType version */
     if ( clazz->module_requires > FREETYPE_VER_FIXED )
-      return FT_THROW( Invalid_Version );
+      //return FT_THROW( Invalid_Version );
+	  return FT_Err_Invalid_Version;
 
     /* look for a module with the same name in the library's table */
     for ( nn = 0; nn < library->num_modules; nn++ )
@@ -5102,7 +5213,8 @@
       {
         /* this installed module has the same name, compare their versions */
         if ( clazz->module_version <= module->clazz->module_version )
-          return FT_THROW( Lower_Module_Version );
+          //return FT_THROW( Lower_Module_Version );
+		  return FT_Err_Lower_Module_Version;
 
         /* remove the module from our list, then exit the loop to replace */
         /* it by our new version..                                        */
@@ -5116,7 +5228,8 @@
 
     if ( library->num_modules >= FT_MAX_MODULES )
     {
-      error = FT_THROW( Too_Many_Drivers );
+      //error = FT_THROW( Too_Many_Drivers );
+	  error = FT_Err_Too_Many_Drivers;
       goto Exit;
     }
 
@@ -5281,7 +5394,8 @@
     /* try to find the module from the table, then remove it from there */
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( module )
     {
@@ -5310,7 +5424,8 @@
         }
       }
     }
-    return FT_THROW( Invalid_Driver_Handle );
+    //return FT_THROW( Invalid_Driver_Handle );
+	return FT_Err_Invalid_Driver_Handle;
   }
 
 
@@ -5338,10 +5453,12 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !module_name || !property_name || !value )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     cur   = library->modules;
     limit = cur + library->num_modules;
@@ -5355,7 +5472,8 @@
     {
       FT_TRACE2(( "%s: can't find module `%s'\n",
                   func_name, module_name ));
-      return FT_THROW( Missing_Module );
+      //return FT_THROW( Missing_Module );
+	  return FT_Err_Missing_Module;
     }
 
     /* check whether we have a service interface */
@@ -5363,7 +5481,8 @@
     {
       FT_TRACE2(( "%s: module `%s' doesn't support properties\n",
                   func_name, module_name ));
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return FT_Err_Unimplemented_Feature;
     }
 
     /* search property service */
@@ -5373,7 +5492,8 @@
     {
       FT_TRACE2(( "%s: module `%s' doesn't support properties\n",
                   func_name, module_name ));
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return FT_Err_Unimplemented_Feature;
     }
 
     service = (FT_Service_Properties)interface;
@@ -5387,7 +5507,8 @@
     {
       FT_TRACE2(( "%s: property service of module `%s' is broken\n",
                   func_name, module_name ));
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return FT_Err_Unimplemented_Feature;
     }
 
     return set ? service->set_property( cur[0],
@@ -5475,7 +5596,8 @@
   FT_Reference_Library( FT_Library  library )
   {
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     library->refcount++;
 
@@ -5494,7 +5616,8 @@
 
 
     if ( !memory || !alibrary )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
 #ifndef FT_DEBUG_LOGGING
 #ifdef FT_DEBUG_LEVEL_ERROR
@@ -5562,7 +5685,8 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     library->refcount--;
     if ( library->refcount > 0 )
@@ -5712,7 +5836,7 @@
                         FT_Int       *p_arg2,
                         FT_Matrix    *p_transform )
   {
-    FT_Error  error = FT_ERR( Invalid_Argument );
+    FT_Error  error = FT_Err_Invalid_Argument; // FT_ERR( Invalid_Argument );
 
 
     if ( glyph                                      &&

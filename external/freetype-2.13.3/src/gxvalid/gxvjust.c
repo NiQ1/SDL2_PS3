@@ -80,7 +80,7 @@
     GXV_TRACE(( "just table includes too large %s"
                 " GID=%d > %ld (in maxp)\n",
                 msg_tag, gid, gxvalid->face->num_glyphs ));
-    GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+    GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
   }
 
 
@@ -120,7 +120,7 @@
       GXV_TRACE(( "just table includes non-zero value"
                   " in unused justClass higher bits"
                   " of WidthDeltaPair" ));
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
     }
 
     gxvalid->subtable_length = (FT_ULong)( p - table );
@@ -161,7 +161,7 @@
     GXV_NAME_ENTER( "just justDeltaClusters" );
 
     if ( limit <= wdc_end )
-      FT_INVALID_OFFSET;
+      GXV_INVALID_OFFSET;
 
     while ( p <= wdc_end )
     {
@@ -207,7 +207,7 @@
       GXV_TRACE(( "just table includes invalid range spec:"
                   " lowerLimit(%ld) > upperLimit(%ld)\n",
                   lowerLimit, upperLimit ));
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
     }
 
     for ( i = 0; i < decomposedCount; i++ )
@@ -306,7 +306,7 @@
     else if ( !IS_PARANOID_VALIDATION )
       return;
 
-    FT_INVALID_DATA;
+    GXV_INVALID_DATA;
   }
 
 
@@ -354,7 +354,7 @@
 
     /* actionClass is related with justClass using 7bit only */
     if ( ( actionClass & 0xFF80 ) != 0 )
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
 
     if ( actionType == 0 )
       gxv_just_actSubrecord_type0_validate( p, limit, gxvalid );
@@ -369,7 +369,7 @@
     else if ( actionType == 5 )
       gxv_just_actSubrecord_type5_validate( p, limit, gxvalid );
     else
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
     gxvalid->subtable_length = actionLength;
 
@@ -686,12 +686,12 @@
     /* Version 1.0 (always:2000) */
     GXV_TRACE(( " (version = 0x%08lx)\n", version ));
     if ( version != 0x00010000UL )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     /* format 0 (always:2000) */
     GXV_TRACE(( " (format = 0x%04x)\n", format ));
     if ( format != 0x0000 )
-        FT_INVALID_FORMAT;
+        GXV_INVALID_FORMAT;
 
     GXV_TRACE(( " (horizOffset = %d)\n", horizOffset  ));
     GXV_TRACE(( " (vertOffset = %d)\n", vertOffset  ));

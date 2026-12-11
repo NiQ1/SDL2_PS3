@@ -44,11 +44,13 @@ static char* w2upath(const wchar_t *wpath)
    \\?\ can be marked as a long one and still work. */
 static int wpath_need_elongation(wchar_t *wpath)
 {
+#if !defined(_XBOX) && !defined(XBOX_360)
 	if( wpath && !PathIsRelativeW(wpath)
 	&&	wcslen(wpath) > MAX_PATH-1
 	&&	wcsncmp(L"\\\\?\\", wpath, 4) )
 		return 1;
 	else
+#endif
 		return 0;
 }
 
@@ -64,6 +66,7 @@ static wchar_t* wlongpath(wchar_t *wpath)
 
 	/* Absolute paths that do not start with \\?\ get that prepended
 	   to allow them being long. */
+#if !defined(_XBOX) && !defined(XBOX_360)
 	if(!PathIsRelativeW(wpath) && wcsncmp(L"\\\\?\\", wpath, 4))
 	{
 		if(wcslen(wpath) >= 2 && PathIsUNCW(wpath))
@@ -75,9 +78,10 @@ static wchar_t* wlongpath(wchar_t *wpath)
 		else /* c:\some/path -> \\?\c:\some\path */
 			prefix = L"\\\\?\\";
 	}
+#endif
 	plen = wcslen(prefix);
 	len = plen + wcslen(wpath);
-	wlpath = malloc(len+1*sizeof(wchar_t));
+	wlpath = (wchar_t*)malloc(len+1*sizeof(wchar_t));
 	if(wlpath)
 	{
 		/* Brute force memory copying, swprintf is too dandy. */

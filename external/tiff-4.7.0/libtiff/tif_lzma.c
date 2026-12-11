@@ -540,3 +540,5 @@ bad:
     return 0;
 }
 #endif /* LZMA_SUPPORT */
+
+void tif_lzma_dummy() {}

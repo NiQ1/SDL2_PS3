@@ -5038,3 +5038,5 @@ png_do_read_transformations(png_structrp png_ptr, png_row_infop row_info)
 
 #endif /* READ_TRANSFORMS */
 #endif /* READ */
+
+void pngrtran_dummy() {}

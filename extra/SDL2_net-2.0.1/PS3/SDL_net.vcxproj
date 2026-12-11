@@ -68,7 +68,6 @@
     <ClCompile Include="..\SDLnetselect.c" />
     <ClCompile Include="..\SDLnetTCP.c" />
     <ClCompile Include="..\SDLnetUDP.c" />
-    <ClCompile Include="..\showinterfaces.c" />
   </ItemGroup>
   <Import Condition="'$(ConfigurationType)' == 'Makefile' and Exists('$(VCTargetsPath)\Platforms\$(Platform)\SCE.Makefile.$(Platform).targets')" Project="$(VCTargetsPath)\Platforms\$(Platform)\SCE.Makefile.$(Platform).targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

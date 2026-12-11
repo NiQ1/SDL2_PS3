@@ -317,7 +317,8 @@
 
 
     if ( p + 10 > limit )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return TT_Err_Invalid_Outline;
 
     loader->n_contours = FT_NEXT_SHORT( p );
 
@@ -399,7 +400,8 @@
     if ( p + n_ins > limit )
     {
       FT_TRACE1(( "TT_Load_Simple_Glyph: excessive instruction count\n" ));
-      error = FT_THROW( Too_Many_Hints );
+      //error = FT_THROW( Too_Many_Hints );
+	  error = TT_Err_Too_Many_Hints;
       goto Fail;
     }
 
@@ -540,7 +542,8 @@
     return error;
 
   Invalid_Outline:
-    error = FT_THROW( Invalid_Outline );
+    //error = FT_THROW( Invalid_Outline );
+	error = TT_Err_Invalid_Outline;
     goto Fail;
   }
 
@@ -731,7 +734,8 @@
     return error;
 
   Invalid_Composite:
-    error = FT_THROW( Invalid_Composite );
+    //error = FT_THROW( Invalid_Composite );
+	error = TT_Err_Invalid_Composite;
     goto Fail;
   }
 
@@ -1071,7 +1075,8 @@
       l += num_base_points;
       if ( k >= num_base_points ||
            l >= num_points      )
-        return FT_THROW( Invalid_Composite );
+        //return FT_THROW( Invalid_Composite );
+		return TT_Err_Invalid_Composite;
 
       p1 = gloader->base.outline.points + k;
       p2 = gloader->base.outline.points + l;
@@ -1250,7 +1255,8 @@
         FT_TRACE1(( "TT_Process_Composite_Glyph:"
                     " too many instructions (%hu) for glyph with length %u\n",
                     n_ins, loader->byte_len ));
-        return FT_THROW( Too_Many_Hints );
+        //return FT_THROW( Too_Many_Hints );
+		return TT_Err_Too_Many_Hints;
       }
 
       if ( FT_QNEW_ARRAY( exec->glyphIns, n_ins )  ||
@@ -1528,7 +1534,8 @@
 #endif /* FT_CONFIG_OPTION_INCREMENTAL */
       {
         FT_TRACE2(( "no `glyf' table but non-zero `loca' entry\n" ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = TT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -1703,7 +1710,8 @@
       {
         FT_TRACE1(( "TT_Load_Composite_Glyph:"
                     " infinite recursion detected\n" ));
-        error = FT_THROW( Invalid_Composite );
+        //error = FT_THROW( Invalid_Composite );
+		error = TT_Err_Invalid_Composite;
         goto Exit;
       }
 
@@ -2210,7 +2218,8 @@
       /* query new execution context */
       exec = size->context;
       if ( !exec )
-        return FT_THROW( Could_Not_Find_Context );
+        //return FT_THROW( Could_Not_Find_Context );
+		return TT_Err_Could_Not_Find_Context;
 
       grayscale = FT_BOOL( FT_LOAD_TARGET_MODE( load_flags ) !=
                              FT_RENDER_MODE_MONO             );
@@ -2440,7 +2449,8 @@
 
 
       error = load_sbit_image( size, glyph, glyph_index, load_flags );
-      if ( FT_ERR_EQ( error, Missing_Bitmap ) )
+      //if ( FT_ERR_EQ( error, Missing_Bitmap ) )
+	  if (error == TT_Err_Missing_Bitmap)
       {
         /* the bitmap strike is incomplete and misses the requested glyph; */
         /* if we have a bitmap-only font, return an empty glyph            */
@@ -2556,7 +2566,8 @@
 
     if ( load_flags & FT_LOAD_SBITS_ONLY )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = TT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -2565,7 +2576,8 @@
     /* if FT_LOAD_NO_SCALE is not set, `ttmetrics' must be valid */
     if ( !( load_flags & FT_LOAD_NO_SCALE ) && !size->ttmetrics.valid )
     {
-      error = FT_THROW( Invalid_Size_Handle );
+      //error = FT_THROW( Invalid_Size_Handle );
+	  error = TT_Err_Invalid_Size_Handle;
       goto Exit;
     }
 
@@ -2623,7 +2635,8 @@
     /* return immediately if we only want SVG glyphs */
     if ( load_flags & FT_LOAD_SVG_ONLY )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = TT_Err_Invalid_Argument;
       goto Exit;
     }
 

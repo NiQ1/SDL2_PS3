@@ -207,10 +207,10 @@
     GXV_LCAR_DATA( format ) = FT_NEXT_USHORT( p );
 
     if ( version != 0x00010000UL)
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     if ( GXV_LCAR_DATA( format ) > 1 )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     gxvalid->lookupval_sign   = GXV_LOOKUPVALUE_UNSIGNED;
     gxvalid->lookupval_func   = gxv_lcar_LookupValue_validate;

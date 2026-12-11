@@ -13,3 +13,4 @@
 #include "stdafx.h"
 #include "sndfile.h"
 
+void modplug_j2b_dummy() {}

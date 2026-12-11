@@ -35,7 +35,9 @@
 #include <math.h>
 #include <string.h>
 #include <stdlib.h>
+#if !defined(_XBOX) && !defined(XBOX_360)
 #include <alloca.h>
+#endif
 #include "lsp.h"
 #include "os.h"
 #include "misc.h"

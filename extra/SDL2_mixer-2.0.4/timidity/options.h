@@ -75,7 +75,12 @@
 #define CONFIG_FILE_ETC "/etc/timidity.cfg"
 #define CONFIG_FILE_ETC_TIMIDITY_FREEPATS "/etc/timidity/freepats.cfg"
 
-#if defined(__WIN32__) || defined(__OS2__)
+#if defined(__XBOX360__)
+/* The patches ship with the game (TIMIDITY_CFG can point elsewhere) */
+#define DEFAULT_PATH	"game:\\timidity"
+#elif defined(__PS3__)
+#define DEFAULT_PATH	"/app_home/timidity"
+#elif defined(__WIN32__) || defined(__OS2__)
 #define DEFAULT_PATH	"C:\\TIMIDITY"
 #else
 #define DEFAULT_PATH	"/etc/timidity"

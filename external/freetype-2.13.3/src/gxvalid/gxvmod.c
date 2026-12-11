@@ -57,7 +57,8 @@
 
 
     error = FT_Load_Sfnt_Table( face, tag, 0, NULL, table_len );
-    if ( FT_ERR_EQ( error, Table_Missing ) )
+    //if ( FT_ERR_EQ( error, Table_Missing ) )
+	if (error == GXV_Err_Table_Missing)
       return FT_Err_Ok;
     if ( error )
       goto Exit;

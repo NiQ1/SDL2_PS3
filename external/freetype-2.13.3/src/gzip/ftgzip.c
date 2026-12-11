@@ -208,7 +208,8 @@
          head[2] != Z_DEFLATED        ||
         (head[3] & FT_GZIP_RESERVED)  )
     {
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = Gzip_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -302,7 +303,8 @@
 
     if ( inflateInit2( zstream, -MAX_WBITS ) != Z_OK ||
          !zstream->next_in                           )
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = Gzip_Err_Invalid_File_Format;
 
   Exit:
     return error;
@@ -375,7 +377,8 @@
       if ( size == 0 )
       {
         zip->limit = zip->cursor;
-        return FT_THROW( Invalid_Stream_Operation );
+        //return FT_THROW( Invalid_Stream_Operation );
+		return Gzip_Err_Invalid_Stream_Operation;
       }
     }
     else
@@ -387,7 +390,8 @@
       if ( size == 0 )
       {
         zip->limit = zip->cursor;
-        return FT_THROW( Invalid_Stream_Operation );
+        //return FT_THROW( Invalid_Stream_Operation );
+		return Gzip_Err_Invalid_Stream_Operation;
       }
 
       FT_MEM_COPY( zip->input, stream->base + stream->pos, size );
@@ -430,13 +434,15 @@
       {
         zip->limit = zstream->next_out;
         if ( zip->limit == zip->cursor )
-          error = FT_THROW( Invalid_Stream_Operation );
+          //error = FT_THROW( Invalid_Stream_Operation );
+		  error = Gzip_Err_Invalid_Stream_Operation;
         break;
       }
       else if ( err != Z_OK )
       {
         zip->limit = zip->cursor;
-        error      = FT_THROW( Invalid_Stream_Operation );
+        //error      = FT_THROW( Invalid_Stream_Operation );
+		error = Gzip_Err_Invalid_Stream_Operation;
         break;
       }
     }
@@ -615,7 +621,8 @@
 
     if ( !stream || !source )
     {
-      error = FT_THROW( Invalid_Stream_Handle );
+      //error = FT_THROW( Invalid_Stream_Handle );
+	  error = Gzip_Err_Invalid_Stream_Handle;
       goto Exit;
     }
 
@@ -721,7 +728,8 @@
     /* check for `input' delayed to `inflate' */
 
     if ( !memory || !output_len || !output )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return Gzip_Err_Invalid_Argument;
 
     /* this function is modeled after zlib's `uncompress' function */
 
@@ -738,7 +746,8 @@
     err = inflateInit2( &stream, MAX_WBITS|32 );
 
     if ( err != Z_OK )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return Gzip_Err_Invalid_Argument;
 
     err = inflate( &stream, Z_FINISH );
     if ( err != Z_STREAM_END )
@@ -755,16 +764,20 @@
     }
 
     if ( err == Z_MEM_ERROR )
-      return FT_THROW( Out_Of_Memory );
+      //return FT_THROW( Out_Of_Memory );
+	  return Gzip_Err_Out_Of_Memory;
 
     if ( err == Z_BUF_ERROR )
-      return FT_THROW( Array_Too_Large );
+      //return FT_THROW( Array_Too_Large );
+	  return Gzip_Err_Array_Too_Large;
 
     if ( err == Z_DATA_ERROR )
-      return FT_THROW( Invalid_Table );
+      //return FT_THROW( Invalid_Table );
+	  return Gzip_Err_Invalid_Table;
 
     if ( err == Z_NEED_DICT )
-      return FT_THROW( Invalid_Table );
+      //return FT_THROW( Invalid_Table );
+	  return Gzip_Err_Invalid_Table;
 
     return FT_Err_Ok;
   }

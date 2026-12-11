@@ -90,6 +90,21 @@ int  SDLNet_Init(void)
         /* Start up the windows networking */
         WORD version_wanted = MAKEWORD(1,1);
         WSADATA wsaData;
+#ifdef SDLNET_XBOX360
+        /* XNet has to be started before Winsock. Without bypassing security
+           only Xbox Live secured connections work; bypassing it only works
+           on development kits. */
+        XNetStartupParams xnsp;
+
+        SDL_zero(xnsp);
+        xnsp.cfgSizeOfStruct = sizeof(xnsp);
+        xnsp.cfgFlags = XNET_STARTUP_BYPASS_SECURITY;
+        if ( XNetStartup(&xnsp) != 0 ) {
+            SDLNet_SetError("Couldn't initialize XNet");
+            return(-1);
+        }
+        version_wanted = MAKEWORD(2,2);
+#endif
 
         if ( WSAStartup(version_wanted, &wsaData) != 0 ) {
             SDLNet_SetError("Couldn't initialize Winsock 1.1\n");
@@ -117,12 +132,15 @@ void SDLNet_Quit(void)
         /* Clean up windows networking */
         if ( WSACleanup() == SOCKET_ERROR ) {
             if ( WSAGetLastError() == WSAEINPROGRESS ) {
-#ifndef _WIN32_WCE
+#if !defined(_WIN32_WCE) && !defined(SDLNET_XBOX360)
                 WSACancelBlockingCall();
 #endif
                 WSACleanup();
             }
         }
+#ifdef SDLNET_XBOX360
+        XNetCleanup();
+#endif
 #elif !defined(__PS3__)
         /* Restore the SIGPIPE handler */
         void (*handler)(int);
@@ -145,6 +163,22 @@ int SDLNet_ResolveHost(IPaddress *address, const char *host, Uint16 port)
     } else {
         address->host = inet_addr(host);
         if ( address->host == INADDR_NONE ) {
+#ifdef SDLNET_XBOX360
+            /* There's no gethostbyname(); XNet does DNS asynchronously */
+            XNDNS *dns = NULL;
+
+            retval = -1;
+            if ( XNetDnsLookup(host, NULL, &dns) == 0 && dns ) {
+                while ( dns->iStatus == WSAEINPROGRESS ) {
+                    SDL_Delay(5);
+                }
+                if ( dns->iStatus == 0 && dns->cina > 0 ) {
+                    address->host = dns->aina[0].s_addr;
+                    retval = 0;
+                }
+                XNetDnsRelease(dns);
+            }
+#else
             struct hostent *hp;
 
             hp = gethostbyname(host);
@@ -153,6 +187,7 @@ int SDLNet_ResolveHost(IPaddress *address, const char *host, Uint16 port)
             } else {
                 retval = -1;
             }
+#endif
         }
     }
     address->port = SDLNet_Read16(&port);
@@ -172,6 +207,14 @@ int SDLNet_ResolveHost(IPaddress *address, const char *host, Uint16 port)
  */
 const char *SDLNet_ResolveIP(const IPaddress *ip)
 {
+#ifdef SDLNET_XBOX360
+    /* No reverse DNS on the Xbox 360, return the address as a string */
+    static char buffer[16];
+    const Uint8 *bytes = (const Uint8 *)&ip->host;
+
+    SDL_snprintf(buffer, sizeof(buffer), "%u.%u.%u.%u", bytes[0], bytes[1], bytes[2], bytes[3]);
+    return buffer;
+#else
     struct hostent *hp;
     struct in_addr in;
 
@@ -182,6 +225,7 @@ const char *SDLNet_ResolveIP(const IPaddress *ip)
 
     in.s_addr = ip->host;
     return inet_ntoa(in);
+#endif
 }
 
 int SDLNet_GetLocalAddresses(IPaddress *addresses, int maxcount)
@@ -223,6 +267,17 @@ int SDLNet_GetLocalAddresses(IPaddress *addresses, int maxcount)
         ifr = (struct ifreq*)((char*)ifr + _SIZEOF_ADDR_IFREQ(*ifr));
     }
     closesocket(sock);
+#elif defined(SDLNET_XBOX360)
+    XNADDR xna;
+    const DWORD status = XNetGetTitleXnAddr(&xna);
+
+    if ( status != XNET_GET_XNADDR_PENDING && !(status & XNET_GET_XNADDR_NONE) ) {
+        if ( count < maxcount ) {
+            addresses[count].host = xna.ina.s_addr;
+            addresses[count].port = 0;
+        }
+        ++count;
+    }
 #elif defined(__WIN32__)
     PIP_ADAPTER_INFO pAdapterInfo;
     PIP_ADAPTER_INFO pAdapter;

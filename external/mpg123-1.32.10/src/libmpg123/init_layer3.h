@@ -224,7 +224,7 @@ void INT123_init_layer3(void)
 
 #ifdef CALCTABLES
 // Only needed for fixed point.
-	for(int i=-256;i<118+4;i++)
+	for(i=-256;i<118+4;i++)
 		gainpow2[i+256] =
 			DOUBLE_TO_REAL_SCALE_LAYER3(POW((clreal)2.0,-0.25 * (clreal) (i+210)),i+256);
 #endif

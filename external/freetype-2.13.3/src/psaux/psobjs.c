@@ -167,7 +167,8 @@
     if ( idx < 0 || idx >= table->max_elems )
     {
       FT_ERROR(( "ps_table_add: invalid index\n" ));
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return CF2_Err_Invalid_Argument;
     }
 
     /* grow the base block if needed */
@@ -312,7 +313,7 @@
   {
     FT_Byte*      cur   = *acur;
     FT_Int        embed = 0;
-    FT_Error      error = FT_ERR( Invalid_File_Format );
+    FT_Error      error = CF2_Err_Invalid_File_Format; // FT_ERR( Invalid_File_Format );
     unsigned int  i;
 
 
@@ -404,7 +405,8 @@
     if ( cur < limit && *cur != '>' )
     {
       FT_ERROR(( "skip_string: missing closing delimiter `>'\n" ));
-      err = FT_THROW( Invalid_File_Format );
+      //err = FT_THROW( Invalid_File_Format );
+	  err = CF2_Err_Invalid_File_Format;
     }
     else
       cur++;
@@ -465,7 +467,8 @@
 
   end:
     if ( embed != 0 )
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CF2_Err_Invalid_File_Format;
 
     *acur = cur;
 
@@ -538,7 +541,8 @@
       {
         FT_ERROR(( "ps_parser_skip_PS_token:"
                    " unexpected closing delimiter `>'\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CF2_Err_Invalid_File_Format;
         goto Exit;
       }
       cur++;
@@ -568,7 +572,8 @@
       FT_ERROR(( "                        "
                  " but invalid at this point\n" ));
 
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CF2_Err_Invalid_File_Format;
     }
 
     if ( cur > limit )
@@ -1147,7 +1152,8 @@
             FT_ERROR(( "                     "
                        " but found token of type %d instead\n",
                        token.type ));
-            error = FT_THROW( Invalid_File_Format );
+            //error = FT_THROW( Invalid_File_Format );
+			error = CF2_Err_Invalid_File_Format;
             goto Exit;
           }
 
@@ -1190,7 +1196,8 @@
           {
             FT_ERROR(( "ps_parser_load_field:"
                        " expected four integers in bounding box\n" ));
-            error = FT_THROW( Invalid_File_Format );
+            //error = FT_THROW( Invalid_File_Format );
+			error = CF2_Err_Invalid_File_Format;
             goto Exit;
           }
 
@@ -1233,7 +1240,8 @@
                                                       : "fourth" ) ) ));
               FT_ERROR(( "                     "
                          " of /FontBBox in the /Blend dictionary\n" ));
-              error = FT_THROW( Invalid_File_Format );
+              //error = FT_THROW( Invalid_File_Format );
+			  error = CF2_Err_Invalid_File_Format;
 
               FT_FREE( temp );
               goto Exit;
@@ -1284,7 +1292,8 @@
     return error;
 
   Fail:
-    error = FT_THROW( Invalid_File_Format );
+    //error = FT_THROW( Invalid_File_Format );
+	error = CF2_Err_Invalid_File_Format;
     goto Exit;
   }
 
@@ -1317,7 +1326,7 @@
                               T1_MAX_TABLE_ELEMENTS, &num_elements );
     if ( num_elements < 0 )
     {
-      error = FT_ERR( Ignore );
+      error = CF2_Err_Ignore; // FT_ERR( Ignore );
       goto Exit;
     }
     if ( (FT_UInt)num_elements > field->array_max )
@@ -1401,7 +1410,8 @@
       if ( *cur != '<' )
       {
         FT_ERROR(( "ps_parser_to_bytes: Missing starting delimiter `<'\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CF2_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -1420,7 +1430,8 @@
       if ( cur < parser->limit && *cur != '>' )
       {
         FT_ERROR(( "ps_parser_to_bytes: Missing closing delimiter `>'\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CF2_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -1667,7 +1678,8 @@
     if ( !outline )
     {
       FT_ERROR(( "t1_builder_add_contour: no outline to add points to\n" ));
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return CF2_Err_Invalid_File_Format;
     }
 
     if ( !builder->load_points )
@@ -1695,7 +1707,7 @@
                           FT_Pos      x,
                           FT_Pos      y )
   {
-    FT_Error  error = FT_ERR( Invalid_File_Format );
+    FT_Error  error = CF2_Err_Invalid_File_Format; // FT_ERR( Invalid_File_Format );
 
 
     /* test whether we are building a new contour */
@@ -2253,7 +2265,8 @@
     if ( !outline )
     {
       FT_ERROR(( "ps_builder_add_contour: no outline to add points to\n" ));
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return CF2_Err_Invalid_File_Format;
     }
 
     if ( !builder->load_points )

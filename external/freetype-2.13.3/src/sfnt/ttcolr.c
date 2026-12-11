@@ -180,7 +180,8 @@
 
     /* `COLR' always needs `CPAL' */
     if ( !face->cpal )
-      return FT_THROW( Invalid_File_Format );
+      //return FT_THROW( Invalid_File_Format );
+	  return SFNT_Err_Invalid_File_Format;
 
     error = face->goto_table( face, TTAG_COLR, stream, &table_size );
     if ( error )
@@ -370,7 +371,8 @@
     }
 #endif
 
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = SFNT_Err_Invalid_Table;
 
   NoColr:
     FT_FRAME_RELEASE( table );

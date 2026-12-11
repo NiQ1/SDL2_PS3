@@ -91,7 +91,7 @@ typedef struct _MIDTRACK
 	BYTE instr;	// current instrument for this track
 } MIDTRACK;
 
-#if defined(WIN32) && defined(_mm_free)
+#if defined(_WIN32) && defined(_mm_free)
 #undef _mm_free
 #endif
 
@@ -103,6 +103,10 @@ typedef struct _MIDTRACK
 #define _mm_calloc(h,n,sz)			calloc(n,sz)
 #define _mm_recalloc(h,buf,sz,elsz)	realloc(buf,sz)
 #define _mm_free(h,p)				free(p)
+
+#if defined(__PS3__) || defined(_XBOX) || defined(XBOX_360)
+#define getenv(x) NULL
+#endif
 
 typedef struct {
 	char *mm;

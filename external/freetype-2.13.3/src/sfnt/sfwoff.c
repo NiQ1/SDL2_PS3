@@ -145,7 +145,8 @@
 
     /* Make sure we don't recurse back here or hit TTC code. */
     if ( woff.flavor == TTAG_wOFF || woff.flavor == TTAG_ttcf )
-      return FT_THROW( Invalid_Table );
+      //return FT_THROW( Invalid_Table );
+	  return SFNT_Err_Invalid_Table;
 
     /* Miscellaneous checks. */
     if ( woff.length != stream->size                              ||
@@ -160,7 +161,8 @@
          ( woff.privOffset == 0 && woff.privLength != 0 )         )
     {
       FT_ERROR(( "woff_font_open: invalid WOFF header\n" ));
-      return FT_THROW( Invalid_Table );
+      //return FT_THROW( Invalid_Table );
+	  return SFNT_Err_Invalid_Table;
     }
 
     /* Don't trust `totalSfntSize' before thorough checks. */
@@ -223,7 +225,8 @@
         FT_FRAME_EXIT();
 
         FT_ERROR(( "woff_font_open: table tags are not sorted\n" ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = SFNT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -258,7 +261,8 @@
            table->CompLength > table->OrigLength                )
       {
         FT_ERROR(( "woff_font_open: invalid table offsets\n" ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = SFNT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -285,7 +289,8 @@
       {
         FT_ERROR(( "woff_font_open:"
                    " invalid `metadata' offset or length\n" ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = SFNT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -302,7 +307,8 @@
            woff.privOffset + woff.privLength > woff.length )
       {
         FT_ERROR(( "woff_font_open: invalid `private' offset or length\n" ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = SFNT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -314,7 +320,8 @@
          woff_offset != woff.length        )
     {
       FT_ERROR(( "woff_font_open: invalid `sfnt' table structure\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = SFNT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -363,7 +370,8 @@
         if ( output_len != table->OrigLength )
         {
           FT_ERROR(( "woff_font_open: compressed table length mismatch\n" ));
-          error = FT_THROW( Invalid_Table );
+          //error = FT_THROW( Invalid_Table );
+		  error = SFNT_Err_Invalid_Table;
           goto Exit1;
         }
       }

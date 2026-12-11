@@ -1,11 +1,17 @@
 SDL2_PS3
 -----------
 
+SDL 2.32.10 for the PlayStation 3 (official Cell SDK) and the Xbox 360
+(XDK). See README.Xbox360 for the Xbox 360 side.
+
 Based on SDL2_PSL1GHT by sergiou87, https://github.com/sergiou87/SDL2_PSL1GHT
 Itself based on SDL_PSL1GHT by zeldin, https://github.com/zeldin/SDL_PSL1GHT
 Ported to the official Cell SDK by Twilight because there doesn't seem to
 be a proper debugger for PSL1GHT.
 See LICENSE.TXT for all licenses covering this work.
+
+The tree is upstream SDL 2.32.10 (release-2.32.10, libsdl-org/SDL) merged
+with the console ports, so future SDL2 releases can be merged the same way.
 
 
 Build instructions:
@@ -15,24 +21,61 @@ Build instructions:
 - Open PS3/SDL.sln
 - Build and enjoy
 
+PS3/testsdl is a small test program (video, renderer, audio, controllers,
+threads) that also shows what an application needs to link.
+
+If linking an executable fails with "SCETRACKER : error : Could not install
+hook for function ExitProcess", that's the VSI file tracker; the .self is
+still produced, and building with /p:TrackFileAccess=false avoids it.
+
+
+Linking an application:
+
+SDL.a plus these Cell SDK libraries:
+  libpthread.a libgcm_cmd.a libgcm_sys_stub.a libsysutil_stub.a
+  libsysmodule_stub.a libio_stub.a libaudio_stub.a libm.a
+SDL_image, SDL_mixer, SDL_net and SDL_ttf need their own .a files and the
+dependency libraries they were built with (zlib, libpng, jpeg, tiff, freetype,
+ogg, vorbis, opus, opusfile, mpg123, flac, modplug).
+
+
+Implementation notes:
+
+- Threads use SDL's pthread backend on top of the Cell SDK's libpthread
+  (mutexes, condition variables, semaphores and TLS). The default thread
+  stack is 128 KB; SDL_SetThreadPriority() maps to PPU thread priorities.
+- Timers use the PPU time base.
+- Video: one fullscreen window. The display modes are the ones the TV
+  supports. Opening the XMB sends focus lost/gained window events.
+- Rendering: the RSX renderer draws to two display buffers in RSX memory and
+  flips on vsync. Plain texture copies are done by the RSX; blending, color
+  modulation, rotation, geometry, lines, rects and render targets are drawn by
+  the CPU into RSX memory.
+- Audio: libaudio, 48 kHz stereo float. SDL converts other formats.
+- Controllers: libpad with hotplug (pads can be connected at any time),
+  pressure sensitive L2/R2 as axes and rumble. The game controller mapping
+  is provided by the driver. Raw joystick layout:
+    axes:    0 left X, 1 left Y, 2 right X, 3 right Y, 4 L2, 5 R2
+    buttons: 0 cross, 1 circle, 2 square, 3 triangle, 4 select, 5 start,
+             6 L3, 7 R3, 8 L1, 9 R1, 10 up, 11 down, 12 left, 13 right,
+             14 L2, 15 R2
+- Keyboard and mouse through libio.
+
 
 Notes:
 
-- This is work in progress! Currently it compiles, but untested
-  * Video and basic rendering works
-  * Controller works. Note that SDL_JoystickOpen must be called after
-    turning on the controller by pressing the PS button.
-- For SDL2_image, webp is not upported, *might* be supported in the future
+- This is work in progress! It compiles and links, but hasn't been tested
+  on hardware since the update to SDL 2.32.
+- For SDL2_image, webp is not supported, *might* be supported in the future
   All other image formats are supported.
 - For SDL2_mixer:
   * FluidSynth is not supported (too complicated and probably too heavy for the PS3)
-    Timidity is supported for MIDI playback.
+    Timidity is supported for MIDI playback. The patches are looked up in
+    /app_home/timidity (timidity.cfg), or set TIMIDITY_CFG.
   * MAD is not supported due to it being GPL-licensed, which would put this entire
     work under the GPL.
 	mpg123 can be used for MP3 playback.
   * Mikmod is not supported. Modplug can be used instead to play MOD files.
   * Native MIDI is not supported (no support in the PS3 hardware).
-  AIFF, VOC, FLAC, MOD, MP3, MIDI, OGG Vorbis, OGG Opus, MIDI, WAV are all supported
+  AIFF, VOC, FLAC, MOD, MP3, MIDI, OGG Vorbis, OGG Opus, WAV are all supported
   by at least one engine.
-- That said, the SDL audio subsystem for the PS3 seems to be broken.
-  It might work for you, might not.

@@ -1,0 +1,1298 @@
+/*
+  Simple DirectMedia Layer
+  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
+
+  This software is provided 'as-is', without any express or implied
+  warranty.  In no event will the authors be held liable for any damages
+  arising from the use of this software.
+
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
+
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
+*/
+#include "../../SDL_internal.h"
+
+#if SDL_VIDEO_RENDER_XBOX360
+
+/* Xbox 360 render driver.
+
+   This follows the structure of the Direct3D 9 renderer, with the
+   differences the Xbox 360 GPU requires:
+
+   - There is no fixed function pipeline, everything is drawn with the
+     shaders in shaders/SDL_xbox360_shaders.hlsl.
+   - Textures live in unified memory and are linear (D3DFMT_LIN_*), so they
+     are written in place after waiting for the GPU to stop using them.
+   - Rendering happens in EDRAM. Every target texture has an EDRAM surface;
+     when the render target changes, the EDRAM contents of the old target
+     are resolved into its texture and the new target's texture is drawn
+     back into EDRAM, so targets (and the backbuffer) keep their contents
+     like on other platforms. The target is bound lazily, right before
+     drawing, so presenting always happens from the backbuffer.
+*/
+
+#include "SDL_hints.h"
+#include "../SDL_sysrender.h"
+#include "../../core/windows/SDL_windows.h"
+
+#include <xgraphics.h>
+
+#include "SDL_shaders_xbox360_compiled.h"
+
+/* Maximum number of vertices per DrawPrimitiveUP call (a multiple of 3),
+   so large batches don't overflow the command ring buffer */
+#define XBOX360_MAX_UP_VERTICES 6000
+
+/* EDRAM is 10 MB: 2048 tiles of 80x16 32-bit pixels */
+#define XBOX360_EDRAM_TILES  2048
+#define XBOX360_TILE_WIDTH   80
+#define XBOX360_TILE_HEIGHT  16
+
+typedef enum
+{
+    SHADER_SOLID,
+    SHADER_TEXTURE,
+    SHADER_YUV_JPEG,
+    SHADER_YUV_BT601,
+    SHADER_YUV_BT709,
+    NUM_SHADERS
+} XBOX360_Shader;
+
+typedef struct
+{
+    float x, y, z;
+    DWORD color;
+    float u, v;
+} Vertex;
+
+typedef struct
+{
+    SDL_Rect viewport;
+    SDL_bool viewport_dirty;
+    SDL_bool texture_valid; /* FALSE when the texture state is unknown */
+    SDL_Texture *texture;
+    SDL_BlendMode blend;
+    SDL_bool cliprect_enabled;
+    SDL_bool cliprect_enabled_dirty;
+    SDL_Rect cliprect;
+    SDL_bool cliprect_dirty;
+    D3DPixelShader *shader;
+    D3DTEXTUREFILTERTYPE scaleMode[3];
+} XBOX360_DrawStateCache;
+
+typedef struct
+{
+    Direct3D *d3d;
+    D3DDevice *device;
+    D3DPRESENT_PARAMETERS pparams;
+    D3DSurface *backbuffer;      /* default render target (EDRAM) */
+    D3DTexture *backbuffer_copy; /* backbuffer contents while a texture is the target */
+    SDL_bool backbuffer_saved;
+    SDL_Texture *edram_owner; /* the target whose contents are in EDRAM, NULL for the backbuffer */
+    D3DVertexDeclaration *vertex_decl;
+    D3DVertexShader *vertex_shader;
+    D3DPixelShader *shaders[NUM_SHADERS];
+    SDL_bool beginScene;
+    XBOX360_DrawStateCache drawstate;
+} XBOX360_RenderData;
+
+typedef struct
+{
+    D3DTexture *texture;
+    D3DSurface *surface; /* EDRAM surface, for target textures */
+    D3DTEXTUREFILTERTYPE scaleMode;
+    int w, h;
+
+#if SDL_HAVE_YUV
+    /* YV12 texture support */
+    SDL_bool yuv;
+    D3DTexture *utexture;
+    D3DTexture *vtexture;
+    Uint8 *pixels;
+    int pitch;
+    SDL_Rect locked_rect;
+#endif
+} XBOX360_TextureData;
+
+static const D3DVERTEXELEMENT9 XBOX360_VertexElements[] = {
+    { 0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
+    { 0, 12, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR, 0 },
+    { 0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
+    D3DDECL_END()
+};
+
+static int XBOX360_SetError(const char *prefix, HRESULT result)
+{
+    return SDL_SetError("%s: error 0x%.8lx", prefix, (unsigned long)result);
+}
+
+static D3DFORMAT PixelFormatToD3DFMT(Uint32 format)
+{
+    switch (format) {
+    case SDL_PIXELFORMAT_ARGB8888:
+        return D3DFMT_LIN_A8R8G8B8;
+    case SDL_PIXELFORMAT_RGB888:
+        return D3DFMT_LIN_X8R8G8B8;
+    case SDL_PIXELFORMAT_YV12:
+    case SDL_PIXELFORMAT_IYUV:
+        return D3DFMT_LIN_L8;
+    default:
+        return D3DFMT_UNKNOWN;
+    }
+}
+
+static D3DBLEND GetBlendFunc(SDL_BlendFactor factor)
+{
+    switch (factor) {
+    case SDL_BLENDFACTOR_ZERO:
+        return D3DBLEND_ZERO;
+    case SDL_BLENDFACTOR_ONE:
+        return D3DBLEND_ONE;
+    case SDL_BLENDFACTOR_SRC_COLOR:
+        return D3DBLEND_SRCCOLOR;
+    case SDL_BLENDFACTOR_ONE_MINUS_SRC_COLOR:
+        return D3DBLEND_INVSRCCOLOR;
+    case SDL_BLENDFACTOR_SRC_ALPHA:
+        return D3DBLEND_SRCALPHA;
+    case SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA:
+        return D3DBLEND_INVSRCALPHA;
+    case SDL_BLENDFACTOR_DST_COLOR:
+        return D3DBLEND_DESTCOLOR;
+    case SDL_BLENDFACTOR_ONE_MINUS_DST_COLOR:
+        return D3DBLEND_INVDESTCOLOR;
+    case SDL_BLENDFACTOR_DST_ALPHA:
+        return D3DBLEND_DESTALPHA;
+    case SDL_BLENDFACTOR_ONE_MINUS_DST_ALPHA:
+        return D3DBLEND_INVDESTALPHA;
+    default:
+        break;
+    }
+    return (D3DBLEND)0;
+}
+
+static D3DBLENDOP GetBlendEquation(SDL_BlendOperation operation)
+{
+    switch (operation) {
+    case SDL_BLENDOPERATION_ADD:
+        return D3DBLENDOP_ADD;
+    case SDL_BLENDOPERATION_SUBTRACT:
+        return D3DBLENDOP_SUBTRACT;
+    case SDL_BLENDOPERATION_REV_SUBTRACT:
+        return D3DBLENDOP_REVSUBTRACT;
+    case SDL_BLENDOPERATION_MINIMUM:
+        return D3DBLENDOP_MIN;
+    case SDL_BLENDOPERATION_MAXIMUM:
+        return D3DBLENDOP_MAX;
+    default:
+        break;
+    }
+    return (D3DBLENDOP)0;
+}
+
+static void XBOX360_InvalidateDrawState(XBOX360_RenderData *data)
+{
+    data->drawstate.viewport_dirty = SDL_TRUE;
+    data->drawstate.cliprect_dirty = SDL_TRUE;
+    data->drawstate.cliprect_enabled_dirty = SDL_TRUE;
+    data->drawstate.texture_valid = SDL_FALSE;
+    data->drawstate.texture = NULL;
+    data->drawstate.shader = NULL;
+    data->drawstate.blend = SDL_BLENDMODE_INVALID;
+    SDL_memset(data->drawstate.scaleMode, 0xFF, sizeof(data->drawstate.scaleMode));
+}
+
+static void XBOX360_InitRenderState(XBOX360_RenderData *data)
+{
+    D3DDevice *device = data->device;
+    union { float f; DWORD d; } pointsize;
+
+    IDirect3DDevice9_SetVertexDeclaration(device, data->vertex_decl);
+    IDirect3DDevice9_SetVertexShader(device, data->vertex_shader);
+    IDirect3DDevice9_SetPixelShader(device, NULL);
+    IDirect3DDevice9_SetTexture(device, 0, NULL);
+    IDirect3DDevice9_SetTexture(device, 1, NULL);
+    IDirect3DDevice9_SetTexture(device, 2, NULL);
+    IDirect3DDevice9_SetRenderState(device, D3DRS_ZENABLE, D3DZB_FALSE);
+    IDirect3DDevice9_SetRenderState(device, D3DRS_ZWRITEENABLE, FALSE);
+    IDirect3DDevice9_SetRenderState(device, D3DRS_CULLMODE, D3DCULL_NONE);
+    IDirect3DDevice9_SetRenderState(device, D3DRS_HALFPIXELOFFSET, FALSE);
+    IDirect3DDevice9_SetRenderState(device, D3DRS_SEPARATEALPHABLENDENABLE, TRUE);
+    pointsize.f = 1.0f;
+    IDirect3DDevice9_SetRenderState(device, D3DRS_POINTSIZE, pointsize.d);
+
+    XBOX360_InvalidateDrawState(data);
+
+    /* Start the render with beginScene */
+    data->beginScene = SDL_TRUE;
+}
+
+static void XBOX360_SetProjection(XBOX360_RenderData *data, int w, int h)
+{
+    /* Orthographic projection from pixel coordinates; row-major, used as
+       mul(position, Projection) in the vertex shader */
+    float m[16];
+
+    SDL_zeroa(m);
+    m[0] = 2.0f / w;
+    m[5] = -2.0f / h;
+    m[10] = 1.0f;
+    m[12] = -1.0f;
+    m[13] = 1.0f;
+    m[15] = 1.0f;
+    IDirect3DDevice9_SetVertexShaderConstantF(data->device, 0, m, 4);
+}
+
+static void XBOX360_SetSampler(XBOX360_RenderData *data, DWORD sampler, D3DTEXTUREFILTERTYPE filter)
+{
+    if (data->drawstate.scaleMode[sampler] != filter) {
+        IDirect3DDevice9_SetSamplerState(data->device, sampler, D3DSAMP_MINFILTER, filter);
+        IDirect3DDevice9_SetSamplerState(data->device, sampler, D3DSAMP_MAGFILTER, filter);
+        IDirect3DDevice9_SetSamplerState(data->device, sampler, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+        IDirect3DDevice9_SetSamplerState(data->device, sampler, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        IDirect3DDevice9_SetSamplerState(data->device, sampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        data->drawstate.scaleMode[sampler] = filter;
+    }
+}
+
+static void XBOX360_DrawUP(XBOX360_RenderData *data, D3DPRIMITIVETYPE type, const Vertex *verts, UINT count)
+{
+    while (count > 0) {
+        UINT n = SDL_min(count, XBOX360_MAX_UP_VERTICES);
+        UINT primitives;
+
+        switch (type) {
+        case D3DPT_TRIANGLELIST:
+            primitives = n / 3;
+            break;
+        case D3DPT_LINESTRIP:
+            primitives = n - 1;
+            break;
+        default:
+            primitives = n;
+            break;
+        }
+        if (primitives == 0) {
+            break;
+        }
+        IDirect3DDevice9_DrawPrimitiveUP(data->device, type, primitives, verts, sizeof(Vertex));
+
+        if (type == D3DPT_LINESTRIP && n < count) {
+            /* continue the strip from the last vertex drawn */
+            n -= 1;
+        }
+        verts += n;
+        count -= n;
+    }
+}
+
+/* Draws a texture over the whole render target, without blending. Used to
+   restore the contents of a render target into EDRAM. */
+static void XBOX360_DrawFullscreenTexture(XBOX360_RenderData *data, D3DTexture *texture, int w, int h)
+{
+    D3DVIEWPORT9 viewport;
+    Vertex verts[6];
+    const float l = -0.5f, t = -0.5f, r = (float)w - 0.5f, b = (float)h - 0.5f;
+    int i;
+
+    SDL_zeroa(verts);
+    verts[0].x = l; verts[0].y = t; verts[0].u = 0.0f; verts[0].v = 0.0f;
+    verts[1].x = r; verts[1].y = t; verts[1].u = 1.0f; verts[1].v = 0.0f;
+    verts[2].x = l; verts[2].y = b; verts[2].u = 0.0f; verts[2].v = 1.0f;
+    verts[3].x = r; verts[3].y = t; verts[3].u = 1.0f; verts[3].v = 0.0f;
+    verts[4].x = r; verts[4].y = b; verts[4].u = 1.0f; verts[4].v = 1.0f;
+    verts[5].x = l; verts[5].y = b; verts[5].u = 0.0f; verts[5].v = 1.0f;
+    for (i = 0; i < SDL_arraysize(verts); ++i) {
+        verts[i].color = 0xFFFFFFFF;
+    }
+
+    viewport.X = 0;
+    viewport.Y = 0;
+    viewport.Width = w;
+    viewport.Height = h;
+    viewport.MinZ = 0.0f;
+    viewport.MaxZ = 1.0f;
+    IDirect3DDevice9_SetViewport(data->device, &viewport);
+    XBOX360_SetProjection(data, w, h);
+
+    IDirect3DDevice9_SetRenderState(data->device, D3DRS_SCISSORTESTENABLE, FALSE);
+    IDirect3DDevice9_SetRenderState(data->device, D3DRS_ALPHABLENDENABLE, FALSE);
+    IDirect3DDevice9_SetPixelShader(data->device, data->shaders[SHADER_TEXTURE]);
+    IDirect3DDevice9_SetTexture(data->device, 0, (D3DBaseTexture *)texture);
+    XBOX360_SetSampler(data, 0, D3DTEXF_POINT);
+
+    XBOX360_DrawUP(data, D3DPT_TRIANGLELIST, verts, SDL_arraysize(verts));
+
+    XBOX360_InvalidateDrawState(data);
+}
+
+/* Copies the EDRAM contents into the texture of the target that owns it */
+static void XBOX360_SaveTarget(XBOX360_RenderData *data)
+{
+    D3DTexture *dest;
+
+    if (data->edram_owner) {
+        XBOX360_TextureData *texturedata = (XBOX360_TextureData *)data->edram_owner->driverdata;
+        dest = texturedata->texture;
+    } else {
+        dest = data->backbuffer_copy;
+        data->backbuffer_saved = SDL_TRUE;
+    }
+    IDirect3DDevice9_Resolve(data->device, D3DRESOLVE_RENDERTARGET0 | D3DRESOLVE_ALLFRAGMENTS, NULL,
+                             (D3DBaseTexture *)dest, NULL, 0, 0, NULL, 0.0f, 0, NULL);
+}
+
+/* Makes the EDRAM hold the contents of the given target (NULL for the backbuffer) */
+static void XBOX360_BindTarget(XBOX360_RenderData *data, SDL_Texture *target)
+{
+    if (target == data->edram_owner) {
+        return;
+    }
+
+    XBOX360_SaveTarget(data);
+
+    if (target) {
+        XBOX360_TextureData *texturedata = (XBOX360_TextureData *)target->driverdata;
+        IDirect3DDevice9_SetRenderTarget(data->device, 0, texturedata->surface);
+        XBOX360_DrawFullscreenTexture(data, texturedata->texture, texturedata->w, texturedata->h);
+    } else {
+        IDirect3DDevice9_SetRenderTarget(data->device, 0, data->backbuffer);
+        if (data->backbuffer_saved) {
+            XBOX360_DrawFullscreenTexture(data, data->backbuffer_copy, data->pparams.BackBufferWidth, data->pparams.BackBufferHeight);
+        }
+    }
+    data->edram_owner = target;
+    XBOX360_InvalidateDrawState(data);
+}
+
+static int XBOX360_ActivateRenderer(SDL_Renderer *renderer)
+{
+    XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
+
+    if (data->beginScene) {
+        IDirect3DDevice9_BeginScene(data->device);
+        data->beginScene = SDL_FALSE;
+    }
+    XBOX360_BindTarget(data, renderer->target);
+    return 0;
+}
+
+static int XBOX360_GetOutputSize(SDL_Renderer *renderer, int *w, int *h)
+{
+    SDL_GetWindowSizeInPixels(renderer->window, w, h);
+    return 0;
+}
+
+static SDL_bool XBOX360_SupportsBlendMode(SDL_Renderer *renderer, SDL_BlendMode blendMode)
+{
+    SDL_BlendFactor srcColorFactor = SDL_GetBlendModeSrcColorFactor(blendMode);
+    SDL_BlendFactor srcAlphaFactor = SDL_GetBlendModeSrcAlphaFactor(blendMode);
+    SDL_BlendOperation colorOperation = SDL_GetBlendModeColorOperation(blendMode);
+    SDL_BlendFactor dstColorFactor = SDL_GetBlendModeDstColorFactor(blendMode);
+    SDL_BlendFactor dstAlphaFactor = SDL_GetBlendModeDstAlphaFactor(blendMode);
+    SDL_BlendOperation alphaOperation = SDL_GetBlendModeAlphaOperation(blendMode);
+
+    if (!GetBlendFunc(srcColorFactor) || !GetBlendFunc(srcAlphaFactor) ||
+        !GetBlendEquation(colorOperation) ||
+        !GetBlendFunc(dstColorFactor) || !GetBlendFunc(dstAlphaFactor) ||
+        !GetBlendEquation(alphaOperation)) {
+        return SDL_FALSE;
+    }
+    return SDL_TRUE;
+}
+
+static int XBOX360_CreateTextureRep(D3DDevice *device, D3DTexture **texture, Uint32 format, int w, int h)
+{
+    HRESULT result;
+
+    result = IDirect3DDevice9_CreateTexture(device, w, h, 1, 0, PixelFormatToD3DFMT(format),
+                                            D3DPOOL_DEFAULT, texture, NULL);
+    if (FAILED(result) || !*texture) {
+        *texture = NULL;
+        return XBOX360_SetError("CreateTexture()", result);
+    }
+    return 0;
+}
+
+static int XBOX360_UpdateTextureRep(D3DTexture *texture, int bpp, int x, int y, int w, int h, const void *pixels, int pitch)
+{
+    RECT d3drect;
+    D3DLOCKED_RECT locked;
+    const Uint8 *src;
+    Uint8 *dst;
+    int row, length;
+
+    d3drect.left = x;
+    d3drect.right = (LONG)x + w;
+    d3drect.top = y;
+    d3drect.bottom = (LONG)y + h;
+
+    /* The GPU reads textures straight from memory; don't modify one it's still using */
+    D3DResource_BlockUntilNotBusy((D3DResource *)texture);
+    SDL_zero(locked);
+    IDirect3DTexture9_LockRect(texture, 0, &locked, &d3drect, 0);
+    if (!locked.pBits) {
+        return SDL_SetError("LockRect() failed");
+    }
+
+    src = (const Uint8 *)pixels;
+    dst = (Uint8 *)locked.pBits;
+    length = w * bpp;
+    if (length == pitch && length == locked.Pitch) {
+        SDL_memcpy(dst, src, (size_t)length * h);
+    } else {
+        if (length > pitch) {
+            length = pitch;
+        }
+        if (length > locked.Pitch) {
+            length = locked.Pitch;
+        }
+        for (row = 0; row < h; ++row) {
+            SDL_memcpy(dst, src, length);
+            src += pitch;
+            dst += locked.Pitch;
+        }
+    }
+    IDirect3DTexture9_UnlockRect(texture, 0);
+
+    return 0;
+}
+
+static int XBOX360_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
+{
+    XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
+    XBOX360_TextureData *texturedata;
+
+    texturedata = (XBOX360_TextureData *)SDL_calloc(1, sizeof(*texturedata));
+    if (!texturedata) {
+        return SDL_OutOfMemory();
+    }
+    texturedata->scaleMode = (texture->scaleMode == SDL_ScaleModeNearest) ? D3DTEXF_POINT : D3DTEXF_LINEAR;
+    texturedata->w = texture->w;
+    texturedata->h = texture->h;
+
+    texture->driverdata = texturedata;
+
+    if (XBOX360_CreateTextureRep(data->device, &texturedata->texture, texture->format, texture->w, texture->h) < 0) {
+        return -1;
+    }
+
+    if (texture->access == SDL_TEXTUREACCESS_TARGET) {
+        D3DSURFACE_PARAMETERS params;
+        const int tiles = ((texture->w + XBOX360_TILE_WIDTH - 1) / XBOX360_TILE_WIDTH) *
+                          ((texture->h + XBOX360_TILE_HEIGHT - 1) / XBOX360_TILE_HEIGHT);
+        HRESULT result;
+
+        if (tiles > XBOX360_EDRAM_TILES) {
+            return SDL_SetError("Render target %dx%d doesn't fit in EDRAM", texture->w, texture->h);
+        }
+
+        /* All the targets share the start of EDRAM with the backbuffer; the
+           contents are saved and restored whenever the target changes. */
+        SDL_zero(params);
+        params.Base = 0;
+        params.HierarchicalZBase = 0xFFFFFFFF;
+        result = IDirect3DDevice9_CreateRenderTarget(data->device, texture->w, texture->h, D3DFMT_A8R8G8B8,
+                                                     D3DMULTISAMPLE_NONE, 0, FALSE, &texturedata->surface, &params);
+        if (FAILED(result) || !texturedata->surface) {
+            texturedata->surface = NULL;
+            return XBOX360_SetError("CreateRenderTarget()", result);
+        }
+    }
+
+#if SDL_HAVE_YUV
+    if (texture->format == SDL_PIXELFORMAT_YV12 ||
+        texture->format == SDL_PIXELFORMAT_IYUV) {
+        texturedata->yuv = SDL_TRUE;
+
+        if (XBOX360_CreateTextureRep(data->device, &texturedata->utexture, texture->format, (texture->w + 1) / 2, (texture->h + 1) / 2) < 0) {
+            return -1;
+        }
+        if (XBOX360_CreateTextureRep(data->device, &texturedata->vtexture, texture->format, (texture->w + 1) / 2, (texture->h + 1) / 2) < 0) {
+            return -1;
+        }
+    }
+#endif
+    return 0;
+}
+
+static int XBOX360_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
+                                 const SDL_Rect *rect, const void *pixels, int pitch)
+{
+    XBOX360_TextureData *texturedata = (XBOX360_TextureData *)texture->driverdata;
+    const int bpp = SDL_BYTESPERPIXEL(texture->format);
+
+    if (!texturedata) {
+        return SDL_SetError("Texture is not currently available");
+    }
+
+    if (XBOX360_UpdateTextureRep(texturedata->texture, bpp, rect->x, rect->y, rect->w, rect->h, pixels, pitch) < 0) {
+        return -1;
+    }
+#if SDL_HAVE_YUV
+    if (texturedata->yuv) {
+        /* Skip to the correct offset into the next texture */
+        pixels = (const void *)((const Uint8 *)pixels + rect->h * pitch);
+
+        if (XBOX360_UpdateTextureRep(texture->format == SDL_PIXELFORMAT_YV12 ? texturedata->vtexture : texturedata->utexture, 1, rect->x / 2, rect->y / 2, (rect->w + 1) / 2, (rect->h + 1) / 2, pixels, (pitch + 1) / 2) < 0) {
+            return -1;
+        }
+
+        /* Skip to the correct offset into the next texture */
+        pixels = (const void *)((const Uint8 *)pixels + ((rect->h + 1) / 2) * ((pitch + 1) / 2));
+        if (XBOX360_UpdateTextureRep(texture->format == SDL_PIXELFORMAT_YV12 ? texturedata->utexture : texturedata->vtexture, 1, rect->x / 2, (rect->y + 1) / 2, (rect->w + 1) / 2, (rect->h + 1) / 2, pixels, (pitch + 1) / 2) < 0) {
+            return -1;
+        }
+    }
+#endif
+    return 0;
+}
+
+#if SDL_HAVE_YUV
+static int XBOX360_UpdateTextureYUV(SDL_Renderer *renderer, SDL_Texture *texture,
+                                    const SDL_Rect *rect,
+                                    const Uint8 *Yplane, int Ypitch,
+                                    const Uint8 *Uplane, int Upitch,
+                                    const Uint8 *Vplane, int Vpitch)
+{
+    XBOX360_TextureData *texturedata = (XBOX360_TextureData *)texture->driverdata;
+
+    if (!texturedata) {
+        return SDL_SetError("Texture is not currently available");
+    }
+
+    if (XBOX360_UpdateTextureRep(texturedata->texture, 1, rect->x, rect->y, rect->w, rect->h, Yplane, Ypitch) < 0) {
+        return -1;
+    }
+    if (XBOX360_UpdateTextureRep(texturedata->utexture, 1, rect->x / 2, rect->y / 2, (rect->w + 1) / 2, (rect->h + 1) / 2, Uplane, Upitch) < 0) {
+        return -1;
+    }
+    if (XBOX360_UpdateTextureRep(texturedata->vtexture, 1, rect->x / 2, rect->y / 2, (rect->w + 1) / 2, (rect->h + 1) / 2, Vplane, Vpitch) < 0) {
+        return -1;
+    }
+    return 0;
+}
+#endif
+
+static int XBOX360_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
+                               const SDL_Rect *rect, void **pixels, int *pitch)
+{
+    XBOX360_TextureData *texturedata = (XBOX360_TextureData *)texture->driverdata;
+
+    if (!texturedata) {
+        return SDL_SetError("Texture is not currently available");
+    }
+#if SDL_HAVE_YUV
+    texturedata->locked_rect = *rect;
+
+    if (texturedata->yuv) {
+        /* It's more efficient to upload directly... */
+        if (!texturedata->pixels) {
+            texturedata->pitch = texture->w;
+            texturedata->pixels = (Uint8 *)SDL_malloc((texture->h * texturedata->pitch * 3) / 2);
+            if (!texturedata->pixels) {
+                return SDL_OutOfMemory();
+            }
+        }
+        *pixels = (void *)(texturedata->pixels + rect->y * texturedata->pitch +
+                           rect->x * SDL_BYTESPERPIXEL(texture->format));
+        *pitch = texturedata->pitch;
+    } else
+#endif
+    {
+        RECT d3drect;
+        D3DLOCKED_RECT locked;
+
+        d3drect.left = rect->x;
+        d3drect.right = (LONG)rect->x + rect->w;
+        d3drect.top = rect->y;
+        d3drect.bottom = (LONG)rect->y + rect->h;
+
+        D3DResource_BlockUntilNotBusy((D3DResource *)texturedata->texture);
+        SDL_zero(locked);
+        IDirect3DTexture9_LockRect(texturedata->texture, 0, &locked, &d3drect, 0);
+        if (!locked.pBits) {
+            return SDL_SetError("LockRect() failed");
+        }
+        *pixels = locked.pBits;
+        *pitch = locked.Pitch;
+    }
+    return 0;
+}
+
+static void XBOX360_UnlockTexture(SDL_Renderer *renderer, SDL_Texture *texture)
+{
+    XBOX360_TextureData *texturedata = (XBOX360_TextureData *)texture->driverdata;
+
+    if (!texturedata) {
+        return;
+    }
+#if SDL_HAVE_YUV
+    if (texturedata->yuv) {
+        const SDL_Rect *rect = &texturedata->locked_rect;
+        void *pixels = (void *)(texturedata->pixels + rect->y * texturedata->pitch +
+                                rect->x * SDL_BYTESPERPIXEL(texture->format));
+        XBOX360_UpdateTexture(renderer, texture, rect, pixels, texturedata->pitch);
+    } else
+#endif
+    {
+        IDirect3DTexture9_UnlockRect(texturedata->texture, 0);
+    }
+}
+
+static void XBOX360_SetTextureScaleMode(SDL_Renderer *renderer, SDL_Texture *texture, SDL_ScaleMode scaleMode)
+{
+    XBOX360_TextureData *texturedata = (XBOX360_TextureData *)texture->driverdata;
+
+    if (!texturedata) {
+        return;
+    }
+    texturedata->scaleMode = (scaleMode == SDL_ScaleModeNearest) ? D3DTEXF_POINT : D3DTEXF_LINEAR;
+}
+
+static int XBOX360_SetRenderTarget(SDL_Renderer *renderer, SDL_Texture *texture)
+{
+    /* The target is bound when drawing (see XBOX360_ActivateRenderer()) */
+    if (texture && !texture->driverdata) {
+        return SDL_SetError("Texture is not currently available");
+    }
+    return 0;
+}
+
+static int XBOX360_QueueNoOp(SDL_Renderer *renderer, SDL_RenderCommand *cmd)
+{
+    return 0; /* nothing to do in this backend. */
+}
+
+static int XBOX360_QueueDrawPoints(SDL_Renderer *renderer, SDL_RenderCommand *cmd, const SDL_FPoint *points, int count)
+{
+    const DWORD color = D3DCOLOR_ARGB(cmd->data.draw.a, cmd->data.draw.r, cmd->data.draw.g, cmd->data.draw.b);
+    const size_t vertslen = count * sizeof(Vertex);
+    Vertex *verts = (Vertex *)SDL_AllocateRenderVertices(renderer, vertslen, 0, &cmd->data.draw.first);
+    int i;
+
+    if (!verts) {
+        return -1;
+    }
+
+    SDL_memset(verts, '\0', vertslen);
+    cmd->data.draw.count = count;
+
+    for (i = 0; i < count; i++, verts++, points++) {
+        verts->x = points->x;
+        verts->y = points->y;
+        verts->color = color;
+    }
+
+    return 0;
+}
+
+static int XBOX360_QueueGeometry(SDL_Renderer *renderer, SDL_RenderCommand *cmd, SDL_Texture *texture,
+                                 const float *xy, int xy_stride, const SDL_Color *color, int color_stride, const float *uv, int uv_stride,
+                                 int num_vertices, const void *indices, int num_indices, int size_indices,
+                                 float scale_x, float scale_y)
+{
+    int i;
+    int count = indices ? num_indices : num_vertices;
+    Vertex *verts = (Vertex *)SDL_AllocateRenderVertices(renderer, count * sizeof(Vertex), 0, &cmd->data.draw.first);
+
+    if (!verts) {
+        return -1;
+    }
+
+    cmd->data.draw.count = count;
+    size_indices = indices ? size_indices : 0;
+
+    for (i = 0; i < count; i++) {
+        int j;
+        float *xy_;
+        SDL_Color col_;
+        if (size_indices == 4) {
+            j = ((const Uint32 *)indices)[i];
+        } else if (size_indices == 2) {
+            j = ((const Uint16 *)indices)[i];
+        } else if (size_indices == 1) {
+            j = ((const Uint8 *)indices)[i];
+        } else {
+            j = i;
+        }
+
+        xy_ = (float *)((char *)xy + j * xy_stride);
+        col_ = *(SDL_Color *)((char *)color + j * color_stride);
+
+        verts->x = xy_[0] * scale_x - 0.5f;
+        verts->y = xy_[1] * scale_y - 0.5f;
+        verts->z = 0.0f;
+        verts->color = D3DCOLOR_ARGB(col_.a, col_.r, col_.g, col_.b);
+
+        if (texture) {
+            float *uv_ = (float *)((char *)uv + j * uv_stride);
+            verts->u = uv_[0];
+            verts->v = uv_[1];
+        } else {
+            verts->u = 0.0f;
+            verts->v = 0.0f;
+        }
+
+        verts += 1;
+    }
+    return 0;
+}
+
+static int SetupTextureState(XBOX360_RenderData *data, SDL_Texture *texture, D3DPixelShader **shader)
+{
+    XBOX360_TextureData *texturedata = (XBOX360_TextureData *)texture->driverdata;
+
+    if (!texturedata) {
+        return SDL_SetError("Texture is not currently available");
+    }
+
+    XBOX360_SetSampler(data, 0, texturedata->scaleMode);
+    IDirect3DDevice9_SetTexture(data->device, 0, (D3DBaseTexture *)texturedata->texture);
+    *shader = data->shaders[SHADER_TEXTURE];
+
+#if SDL_HAVE_YUV
+    if (texturedata->yuv) {
+        switch (SDL_GetYUVConversionModeForResolution(texture->w, texture->h)) {
+        case SDL_YUV_CONVERSION_JPEG:
+            *shader = data->shaders[SHADER_YUV_JPEG];
+            break;
+        case SDL_YUV_CONVERSION_BT601:
+            *shader = data->shaders[SHADER_YUV_BT601];
+            break;
+        case SDL_YUV_CONVERSION_BT709:
+            *shader = data->shaders[SHADER_YUV_BT709];
+            break;
+        default:
+            return SDL_SetError("Unsupported YUV conversion mode");
+        }
+
+        XBOX360_SetSampler(data, 1, texturedata->scaleMode);
+        XBOX360_SetSampler(data, 2, texturedata->scaleMode);
+        IDirect3DDevice9_SetTexture(data->device, 1, (D3DBaseTexture *)texturedata->utexture);
+        IDirect3DDevice9_SetTexture(data->device, 2, (D3DBaseTexture *)texturedata->vtexture);
+    }
+#endif
+    return 0;
+}
+
+static int SetDrawState(XBOX360_RenderData *data, const SDL_RenderCommand *cmd)
+{
+    SDL_Texture *texture = cmd->data.draw.texture;
+    const SDL_BlendMode blend = cmd->data.draw.blend;
+
+    if (!data->drawstate.texture_valid || texture != data->drawstate.texture) {
+        D3DPixelShader *shader = data->shaders[SHADER_SOLID];
+
+        IDirect3DDevice9_SetTexture(data->device, 0, NULL);
+        IDirect3DDevice9_SetTexture(data->device, 1, NULL);
+        IDirect3DDevice9_SetTexture(data->device, 2, NULL);
+        if (texture && SetupTextureState(data, texture, &shader) < 0) {
+            return -1;
+        }
+
+        if (shader != data->drawstate.shader) {
+            IDirect3DDevice9_SetPixelShader(data->device, shader);
+            data->drawstate.shader = shader;
+        }
+
+        data->drawstate.texture = texture;
+        data->drawstate.texture_valid = SDL_TRUE;
+    } else if (texture) {
+        /* The scale mode might have changed */
+        XBOX360_TextureData *texturedata = (XBOX360_TextureData *)texture->driverdata;
+        XBOX360_SetSampler(data, 0, texturedata->scaleMode);
+#if SDL_HAVE_YUV
+        if (texturedata->yuv) {
+            XBOX360_SetSampler(data, 1, texturedata->scaleMode);
+            XBOX360_SetSampler(data, 2, texturedata->scaleMode);
+        }
+#endif
+    }
+
+    if (blend != data->drawstate.blend) {
+        if (blend == SDL_BLENDMODE_NONE) {
+            IDirect3DDevice9_SetRenderState(data->device, D3DRS_ALPHABLENDENABLE, FALSE);
+        } else {
+            IDirect3DDevice9_SetRenderState(data->device, D3DRS_ALPHABLENDENABLE, TRUE);
+            IDirect3DDevice9_SetRenderState(data->device, D3DRS_SRCBLEND,
+                                            GetBlendFunc(SDL_GetBlendModeSrcColorFactor(blend)));
+            IDirect3DDevice9_SetRenderState(data->device, D3DRS_DESTBLEND,
+                                            GetBlendFunc(SDL_GetBlendModeDstColorFactor(blend)));
+            IDirect3DDevice9_SetRenderState(data->device, D3DRS_BLENDOP,
+                                            GetBlendEquation(SDL_GetBlendModeColorOperation(blend)));
+            IDirect3DDevice9_SetRenderState(data->device, D3DRS_SRCBLENDALPHA,
+                                            GetBlendFunc(SDL_GetBlendModeSrcAlphaFactor(blend)));
+            IDirect3DDevice9_SetRenderState(data->device, D3DRS_DESTBLENDALPHA,
+                                            GetBlendFunc(SDL_GetBlendModeDstAlphaFactor(blend)));
+            IDirect3DDevice9_SetRenderState(data->device, D3DRS_BLENDOPALPHA,
+                                            GetBlendEquation(SDL_GetBlendModeAlphaOperation(blend)));
+        }
+
+        data->drawstate.blend = blend;
+    }
+
+    if (data->drawstate.viewport_dirty) {
+        const SDL_Rect *viewport = &data->drawstate.viewport;
+        D3DVIEWPORT9 d3dviewport;
+        d3dviewport.X = viewport->x;
+        d3dviewport.Y = viewport->y;
+        d3dviewport.Width = viewport->w;
+        d3dviewport.Height = viewport->h;
+        d3dviewport.MinZ = 0.0f;
+        d3dviewport.MaxZ = 1.0f;
+        IDirect3DDevice9_SetViewport(data->device, &d3dviewport);
+
+        if (viewport->w && viewport->h) {
+            XBOX360_SetProjection(data, viewport->w, viewport->h);
+        }
+
+        data->drawstate.viewport_dirty = SDL_FALSE;
+    }
+
+    if (data->drawstate.cliprect_enabled_dirty) {
+        IDirect3DDevice9_SetRenderState(data->device, D3DRS_SCISSORTESTENABLE, data->drawstate.cliprect_enabled ? TRUE : FALSE);
+        data->drawstate.cliprect_enabled_dirty = SDL_FALSE;
+    }
+
+    if (data->drawstate.cliprect_dirty) {
+        const SDL_Rect *viewport = &data->drawstate.viewport;
+        const SDL_Rect *rect = &data->drawstate.cliprect;
+        RECT d3drect;
+        d3drect.left = (LONG)viewport->x + rect->x;
+        d3drect.top = (LONG)viewport->y + rect->y;
+        d3drect.right = (LONG)viewport->x + rect->x + rect->w;
+        d3drect.bottom = (LONG)viewport->y + rect->y + rect->h;
+        IDirect3DDevice9_SetScissorRect(data->device, &d3drect);
+        data->drawstate.cliprect_dirty = SDL_FALSE;
+    }
+
+    return 0;
+}
+
+static int XBOX360_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, void *vertices, size_t vertsize)
+{
+    XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
+    const SDL_bool istarget = renderer->target != NULL;
+
+    if (XBOX360_ActivateRenderer(renderer) < 0) {
+        return -1;
+    }
+
+    while (cmd) {
+        switch (cmd->command) {
+        case SDL_RENDERCMD_SETDRAWCOLOR:
+        {
+            /* this is sent with each vertex */
+            break;
+        }
+
+        case SDL_RENDERCMD_SETVIEWPORT:
+        {
+            SDL_Rect *viewport = &data->drawstate.viewport;
+            if (SDL_memcmp(viewport, &cmd->data.viewport.rect, sizeof(cmd->data.viewport.rect)) != 0) {
+                SDL_copyp(viewport, &cmd->data.viewport.rect);
+                data->drawstate.viewport_dirty = SDL_TRUE;
+                data->drawstate.cliprect_dirty = SDL_TRUE;
+            }
+            break;
+        }
+
+        case SDL_RENDERCMD_SETCLIPRECT:
+        {
+            const SDL_Rect *rect = &cmd->data.cliprect.rect;
+            if (data->drawstate.cliprect_enabled != cmd->data.cliprect.enabled) {
+                data->drawstate.cliprect_enabled = cmd->data.cliprect.enabled;
+                data->drawstate.cliprect_enabled_dirty = SDL_TRUE;
+            }
+
+            if (SDL_memcmp(&data->drawstate.cliprect, rect, sizeof(*rect)) != 0) {
+                SDL_copyp(&data->drawstate.cliprect, rect);
+                data->drawstate.cliprect_dirty = SDL_TRUE;
+            }
+            break;
+        }
+
+        case SDL_RENDERCMD_CLEAR:
+        {
+            const DWORD color = D3DCOLOR_ARGB(cmd->data.color.a, cmd->data.color.r, cmd->data.color.g, cmd->data.color.b);
+            const int backw = istarget ? renderer->target->w : (int)data->pparams.BackBufferWidth;
+            const int backh = istarget ? renderer->target->h : (int)data->pparams.BackBufferHeight;
+            D3DVIEWPORT9 wholeviewport = { 0, 0, 0, 0, 0.0f, 1.0f };
+
+            if (data->drawstate.cliprect_enabled || data->drawstate.cliprect_enabled_dirty) {
+                IDirect3DDevice9_SetRenderState(data->device, D3DRS_SCISSORTESTENABLE, FALSE);
+                data->drawstate.cliprect_enabled_dirty = data->drawstate.cliprect_enabled;
+            }
+
+            /* Clear is defined to clear the entire render target */
+            wholeviewport.Width = backw;
+            wholeviewport.Height = backh;
+            IDirect3DDevice9_SetViewport(data->device, &wholeviewport);
+            data->drawstate.viewport_dirty = SDL_TRUE;
+            IDirect3DDevice9_Clear(data->device, 0, NULL, D3DCLEAR_TARGET, color, 0.0f, 0);
+            break;
+        }
+
+        case SDL_RENDERCMD_DRAW_POINTS:
+        {
+            const size_t count = cmd->data.draw.count;
+            const size_t first = cmd->data.draw.first;
+            const Vertex *verts = (Vertex *)(((Uint8 *)vertices) + first);
+            if (SetDrawState(data, cmd) == 0) {
+                XBOX360_DrawUP(data, D3DPT_POINTLIST, verts, (UINT)count);
+            }
+            break;
+        }
+
+        case SDL_RENDERCMD_DRAW_LINES:
+        {
+            const size_t count = cmd->data.draw.count;
+            const size_t first = cmd->data.draw.first;
+            const Vertex *verts = (Vertex *)(((Uint8 *)vertices) + first);
+
+            /* Direct3D has the same line rasterization semantics as GDI,
+               so we need to close the endpoint of the line with a second draw call. */
+            const SDL_bool close_endpoint = ((count == 2) || (verts[0].x != verts[count - 1].x) || (verts[0].y != verts[count - 1].y));
+
+            if (SetDrawState(data, cmd) == 0) {
+                XBOX360_DrawUP(data, D3DPT_LINESTRIP, verts, (UINT)count);
+                if (close_endpoint) {
+                    XBOX360_DrawUP(data, D3DPT_POINTLIST, &verts[count - 1], 1);
+                }
+            }
+            break;
+        }
+
+        case SDL_RENDERCMD_FILL_RECTS: /* unused */
+            break;
+
+        case SDL_RENDERCMD_COPY: /* unused */
+            break;
+
+        case SDL_RENDERCMD_COPY_EX: /* unused */
+            break;
+
+        case SDL_RENDERCMD_GEOMETRY:
+        {
+            const size_t count = cmd->data.draw.count;
+            const size_t first = cmd->data.draw.first;
+            const Vertex *verts = (Vertex *)(((Uint8 *)vertices) + first);
+            if (SetDrawState(data, cmd) == 0) {
+                XBOX360_DrawUP(data, D3DPT_TRIANGLELIST, verts, (UINT)count);
+            }
+            break;
+        }
+
+        case SDL_RENDERCMD_NO_OP:
+            break;
+        }
+
+        cmd = cmd->next;
+    }
+
+    return 0;
+}
+
+static int XBOX360_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect,
+                                    Uint32 format, void *pixels, int pitch)
+{
+    XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
+    D3DTexture *texture;
+    D3DLOCKED_RECT locked;
+    RECT d3drect;
+    int status;
+
+    if (XBOX360_ActivateRenderer(renderer) < 0) {
+        return -1;
+    }
+
+    /* Copy the EDRAM contents to the target's texture and read from there */
+    XBOX360_SaveTarget(data);
+    if (renderer->target) {
+        texture = ((XBOX360_TextureData *)renderer->target->driverdata)->texture;
+    } else {
+        texture = data->backbuffer_copy;
+    }
+
+    d3drect.left = rect->x;
+    d3drect.right = (LONG)rect->x + rect->w;
+    d3drect.top = rect->y;
+    d3drect.bottom = (LONG)rect->y + rect->h;
+
+    D3DResource_BlockUntilNotBusy((D3DResource *)texture);
+    SDL_zero(locked);
+    IDirect3DTexture9_LockRect(texture, 0, &locked, &d3drect, D3DLOCK_READONLY);
+    if (!locked.pBits) {
+        return SDL_SetError("LockRect() failed");
+    }
+
+    status = SDL_ConvertPixels(rect->w, rect->h,
+                               SDL_PIXELFORMAT_ARGB8888, locked.pBits, locked.Pitch,
+                               format, pixels, pitch);
+
+    IDirect3DTexture9_UnlockRect(texture, 0);
+
+    return status;
+}
+
+static int XBOX360_RenderPresent(SDL_Renderer *renderer)
+{
+    XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
+
+    /* Present always shows the backbuffer */
+    XBOX360_BindTarget(data, NULL);
+
+    if (!data->beginScene) {
+        IDirect3DDevice9_EndScene(data->device);
+        data->beginScene = SDL_TRUE;
+    }
+
+    /* Resolves the backbuffer to the front buffer and flips */
+    IDirect3DDevice9_Present(data->device, NULL, NULL, NULL, NULL);
+
+    /* The backbuffer contents are undefined after presenting */
+    data->backbuffer_saved = SDL_FALSE;
+    return 0;
+}
+
+static void XBOX360_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
+{
+    XBOX360_RenderData *renderdata = (XBOX360_RenderData *)renderer->driverdata;
+    XBOX360_TextureData *data = (XBOX360_TextureData *)texture->driverdata;
+
+    if (!data) {
+        return;
+    }
+
+    if (renderdata->edram_owner == texture) {
+        /* Don't keep a surface that's about to be released bound */
+        XBOX360_BindTarget(renderdata, NULL);
+    }
+    if (renderdata->drawstate.texture == texture) {
+        renderdata->drawstate.texture_valid = SDL_FALSE;
+        renderdata->drawstate.texture = NULL;
+    }
+    IDirect3DDevice9_SetTexture(renderdata->device, 0, NULL);
+    IDirect3DDevice9_SetTexture(renderdata->device, 1, NULL);
+    IDirect3DDevice9_SetTexture(renderdata->device, 2, NULL);
+
+    /* Make sure the GPU is done with the resources before releasing them */
+    if (data->texture) {
+        D3DResource_BlockUntilNotBusy((D3DResource *)data->texture);
+        IDirect3DTexture9_Release(data->texture);
+    }
+    if (data->surface) {
+        IDirect3DSurface9_Release(data->surface);
+    }
+#if SDL_HAVE_YUV
+    if (data->utexture) {
+        D3DResource_BlockUntilNotBusy((D3DResource *)data->utexture);
+        IDirect3DTexture9_Release(data->utexture);
+    }
+    if (data->vtexture) {
+        D3DResource_BlockUntilNotBusy((D3DResource *)data->vtexture);
+        IDirect3DTexture9_Release(data->vtexture);
+    }
+    SDL_free(data->pixels);
+#endif
+    SDL_free(data);
+    texture->driverdata = NULL;
+}
+
+static void XBOX360_DestroyRenderer(SDL_Renderer *renderer)
+{
+    XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
+
+    if (data) {
+        int i;
+
+        if (data->device) {
+            IDirect3DDevice9_SetVertexShader(data->device, NULL);
+            IDirect3DDevice9_SetPixelShader(data->device, NULL);
+            IDirect3DDevice9_SetVertexDeclaration(data->device, NULL);
+            IDirect3DDevice9_SetTexture(data->device, 0, NULL);
+            IDirect3DDevice9_SetTexture(data->device, 1, NULL);
+            IDirect3DDevice9_SetTexture(data->device, 2, NULL);
+            if (data->backbuffer) {
+                IDirect3DDevice9_SetRenderTarget(data->device, 0, data->backbuffer);
+            }
+        }
+        for (i = 0; i < SDL_arraysize(data->shaders); ++i) {
+            if (data->shaders[i]) {
+                IDirect3DPixelShader9_Release(data->shaders[i]);
+            }
+        }
+        if (data->vertex_shader) {
+            IDirect3DVertexShader9_Release(data->vertex_shader);
+        }
+        if (data->vertex_decl) {
+            IDirect3DVertexDeclaration9_Release(data->vertex_decl);
+        }
+        if (data->backbuffer_copy) {
+            IDirect3DTexture9_Release(data->backbuffer_copy);
+        }
+        if (data->backbuffer) {
+            IDirect3DSurface9_Release(data->backbuffer);
+        }
+        if (data->device) {
+            IDirect3DDevice9_Release(data->device);
+        }
+        if (data->d3d) {
+            IDirect3D9_Release(data->d3d);
+        }
+        SDL_free(data);
+    }
+}
+
+static int XBOX360_SetVSync(SDL_Renderer *renderer, const int vsync)
+{
+    XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
+
+    if (vsync) {
+        data->pparams.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+        renderer->info.flags |= SDL_RENDERER_PRESENTVSYNC;
+    } else {
+        data->pparams.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+        renderer->info.flags &= ~SDL_RENDERER_PRESENTVSYNC;
+    }
+    IDirect3DDevice9_SetRenderState(data->device, D3DRS_PRESENTINTERVAL, data->pparams.PresentationInterval);
+    return 0;
+}
+
+static int XBOX360_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32 flags)
+{
+    XBOX360_RenderData *data;
+    HRESULT result;
+    int w, h, i;
+    static const DWORD *shader_code[NUM_SHADERS] = {
+        XBOX360_PS_Solid,
+        XBOX360_PS_Texture,
+        XBOX360_PS_YUV_JPEG,
+        XBOX360_PS_YUV_BT601,
+        XBOX360_PS_YUV_BT709
+    };
+
+    data = (XBOX360_RenderData *)SDL_calloc(1, sizeof(*data));
+    if (!data) {
+        return SDL_OutOfMemory();
+    }
+
+    renderer->GetOutputSize = XBOX360_GetOutputSize;
+    renderer->SupportsBlendMode = XBOX360_SupportsBlendMode;
+    renderer->CreateTexture = XBOX360_CreateTexture;
+    renderer->UpdateTexture = XBOX360_UpdateTexture;
+#if SDL_HAVE_YUV
+    renderer->UpdateTextureYUV = XBOX360_UpdateTextureYUV;
+#endif
+    renderer->LockTexture = XBOX360_LockTexture;
+    renderer->UnlockTexture = XBOX360_UnlockTexture;
+    renderer->SetTextureScaleMode = XBOX360_SetTextureScaleMode;
+    renderer->SetRenderTarget = XBOX360_SetRenderTarget;
+    renderer->QueueSetViewport = XBOX360_QueueNoOp;
+    renderer->QueueSetDrawColor = XBOX360_QueueNoOp; /* SetViewport and SetDrawColor are no-ops. */
+    renderer->QueueDrawPoints = XBOX360_QueueDrawPoints;
+    renderer->QueueDrawLines = XBOX360_QueueDrawPoints; /* lines and points queue vertices the same way. */
+    renderer->QueueGeometry = XBOX360_QueueGeometry;
+    renderer->RunCommandQueue = XBOX360_RunCommandQueue;
+    renderer->RenderReadPixels = XBOX360_RenderReadPixels;
+    renderer->RenderPresent = XBOX360_RenderPresent;
+    renderer->DestroyTexture = XBOX360_DestroyTexture;
+    renderer->DestroyRenderer = XBOX360_DestroyRenderer;
+    renderer->SetVSync = XBOX360_SetVSync;
+    renderer->info = XBOX360_RenderDriver.info;
+    renderer->info.flags = (SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE);
+    renderer->driverdata = data;
+
+    data->d3d = Direct3DCreate9(D3D_SDK_VERSION);
+    if (!data->d3d) {
+        XBOX360_DestroyRenderer(renderer);
+        return SDL_SetError("Unable to create Direct3D interface");
+    }
+
+    SDL_GetWindowSizeInPixels(window, &w, &h);
+
+    SDL_zero(data->pparams);
+    data->pparams.BackBufferWidth = w;
+    data->pparams.BackBufferHeight = h;
+    data->pparams.BackBufferFormat = D3DFMT_A8R8G8B8;
+    data->pparams.BackBufferCount = 1;
+    data->pparams.MultiSampleType = D3DMULTISAMPLE_NONE;
+    data->pparams.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    data->pparams.EnableAutoDepthStencil = FALSE;
+    if (flags & SDL_RENDERER_PRESENTVSYNC) {
+        data->pparams.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+        renderer->info.flags |= SDL_RENDERER_PRESENTVSYNC;
+    } else {
+        data->pparams.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    }
+
+    result = IDirect3D9_CreateDevice(data->d3d, 0, D3DDEVTYPE_HAL, NULL,
+                                     D3DCREATE_HARDWARE_VERTEXPROCESSING,
+                                     &data->pparams, &data->device);
+    if (FAILED(result) || !data->device) {
+        data->device = NULL;
+        XBOX360_DestroyRenderer(renderer);
+        return XBOX360_SetError("CreateDevice()", result);
+    }
+
+    IDirect3DDevice9_GetRenderTarget(data->device, 0, &data->backbuffer);
+
+    /* Holds the backbuffer contents while rendering to a texture */
+    result = IDirect3DDevice9_CreateTexture(data->device, w, h, 1, 0, D3DFMT_LIN_A8R8G8B8,
+                                            D3DPOOL_DEFAULT, &data->backbuffer_copy, NULL);
+    if (FAILED(result) || !data->backbuffer_copy) {
+        data->backbuffer_copy = NULL;
+        XBOX360_DestroyRenderer(renderer);
+        return XBOX360_SetError("CreateTexture()", result);
+    }
+
+    result = IDirect3DDevice9_CreateVertexDeclaration(data->device, XBOX360_VertexElements, &data->vertex_decl);
+    if (FAILED(result) || !data->vertex_decl) {
+        data->vertex_decl = NULL;
+        XBOX360_DestroyRenderer(renderer);
+        return XBOX360_SetError("CreateVertexDeclaration()", result);
+    }
+
+    result = IDirect3DDevice9_CreateVertexShader(data->device, XBOX360_VS_Main, &data->vertex_shader);
+    if (FAILED(result) || !data->vertex_shader) {
+        data->vertex_shader = NULL;
+        XBOX360_DestroyRenderer(renderer);
+        return XBOX360_SetError("CreateVertexShader()", result);
+    }
+
+    for (i = 0; i < NUM_SHADERS; ++i) {
+        result = IDirect3DDevice9_CreatePixelShader(data->device, shader_code[i], &data->shaders[i]);
+        if (FAILED(result) || !data->shaders[i]) {
+            data->shaders[i] = NULL;
+            XBOX360_DestroyRenderer(renderer);
+            return XBOX360_SetError("CreatePixelShader()", result);
+        }
+    }
+
+    data->edram_owner = NULL;
+    XBOX360_InitRenderState(data);
+
+    return 0;
+}
+
+SDL_RenderDriver XBOX360_RenderDriver = {
+    XBOX360_CreateRenderer,
+    { "xbox360",
+      (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE),
+      4,
+      { SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB888, SDL_PIXELFORMAT_YV12, SDL_PIXELFORMAT_IYUV },
+      8192,
+      8192 }
+};
+
+#endif /* SDL_VIDEO_RENDER_XBOX360 */
+
+/* vi: set ts=4 sw=4 expandtab: */

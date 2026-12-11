@@ -34,7 +34,11 @@
 #include "tiffiop.h"
 #include <stdlib.h>
 
+#if defined(_XBOX) || defined(XBOX_360)
+#include <xtl.h>
+#else
 #include <windows.h>
+#endif
 
 /*
   CreateFileA/CreateFileW return type 'HANDLE' while TIFFFdOpen() takes 'int',
