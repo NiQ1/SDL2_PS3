@@ -121,6 +121,9 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="win_utf8_io_xbox360.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\libFLAC\window.c">
       <Filter>Source Files</Filter>
     </ClCompile>

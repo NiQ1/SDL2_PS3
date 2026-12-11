@@ -53,7 +53,7 @@ int SDL_setenv(const char *name, const char *value, int overwrite)
 
     return setenv(name, value, overwrite);
 }
-#elif (defined(__WIN32__) || defined(__WINGDK__)) && !defined(__XBOX360__)
+#elif defined(__WIN32__) || defined(__WINGDK__)
 int SDL_setenv(const char *name, const char *value, int overwrite)
 {
     /* Input validation */
@@ -182,7 +182,7 @@ char *SDL_getenv(const char *name)
 
     return getenv(name);
 }
-#elif (defined(__WIN32__) || defined(__WINGDK__)) && !defined(__XBOX360__)
+#elif defined(__WIN32__) || defined(__WINGDK__)
 char *SDL_getenv(const char *name)
 {
     size_t bufferlen;

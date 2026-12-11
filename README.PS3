@@ -33,7 +33,7 @@ still produced, and building with /p:TrackFileAccess=false avoids it.
 Linking an application:
 
 SDL.a plus these Cell SDK libraries:
-  libpthread.a libgcm_cmd.a libgcm_sys_stub.a libsysutil_stub.a
+  libgcm_cmd.a libgcm_sys_stub.a libsysutil_stub.a
   libsysmodule_stub.a libio_stub.a libaudio_stub.a libm.a
 The other libraries, in this order (PS3_Debug/PS3_Release next to the .sln):
   SDL_image.a SDL_mixer.a SDL_ttf.a SDL_net.a opusfile.a libopus.a
@@ -46,9 +46,9 @@ PS3/testsdl (testlibs.c) links and initializes all of them.
 
 Implementation notes:
 
-- Threads use SDL's pthread backend on top of the Cell SDK's libpthread
-  (mutexes, condition variables, semaphores and TLS). The default thread
-  stack is 128 KB; SDL_SetThreadPriority() maps to PPU thread priorities.
+- Threads are PPU threads with lv2 mutexes and semaphores (src/thread/ps3),
+  plus SDL's generic condition variables and TLS. The default thread stack
+  is 128 KB; SDL_SetThreadPriority() maps to PPU thread priorities.
 - Timers use the PPU time base.
 - Video: one fullscreen window. The display modes are the ones the TV
   supports. Opening the XMB sends focus lost/gained window events.

@@ -24,16 +24,7 @@
 #ifndef _INCLUDED_WINDOWS_H
 #define _INCLUDED_WINDOWS_H
 
-#if defined(__XBOX360__)
-/* The XDK provides a Win32 subset through <xtl.h>; its file APIs are ANSI only. */
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN 1
-#endif
-#ifndef STRICT
-#define STRICT 1
-#endif
-
-#elif defined(__WIN32__)
+#if defined(__WIN32__)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN 1
 #endif
@@ -83,6 +74,12 @@
 #undef _WIN32_WINNT
 #define _WIN32_WINNT 0xA00
 #define WINVER       _WIN32_WINNT
+
+#elif defined(__XBOX360__)
+/* The XDK provides a Win32 subset through <xtl.h>; its file APIs are ANSI only */
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN 1
+#endif
 #endif
 
 /* See https://github.com/libsdl-org/SDL/pull/7607  */
@@ -98,7 +95,7 @@
 #define MINGW32_FORCEALIGN
 #endif
 
-#if defined(__XBOX360__)
+#ifdef __XBOX360__
 #include <xtl.h>
 #else
 #include <windows.h>
@@ -136,7 +133,7 @@ extern int WIN_SetErrorFromHRESULT(const char *prefix, HRESULT hr);
 /* Sets an error message based on GetLastError(). Always return -1. */
 extern int WIN_SetError(const char *prefix);
 
-#if !defined(__WINRT__) && !defined(__XBOX360__)
+#if !defined(__WINRT__)
 /* Load a function from combase.dll */
 void *WIN_LoadComBaseFunction(const char *name);
 #endif

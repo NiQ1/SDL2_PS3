@@ -273,6 +273,7 @@
     <ClInclude Include="..\src\libFLAC\include\protected\stream_encoder.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="win_utf8_io_xbox360.c" />
     <ClCompile Include="..\src\libFLAC\bitmath.c" />
     <ClCompile Include="..\src\libFLAC\bitreader.c" />
     <ClCompile Include="..\src\libFLAC\bitwriter.c" />

@@ -177,8 +177,8 @@ void *alloca(size_t);
  */
 /* @{ */
 
-#if defined(__CC_ARM) || defined(__XBOX360__)
-/* ARM's compiler (and the Xbox 360 compiler) throw warnings if we use an enum: like "SDL_bool x = a < b;" */
+#ifdef __CC_ARM
+/* ARM's compiler throws warnings if we use an enum: like "SDL_bool x = a < b;" */
 #define SDL_FALSE 0
 #define SDL_TRUE 1
 typedef int SDL_bool;

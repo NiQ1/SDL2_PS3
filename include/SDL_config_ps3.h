@@ -139,7 +139,6 @@
 #define HAVE_TANF 1
 #define HAVE_SETJMP 1
 #define HAVE__EXIT 1
-#define HAVE_SEM_TIMEDWAIT 1
 
 #else
 #define HAVE_STDARG_H 1
@@ -160,9 +159,7 @@
 #define SDL_FILESYSTEM_DISABLED 1
 #define SDL_POWER_HARDWIRED 1
 
-/* The Cell SDK provides POSIX threads (link with libpthread.a) */
-#define SDL_THREAD_PTHREAD 1
-#define SDL_THREAD_PTHREAD_RECURSIVE_MUTEX 1
+#define SDL_THREAD_PS3 1
 
 #define SDL_TIMER_PS3 1
 

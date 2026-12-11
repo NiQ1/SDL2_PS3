@@ -170,9 +170,7 @@
 #  endif
 #endif /* defined _MSC_VER */
 
-/* The Xbox 360 XDK defines _WIN32 but its file APIs are ANSI only, and the
-   UTF-8 wrappers in win_utf8_io.c aren't built for it: use the plain CRT */
-#if defined _WIN32 && !((defined _XBOX_VER && defined _M_PPC) || defined XBOX_360)
+#ifdef _WIN32
 /* All char* strings are in UTF-8 format. Added to support Unicode files on Windows */
 
 #include "share/win_utf8_io.h"

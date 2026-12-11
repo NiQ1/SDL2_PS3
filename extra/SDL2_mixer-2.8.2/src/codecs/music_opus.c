@@ -32,7 +32,7 @@
 #ifdef OPUSFILE_HEADER
 #include OPUSFILE_HEADER
 #else
-#include <opusfile.h> /* external/opusfile-0.12/include */
+#include <opus/opusfile.h>
 #endif
 
 typedef struct {

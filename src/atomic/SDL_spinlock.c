@@ -40,7 +40,8 @@
 #include <xmmintrin.h>
 #endif
 
-#if defined(__XBOX360__)
+#if defined(_MSC_VER) && defined(_M_PPC)
+#include <xtl.h> /* Interlocked functions */
 #include <PPCIntrinsics.h>
 #endif
 
@@ -91,7 +92,7 @@ SDL_bool SDL_AtomicTryLock(SDL_SpinLock *lock)
 #elif defined(_MSC_VER) && (defined(_M_ARM) || defined(_M_ARM64))
     return _InterlockedExchange_acq(lock, 1) == 0;
 
-#elif defined(__XBOX360__)
+#elif defined(_MSC_VER) && defined(_M_PPC)
     /* Interlocked functions don't imply a barrier on Xbox 360; add the acquire barrier */
     SDL_COMPILE_TIME_ASSERT(locksize, sizeof(*lock) == sizeof(long));
     if (InterlockedExchange((long *)lock, 1) == 0) {
@@ -205,7 +206,7 @@ void SDL_AtomicUnlock(SDL_SpinLock *lock)
 #elif defined(_MSC_VER) && (defined(_M_ARM) || defined(_M_ARM64))
     _InterlockedExchange_rel(lock, 0);
 
-#elif defined(__XBOX360__)
+#elif defined(_MSC_VER) && defined(_M_PPC)
     __lwsync(); /* release barrier */
     *lock = 0;
 

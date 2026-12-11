@@ -151,10 +151,10 @@ static VideoBootStrap *bootstrap[] = {
     &DUMMY_evdev_bootstrap,
 #endif
 #endif
-#if SDL_VIDEO_DRIVER_PS3
+#ifdef SDL_VIDEO_DRIVER_PS3
     &PS3_bootstrap,
 #endif
-#if SDL_VIDEO_DRIVER_XBOX360
+#ifdef SDL_VIDEO_DRIVER_XBOX360
     &XBOX360_bootstrap,
 #endif
     NULL

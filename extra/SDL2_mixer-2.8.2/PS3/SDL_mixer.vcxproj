@@ -47,14 +47,14 @@
   <PropertyGroup />
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">
     <ClCompile>
-      <PreprocessorDefinitions>_DEBUG;MUSIC_WAV;MUSIC_OGG;MUSIC_OPUS;MUSIC_FLAC_LIBFLAC;MUSIC_MP3_MPG123;MUSIC_MOD_MODPLUG;MUSIC_MID_TIMIDITY;FLAC__NO_DLL;MODPLUG_STATIC;__CELL_ASSERT__;%(PreprocessorDefinitions);</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;MUSIC_WAV;MUSIC_OGG;MUSIC_OPUS;MUSIC_FLAC_LIBFLAC;MUSIC_MP3_MPG123;MUSIC_MOD_MODPLUG;MUSIC_MID_TIMIDITY;FLAC__NO_DLL;MODPLUG_STATIC;MODPLUG_HEADER=&lt;modplug.h&gt;;OPUSFILE_HEADER=&lt;opusfile.h&gt;;__CELL_ASSERT__;%(PreprocessorDefinitions);</PreprocessorDefinitions>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalIncludeDirectories>../../../include;../include;../src;../src/codecs;../src/codecs/timidity;../../../external/libvorbis-1.3.7/include;../../../external/libogg-1.3.5/include;../../../external/mpg123-1.32.10/src/include;../../../external/opusfile-0.12/include;../../../external/opus-1.5.2/include;../../../external/flac-1.4.3/include;../../../external/libmodplug-0.8.9.0/src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">
     <ClCompile>
-      <PreprocessorDefinitions>NDEBUG;MUSIC_WAV;MUSIC_OGG;MUSIC_OPUS;MUSIC_FLAC_LIBFLAC;MUSIC_MP3_MPG123;MUSIC_MOD_MODPLUG;MUSIC_MID_TIMIDITY;FLAC__NO_DLL;MODPLUG_STATIC;%(PreprocessorDefinitions);</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;MUSIC_WAV;MUSIC_OGG;MUSIC_OPUS;MUSIC_FLAC_LIBFLAC;MUSIC_MP3_MPG123;MUSIC_MOD_MODPLUG;MUSIC_MID_TIMIDITY;FLAC__NO_DLL;MODPLUG_STATIC;MODPLUG_HEADER=&lt;modplug.h&gt;;OPUSFILE_HEADER=&lt;opusfile.h&gt;;%(PreprocessorDefinitions);</PreprocessorDefinitions>
       <OptimizationLevel>Level2</OptimizationLevel>
       <AdditionalIncludeDirectories>../../../include;../include;../src;../src/codecs;../src/codecs/timidity;../../../external/libvorbis-1.3.7/include;../../../external/libogg-1.3.5/include;../../../external/mpg123-1.32.10/src/include;../../../external/opusfile-0.12/include;../../../external/opus-1.5.2/include;../../../external/flac-1.4.3/include;../../../external/libmodplug-0.8.9.0/src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>

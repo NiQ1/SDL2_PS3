@@ -35,10 +35,10 @@ Xbox 360), and include SDL.h with ../include in the include path.
 
 Implementation notes:
 
-- The platform is detected from the compiler (_XBOX_VER and _M_PPC); the SDL
-  sources use __XBOX360__. __WIN32__ is also defined, as the XDK provides a
-  subset of Win32, so the Windows file, timer, thread and loadso code is
-  used, minus the parts that only exist on desktop Windows.
+- The platform is detected from the compiler (_XBOX_VER and _M_PPC) and the
+  SDL sources use __XBOX360__. Like the Xbox One/Series (GDK) port,
+  __WIN32__ is not defined; the Win32 thread and timer backends are reused
+  (the XDK provides that subset of Win32) and files go through stdio.
 - Threads: Win32 threads, critical section mutexes, kernel semaphores and
   SDL's generic condition variable. Atomics use the Interlocked intrinsics
   with lwsync barriers, since on the Xbox 360 they don't imply a barrier.
@@ -72,6 +72,7 @@ Not supported:
 - Mouse (only available through the devkit's debug channel).
 - Filesystem paths (SDL_GetBasePath/SDL_GetPrefPath); use game:\ and the
   XContent APIs directly.
+- SDL_LoadObject() (dynamic loading).
 - Haptic and sensor APIs (controller rumble works through
   SDL_GameControllerRumble()/SDL_JoystickRumble()).
 

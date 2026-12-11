@@ -31,10 +31,7 @@
  */
 
 #ifndef SDL_MAIN_HANDLED
-#if defined(__XBOX360__)
-/* On Xbox 360 the application provides main() itself; nothing to redefine. */
-
-#elif defined(__WIN32__)
+#if defined(__WIN32__)
 /* On Windows SDL provides WinMain(), which parses the command line and passes
    the arguments to your main function.
 
@@ -173,7 +170,7 @@ extern SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]);
  */
 extern DECLSPEC void SDLCALL SDL_SetMainReady(void);
 
-#if (defined(__WIN32__) || defined(__GDK__)) && !defined(__XBOX360__)
+#if defined(__WIN32__) || defined(__GDK__)
 
 /**
  * Register a win32 window class for SDL's use.
@@ -217,7 +214,7 @@ extern DECLSPEC int SDLCALL SDL_RegisterApp(const char *name, Uint32 style, void
  */
 extern DECLSPEC void SDLCALL SDL_UnregisterApp(void);
 
-#endif /* (defined(__WIN32__) || defined(__GDK__)) && !defined(__XBOX360__) */
+#endif /* defined(__WIN32__) || defined(__GDK__) */
 
 
 #ifdef __WINRT__

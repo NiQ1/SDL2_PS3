@@ -28,7 +28,7 @@
 #ifdef MODPLUG_HEADER
 #include MODPLUG_HEADER
 #else
-#include <modplug.h> /* external/libmodplug-0.8.9.0/src */
+#include <libmodplug/modplug.h>
 #endif
 
 typedef struct {

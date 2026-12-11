@@ -26,9 +26,7 @@
 #include "SDL_error.h"
 #include "SDL_system.h"
 
-#ifndef __XBOX360__
 #include <objbase.h> /* for CoInitialize/CoUninitialize (Win32 only) */
-#endif
 #if defined(HAVE_ROAPI_H)
 #include <roapi.h> /* For RoInitialize/RoUninitialize (Win32 only) */
 #else
@@ -54,14 +52,6 @@ typedef enum RO_INIT_TYPE
 #endif
 
 /* Sets an error message based on an HRESULT */
-#ifdef __XBOX360__
-/* The XDK has no FormatMessage(), so just report the error code */
-int WIN_SetErrorFromHRESULT(const char *prefix, HRESULT hr)
-{
-    SDL_SetError("%s%serror 0x%.8lx", prefix ? prefix : "", prefix ? ": " : "", (unsigned long)hr);
-    return -1;
-}
-#else
 int WIN_SetErrorFromHRESULT(const char *prefix, HRESULT hr)
 {
     TCHAR buffer[1024];
@@ -83,7 +73,6 @@ int WIN_SetErrorFromHRESULT(const char *prefix, HRESULT hr)
     SDL_free(message);
     return -1;
 }
-#endif /* __XBOX360__ */
 
 /* Sets an error message based on GetLastError() */
 int WIN_SetError(const char *prefix)
@@ -106,7 +95,7 @@ WIN_CoInitialize(void)
        attribute, which, AFAIK, should initialize COM.
     */
     return S_OK;
-#elif defined(__XBOXONE__) || defined(__XBOXSERIES__) || defined(__XBOX360__)
+#elif defined(__XBOXONE__) || defined(__XBOXSERIES__)
     /* On Xbox, there's no need to call CoInitializeEx (and it's not implemented) */
     return S_OK;
 #else
@@ -127,12 +116,12 @@ WIN_CoInitialize(void)
 
 void WIN_CoUninitialize(void)
 {
-#if !defined(__WINRT__) && !defined(__XBOX360__)
+#ifndef __WINRT__
     CoUninitialize();
 #endif
 }
 
-#if !defined(__WINRT__) && !defined(__XBOX360__)
+#ifndef __WINRT__
 void *WIN_LoadComBaseFunction(const char *name)
 {
     static SDL_bool s_bLoaded;
@@ -155,8 +144,6 @@ WIN_RoInitialize(void)
 {
 #ifdef __WINRT__
     return S_OK;
-#elif defined(__XBOX360__)
-    return E_NOINTERFACE;
 #else
     typedef HRESULT(WINAPI * RoInitialize_t)(RO_INIT_TYPE initType);
     RoInitialize_t RoInitializeFunc = (RoInitialize_t)WIN_LoadComBaseFunction("RoInitialize");
@@ -182,7 +169,7 @@ WIN_RoInitialize(void)
 
 void WIN_RoUninitialize(void)
 {
-#if !defined(__WINRT__) && !defined(__XBOX360__)
+#ifndef __WINRT__
     typedef void(WINAPI * RoUninitialize_t)(void);
     RoUninitialize_t RoUninitializeFunc = (RoUninitialize_t)WIN_LoadComBaseFunction("RoUninitialize");
     if (RoUninitializeFunc) {
@@ -191,7 +178,7 @@ void WIN_RoUninitialize(void)
 #endif
 }
 
-#if !defined(__WINRT__) && !defined(__XBOXONE__) && !defined(__XBOXSERIES__) && !defined(__XBOX360__)
+#if !defined(__WINRT__) && !defined(__XBOXONE__) && !defined(__XBOXSERIES__)
 static BOOL IsWindowsVersionOrGreater(WORD wMajorVersion, WORD wMinorVersion, WORD wServicePackMajor)
 {
     OSVERSIONINFOEXW osvi;
@@ -214,7 +201,7 @@ static BOOL IsWindowsVersionOrGreater(WORD wMajorVersion, WORD wMinorVersion, WO
 
 BOOL WIN_IsWindowsVistaOrGreater(void)
 {
-#if defined(__WINRT__) || defined(__XBOXONE__) || defined(__XBOXSERIES__) || defined(__XBOX360__)
+#if defined(__WINRT__) || defined(__XBOXONE__) || defined(__XBOXSERIES__)
     return TRUE;
 #else
     return IsWindowsVersionOrGreater(HIBYTE(_WIN32_WINNT_VISTA), LOBYTE(_WIN32_WINNT_VISTA), 0);
@@ -223,7 +210,7 @@ BOOL WIN_IsWindowsVistaOrGreater(void)
 
 BOOL WIN_IsWindows7OrGreater(void)
 {
-#if defined(__WINRT__) || defined(__XBOXONE__) || defined(__XBOXSERIES__) || defined(__XBOX360__)
+#if defined(__WINRT__) || defined(__XBOXONE__) || defined(__XBOXSERIES__)
     return TRUE;
 #else
     return IsWindowsVersionOrGreater(HIBYTE(_WIN32_WINNT_WIN7), LOBYTE(_WIN32_WINNT_WIN7), 0);
@@ -232,7 +219,7 @@ BOOL WIN_IsWindows7OrGreater(void)
 
 BOOL WIN_IsWindows8OrGreater(void)
 {
-#if defined(__WINRT__) || defined(__XBOXONE__) || defined(__XBOXSERIES__) || defined(__XBOX360__)
+#if defined(__WINRT__) || defined(__XBOXONE__) || defined(__XBOXSERIES__)
     return TRUE;
 #else
     return IsWindowsVersionOrGreater(HIBYTE(_WIN32_WINNT_WIN8), LOBYTE(_WIN32_WINNT_WIN8), 0);
@@ -262,7 +249,7 @@ WASAPI doesn't need this. This is just for DirectSound/WinMM.
 */
 char *WIN_LookupAudioDeviceName(const WCHAR *name, const GUID *guid)
 {
-#if defined(__WINRT__) || defined(__XBOXONE__) || defined(__XBOXSERIES__) || defined(__XBOX360__)
+#if defined(__WINRT__) || defined(__XBOXONE__) || defined(__XBOXSERIES__)
     return WIN_StringToUTF8W(name); /* No registry access on WinRT/UWP and Xbox, go with what we've got. */
 #else
     static const GUID nullguid = { 0 };
@@ -354,7 +341,7 @@ BOOL WIN_IsRectEmpty(const RECT *rect)
 /*
  * Public APIs
  */
-#if !defined(SDL_VIDEO_DRIVER_WINDOWS) && !defined(__XBOX360__)
+#if !defined(SDL_VIDEO_DRIVER_WINDOWS)
 
 #if defined(__WIN32__) || defined(__GDK__)
 int SDL_RegisterApp(const char *name, Uint32 style, void *hInst)
