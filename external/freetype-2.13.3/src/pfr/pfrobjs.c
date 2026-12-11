@@ -85,14 +85,16 @@
     if ( error )
     {
       FT_TRACE2(( "  not a PFR font\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = PFR_Err_Unknown_File_Format;
       goto Exit;
     }
 
     if ( !pfr_header_check( &face->header ) )
     {
       FT_TRACE2(( "  not a PFR font\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = PFR_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -116,7 +118,8 @@
     if ( ( face_index & 0xFFFF ) >= pfrface->num_faces )
     {
       FT_ERROR(( "pfr_face_init: invalid face index\n" ));
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = PFR_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -164,7 +167,8 @@
           else
           {
             FT_ERROR(( "pfr_face_init: font doesn't contain glyphs\n" ));
-            error = FT_THROW( Invalid_File_Format );
+            //error = FT_THROW( Invalid_File_Format );
+			error = PFR_Err_Invalid_File_Format;
             goto Exit;
           }
         }
@@ -333,7 +337,8 @@
 
     if ( !face || gindex >= face->phy_font.num_chars )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = PFR_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -351,7 +356,8 @@
 
     if ( load_flags & FT_LOAD_SBITS_ONLY )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = PFR_Err_Invalid_Argument;
       goto Exit;
     }
 

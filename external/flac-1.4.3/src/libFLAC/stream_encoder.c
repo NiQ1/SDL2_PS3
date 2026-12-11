@@ -39,7 +39,7 @@
 #include <stdlib.h> /* for malloc() */
 #include <string.h> /* for memcpy() */
 #include <sys/types.h> /* for off_t */
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(_XBOX) && !defined(XBOX_360)
 #include <windows.h> /* for GetFileType() */
 #include <io.h> /* for _get_osfhandle() */
 #endif
@@ -1358,7 +1358,7 @@ static FLAC__StreamEncoderInitStatus init_FILE_internal_(
 	if(file == stdout)
 		file = get_binary_stdout_(); /* just to be safe */
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(_XBOX) && !defined(XBOX_360)
 	/*
 	 * Windows can suffer quite badly from disk fragmentation. This can be
 	 * reduced significantly by setting the output buffer size to be 10MB.

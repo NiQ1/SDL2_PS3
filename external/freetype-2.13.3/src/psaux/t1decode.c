@@ -2082,10 +2082,12 @@
                " no width, found op %d instead\n",
                ip[-1] ));
   Syntax_Error:
-    return FT_THROW( Syntax_Error );
+    //return FT_THROW( Syntax_Error );
+	return CF2_Err_Syntax_Error;
 
   Stack_Underflow:
-    return FT_THROW( Stack_Underflow );
+    //return FT_THROW( Stack_Underflow );
+	return CF2_Err_Stack_Underflow;
   }
 
 #endif /* !T1_CONFIG_OPTION_OLD_ENGINE */
@@ -2115,7 +2117,8 @@
       {
         FT_ERROR(( "t1_decoder_init:"
                    " the `psnames' module is not available\n" ));
-        return FT_THROW( Unimplemented_Feature );
+        //return FT_THROW( Unimplemented_Feature );
+		return CF2_Err_Unimplemented_Feature;
       }
 
       decoder->psnames = psnames;

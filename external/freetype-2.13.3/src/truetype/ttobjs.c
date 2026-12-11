@@ -680,7 +680,8 @@
     if ( !sfnt )
     {
       FT_ERROR(( "tt_face_init: cannot access `sfnt' module\n" ));
-      error = FT_THROW( Missing_Module );
+      //error = FT_THROW( Missing_Module );
+	  error = TT_Err_Missing_Module;
       goto Exit;
     }
 
@@ -744,7 +745,8 @@
 
         /* having a (non-zero) `glyf' table without */
         /* a `loca' table is not valid              */
-        if ( face->glyf_len && FT_ERR_EQ( error, Table_Missing ) )
+        //if ( face->glyf_len && FT_ERR_EQ( error, Table_Missing ) )
+        if ( face->glyf_len && error == TT_Err_Table_Missing )
           goto Exit;
         if ( error )
           goto Exit;
@@ -752,15 +754,18 @@
 
       /* `fpgm', `cvt', and `prep' are optional */
       error = tt_face_load_cvt( face, stream );
-      if ( error && FT_ERR_NEQ( error, Table_Missing ) )
+      //if ( error && FT_ERR_NEQ( error, Table_Missing ) )
+	  if ( error && error != TT_Err_Table_Missing )
         goto Exit;
 
       error = tt_face_load_fpgm( face, stream );
-      if ( error && FT_ERR_NEQ( error, Table_Missing ) )
+      //if ( error && FT_ERR_NEQ( error, Table_Missing ) )
+	  if ( error && error != TT_Err_Table_Missing )
         goto Exit;
 
       error = tt_face_load_prep( face, stream );
-      if ( error && FT_ERR_NEQ( error, Table_Missing ) )
+      //if ( error && FT_ERR_NEQ( error, Table_Missing ) )
+	  if ( error && error != TT_Err_Table_Missing )
         goto Exit;
 
       /* Check the scalable flag based on `loca'. */
@@ -803,7 +808,8 @@
     return error;
 
   Bad_Format:
-    error = FT_THROW( Unknown_File_Format );
+    //error = FT_THROW( Unknown_File_Format );
+	error = TT_Err_Unknown_File_Format;
     goto Exit;
   }
 
@@ -1366,7 +1372,8 @@
     *size_metrics = size->root.metrics;
 
     if ( size_metrics->x_ppem < 1 || size_metrics->y_ppem < 1 )
-      return FT_THROW( Invalid_PPem );
+      //return FT_THROW( Invalid_PPem );
+	  return TT_Err_Invalid_PPem;
 
     /* This bit flag, if set, indicates that the ppems must be       */
     /* rounded to integers.  Nearly all TrueType fonts have this bit */

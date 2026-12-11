@@ -36,7 +36,8 @@
       return FT_Err_Ok;
 
     if ( !face->size )
-      return FT_THROW( Invalid_Size_Handle );
+      //return FT_THROW( Invalid_Size_Handle );
+	  return FT_Err_Invalid_Size_Handle;
 
     if ( flags & FT_LOAD_VERTICAL_LAYOUT )
       scale = face->size->metrics.y_scale;
@@ -80,13 +81,16 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !padvance )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( gindex >= (FT_UInt)face->num_glyphs )
-      return FT_THROW( Invalid_Glyph_Index );
+      //return FT_THROW( Invalid_Glyph_Index );
+	  return FT_Err_Invalid_Glyph_Index;
 
     func = face->driver->clazz->get_advances;
     if ( func && LOAD_ADVANCE_FAST_CHECK( face, flags ) )
@@ -98,7 +102,8 @@
       if ( !error )
         return ft_face_scale_advances_( face, padvance, 1, flags );
 
-      if ( FT_ERR_NEQ( error, Unimplemented_Feature ) )
+      //if ( FT_ERR_NEQ( error, Unimplemented_Feature ) )
+	  if (error != FT_Err_Unimplemented_Feature)
         return error;
     }
 
@@ -124,15 +129,18 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !padvances )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     num = (FT_UInt)face->num_glyphs;
     end = start + count;
     if ( start >= num || end < start || end > num )
-      return FT_THROW( Invalid_Glyph_Index );
+      //return FT_THROW( Invalid_Glyph_Index );
+	  return FT_Err_Invalid_Glyph_Index;
 
     if ( count == 0 )
       return FT_Err_Ok;
@@ -144,14 +152,16 @@
       if ( !error )
         return ft_face_scale_advances_( face, padvances, count, flags );
 
-      if ( FT_ERR_NEQ( error, Unimplemented_Feature ) )
+      //if ( FT_ERR_NEQ( error, Unimplemented_Feature ) )
+	  if (error != FT_Err_Unimplemented_Feature)
         return error;
     }
 
     error = FT_Err_Ok;
 
     if ( flags & FT_ADVANCE_FLAG_FAST_ONLY )
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return FT_Err_Unimplemented_Feature;
 
     flags |= (FT_UInt32)FT_LOAD_ADVANCE_ONLY;
     factor = ( flags & FT_LOAD_NO_SCALE ) ? 1 : 1024;

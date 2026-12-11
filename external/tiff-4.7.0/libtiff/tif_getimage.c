@@ -725,6 +725,7 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
     int32_t leftmost_fromskew;
     uint32_t leftmost_tw;
     tmsize_t bufsize;
+	tmsize_t roffset;
 
     bufsize = TIFFTileSize(tif);
     if (bufsize == 0)
@@ -802,7 +803,7 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
                 this_tw = tw - fromskew;
                 this_toskew = toskew + fromskew;
             }
-            tmsize_t roffset = (tmsize_t)y * w + tocol;
+            roffset = (tmsize_t)y * w + tocol;
             (*put)(img, raster + roffset, tocol, y, this_tw, nrow, fromskew,
                    this_toskew, buf + pos);
             tocol += this_tw;
@@ -873,6 +874,7 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
     int32_t this_toskew, leftmost_toskew;
     int32_t leftmost_fromskew;
     uint32_t leftmost_tw;
+	tmsize_t roffset;
 
     tilesize = TIFFTileSize(tif);
     bufsize =
@@ -1011,7 +1013,7 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
                 this_tw = tw - fromskew;
                 this_toskew = toskew + fromskew;
             }
-            tmsize_t roffset = (tmsize_t)y * w + tocol;
+            roffset = (tmsize_t)y * w + tocol;
             (*put)(img, raster + roffset, tocol, y, this_tw, nrow, fromskew,
                    this_toskew, p0 + pos, p1 + pos, p2 + pos,
                    (alpha ? (pa + pos) : NULL));
@@ -1074,6 +1076,7 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
     int32_t fromskew, toskew;
     int ret = 1, flip;
     tmsize_t maxstripsize;
+	tmsize_t roffset;
 
     TIFFGetFieldDefaulted(tif, TIFFTAG_YCBCRSUBSAMPLING, &subsamplinghor,
                           &subsamplingver);
@@ -1139,7 +1142,7 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
 
         pos = ((row + img->row_offset) % rowsperstrip) * scanline +
               ((tmsize_t)img->col_offset * img->samplesperpixel);
-        tmsize_t roffset = (tmsize_t)y * w;
+        roffset = (tmsize_t)y * w;
         (*put)(img, raster + roffset, 0, y, w, nrow, fromskew, toskew,
                buf + pos);
         y += ((flip & FLIP_VERTICALLY) ? -(int32_t)nrow : (int32_t)nrow);
@@ -1193,6 +1196,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
     int alpha = img->alpha;
     int ret = 1, flip;
     uint16_t colorchannels;
+	tmsize_t roffset;
 
     stripsize = TIFFStripSize(tif);
     bufsize =
@@ -1314,7 +1318,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
 
         pos = ((row + img->row_offset) % rowsperstrip) * scanline +
               ((tmsize_t)img->col_offset * img->samplesperpixel);
-        tmsize_t roffset = (tmsize_t)y * w;
+        roffset = (tmsize_t)y * w;
         (*put)(img, raster + roffset, 0, y, w, nrow, fromskew, toskew, p0 + pos,
                p1 + pos, p2 + pos, (alpha ? (pa + pos) : NULL));
         y += ((flip & FLIP_VERTICALLY) ? -(int32_t)nrow : (int32_t)nrow);
@@ -3173,7 +3177,7 @@ static int BuildMapUaToAa(TIFFRGBAImage *img)
     uint8_t *m;
     uint16_t na, nv;
     assert(img->UaToAa == NULL);
-    img->UaToAa = _TIFFmallocExt(img->tif, 65536);
+    img->UaToAa = (uint8_t*)_TIFFmallocExt(img->tif, 65536);
     if (img->UaToAa == NULL)
     {
         TIFFErrorExtR(img->tif, module, "Out of memory");
@@ -3194,7 +3198,7 @@ static int BuildMapBitdepth16To8(TIFFRGBAImage *img)
     uint8_t *m;
     uint32_t n;
     assert(img->Bitdepth16To8 == NULL);
-    img->Bitdepth16To8 = _TIFFmallocExt(img->tif, 65536);
+    img->Bitdepth16To8 = (uint8_t*)_TIFFmallocExt(img->tif, 65536);
     if (img->Bitdepth16To8 == NULL)
     {
         TIFFErrorExtR(img->tif, module, "Out of memory");

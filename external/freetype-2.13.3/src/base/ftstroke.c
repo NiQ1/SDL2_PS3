@@ -796,10 +796,12 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !astroker )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     memory = library->memory;
 
@@ -1274,7 +1276,8 @@
 
 
     if ( !stroker || !to )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     delta.x = to->x - stroker->center.x;
     delta.y = to->y - stroker->center.y;
@@ -1351,7 +1354,8 @@
 
     if ( !stroker || !control || !to )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1554,7 +1558,8 @@
 
     if ( !stroker || !control1 || !control2 || !to )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1762,7 +1767,8 @@
                            FT_Bool     open )
   {
     if ( !stroker || !to )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     /* We cannot process the first point, because there is not enough      */
     /* information regarding its corner/cap.  The latter will be processed */
@@ -1866,7 +1872,8 @@
 
     if ( !stroker )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1941,7 +1948,8 @@
 
     if ( !stroker || border > 1 )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1972,7 +1980,8 @@
 
     if ( !stroker )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -2062,10 +2071,12 @@
 
 
     if ( !outline )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return FT_Err_Invalid_Outline;
 
     if ( !stroker )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     FT_Stroker_Rewind( stroker );
 
@@ -2236,7 +2247,8 @@
     return error;
 
   Invalid_Outline:
-    return FT_THROW( Invalid_Outline );
+    //return FT_THROW( Invalid_Outline );
+	return FT_Err_Invalid_Outline;
   }
 
 
@@ -2247,7 +2259,7 @@
                    FT_Stroker   stroker,
                    FT_Bool      destroy )
   {
-    FT_Error  error = FT_ERR( Invalid_Argument );
+    FT_Error  error = FT_Err_Invalid_Argument; // FT_ERR( Invalid_Argument );
     FT_Glyph  glyph = NULL;
 
 
@@ -2322,7 +2334,7 @@
                          FT_Bool      inside,
                          FT_Bool      destroy )
   {
-    FT_Error  error = FT_ERR( Invalid_Argument );
+    FT_Error  error = FT_Err_Invalid_Argument; // FT_ERR( Invalid_Argument );
     FT_Glyph  glyph = NULL;
 
 

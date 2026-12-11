@@ -433,7 +433,8 @@
          tag != 0x00020000UL )
     {
       FT_TRACE2(( "  not a font using the SFNT container format\n" ));
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return SFNT_Err_Unknown_File_Format;
     }
 
     face->ttc_header.tag = TTAG_ttcf;
@@ -452,7 +453,8 @@
                   face->ttc_header.count ));
 
       if ( face->ttc_header.count == 0 )
-        return FT_THROW( Invalid_Table );
+        //return FT_THROW( Invalid_Table );
+		return SFNT_Err_Invalid_Table;
 
       /* a rough size estimate: let's conservatively assume that there   */
       /* is just a single table info in each subfont header (12 + 16*1 = */
@@ -460,7 +462,8 @@
       /* size of the TTC header plus `28*count' bytes for all subfont    */
       /* headers                                                         */
       if ( (FT_ULong)face->ttc_header.count > stream->size / ( 28 + 4 ) )
-        return FT_THROW( Array_Too_Large );
+        //return FT_THROW( Array_Too_Large );
+		return SFNT_Err_Array_Too_Large;
 
       /* now read the offsets of each font in the file */
       if ( FT_QNEW_ARRAY( face->ttc_header.offsets, face->ttc_header.count ) )
@@ -517,7 +520,8 @@
       if ( !sfnt )
       {
         FT_ERROR(( "sfnt_init_face: cannot access `sfnt' module\n" ));
-        return FT_THROW( Missing_Module );
+        //return FT_THROW( Missing_Module );
+		return SFNT_Err_Missing_Module;
       }
 
       face->sfnt       = sfnt;
@@ -582,7 +586,8 @@
     if ( face_index >= face->ttc_header.count )
     {
       if ( face_instance_index >= 0 )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return SFNT_Err_Invalid_Argument;
       else
         face_index = 0;
     }
@@ -728,7 +733,8 @@
       if ( instance_index > num_instances )
       {
         if ( face_instance_index >= 0 )
-          return FT_THROW( Invalid_Argument );
+          //return FT_THROW( Invalid_Argument );
+		  return SFNT_Err_Invalid_Argument;
         else
           num_instances = 0;
       }
@@ -907,7 +913,8 @@
     if ( face->header.Units_Per_EM <    16 ||
          face->header.Units_Per_EM > 16384 )
     {
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = SFNT_Err_Invalid_Table;
 
       goto Exit;
     }
@@ -935,9 +942,11 @@
       if ( !error )
       {
         LOADM_( hmtx, 0 );
-        if ( FT_ERR_EQ( error, Table_Missing ) )
+        //if ( FT_ERR_EQ( error, Table_Missing ) )
+		if (error == SFNT_Err_Table_Missing)
         {
-          error = FT_THROW( Hmtx_Table_Missing );
+          //error = FT_THROW( Hmtx_Table_Missing );
+		  error = SFNT_Err_Hmtx_Table_Missing;
 
 #ifdef FT_CONFIG_OPTION_INCREMENTAL
           /* If this is an incrementally loaded font and there are */
@@ -952,7 +961,8 @@
 #endif
         }
       }
-      else if ( FT_ERR_EQ( error, Table_Missing ) )
+      //else if ( FT_ERR_EQ( error, Table_Missing ) )
+	  else if (error == SFNT_Err_Table_Missing)
       {
         /* No `hhea' table necessary for SFNT Mac fonts. */
         if ( face->format_tag == TTAG_true )
@@ -964,7 +974,8 @@
         }
         else
         {
-          error = FT_THROW( Horiz_Header_Missing );
+          //error = FT_THROW( Horiz_Header_Missing );
+		  error = SFNT_Err_Horiz_Header_Missing;
 
 #ifdef FT_CONFIG_OPTION_INCREMENTAL
           /* If this is an incrementally loaded font and there are */
@@ -993,7 +1004,8 @@
           face->vertical_info = 1;
       }
 
-      if ( error && FT_ERR_NEQ( error, Table_Missing ) )
+      //if ( error && FT_ERR_NEQ( error, Table_Missing ) )
+	  if (error != SFNT_Err_Table_Missing)
         goto Exit;
 
       LOAD_( os2 );
@@ -1226,9 +1238,13 @@
 
           error = FT_CMap_New( (FT_CMap_Class)&tt_cmap_unicode_class_rec,
                                NULL, &cmaprec, NULL );
-          if ( error                                      &&
-               FT_ERR_NEQ( error, No_Unicode_Glyph_Name ) &&
-               FT_ERR_NEQ( error, Unimplemented_Feature ) )
+          //if ( error                                      &&
+          //     FT_ERR_NEQ( error, No_Unicode_Glyph_Name ) &&
+          //     FT_ERR_NEQ( error, Unimplemented_Feature ) )
+		  if ( error                                        &&
+		         (error != SFNT_Err_No_Unicode_Glyph_Name)  &&
+			     (error != SFNT_Err_Unimplemented_Feature ) )
+
             goto Exit;
           error = FT_Err_Ok;
 

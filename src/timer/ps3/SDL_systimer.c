@@ -1,103 +1,94 @@
 /*
-    SDL - Simple DirectMedia Layer
-    Copyright (C) 1997-2010 Sam Lantinga
+  Simple DirectMedia Layer
+  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
 
-    This library is free software; you can redistribute it and/or
-    modify it under the terms of the GNU Lesser General Public
-    License as published by the Free Software Foundation; either
-    version 2.1 of the License, or (at your option) any later version.
+  This software is provided 'as-is', without any express or implied
+  warranty.  In no event will the authors be held liable for any damages
+  arising from the use of this software.
 
-    This library is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-    Lesser General Public License for more details.
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
 
-    You should have received a copy of the GNU Lesser General Public
-    License along with this library; if not, write to the Free Software
-    Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-
-    Sam Lantinga
-    slouken@libsdl.org
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
 */
 #include "../../SDL_internal.h"
 
 #ifdef SDL_TIMER_PS3
-#include <sys/time.h>
-#include <sys/timer.h>
-#include <sys/sys_time.h>
-#include <unistd.h>
 
-#include "SDL_thread.h"
+#include <sys/sys_time.h>
+#include <sys/time_util.h>
+#include <sys/timer.h>
+#include <sys/ppu_thread.h>
+
 #include "SDL_timer.h"
 #include "../SDL_timer_c.h"
 
-static struct timeval start;
+/* The PPU time base register runs at a fixed frequency reported by the
+   kernel (79.8 MHz on retail consoles) and is monotonic, so it serves as
+   both the tick source and the performance counter. */
+static Uint64 start_ticks;
+static Uint64 ticks_per_second;
 static SDL_bool ticks_started = SDL_FALSE;
 
-int gettimeofday(struct timeval* tv, void* unused)
+static Uint64 PS3_GetTimebase(void)
 {
-	sys_time_sec_t sec;
-	sys_time_nsec_t nsec;
-	int rv = -1;
-
-	rv = sys_time_get_current_time(&sec, &nsec);
-	if (rv < 0) {
-		return -1;
-	}
-
-	tv->tv_sec = sec;
-	tv->tv_usec = nsec / 1000;
-
-	return 0;
+    Uint64 tb;
+    SYS_TIMEBASE_GET(tb);
+    return tb;
 }
 
-void
-SDL_TicksInit(void)
+void SDL_TicksInit(void)
 {
     if (ticks_started) {
         return;
     }
     ticks_started = SDL_TRUE;
 
-    gettimeofday(&start, NULL);
+    ticks_per_second = sys_time_get_timebase_frequency();
+    start_ticks = PS3_GetTimebase();
 }
 
-void
-SDL_TicksQuit(void)
+void SDL_TicksQuit(void)
 {
     ticks_started = SDL_FALSE;
 }
 
-Uint32 SDL_GetTicks(void)
+Uint64 SDL_GetTicks64(void)
 {
     if (!ticks_started) {
         SDL_TicksInit();
     }
 
-    struct timeval now;
-    Uint32 ticks;
-    gettimeofday(&now, NULL);
-    ticks=(now.tv_sec-start.tv_sec)*1000+(now.tv_usec-start.tv_usec)/1000;
-    return(ticks);
+    return ((PS3_GetTimebase() - start_ticks) * 1000) / ticks_per_second;
 }
 
-Uint64
-SDL_GetPerformanceCounter(void)
+Uint64 SDL_GetPerformanceCounter(void)
 {
-    return SDL_GetTicks();
+    return PS3_GetTimebase();
 }
 
-Uint64
-SDL_GetPerformanceFrequency(void)
+Uint64 SDL_GetPerformanceFrequency(void)
 {
-    return 1000;
+    return sys_time_get_timebase_frequency();
 }
 
-void
-SDL_Delay(Uint32 ms)
+void SDL_Delay(Uint32 ms)
 {
-    sys_timer_usleep(ms * 1000);
+    if (ms == 0) {
+        /* Give other threads a chance to run */
+        sys_ppu_thread_yield();
+    } else {
+        sys_timer_usleep((usecond_t)ms * 1000);
+    }
 }
 
 #endif /* SDL_TIMER_PS3 */
+
 /* vi: set ts=4 sw=4 expandtab: */

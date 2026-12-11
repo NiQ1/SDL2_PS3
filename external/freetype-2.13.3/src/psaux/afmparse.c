@@ -26,7 +26,6 @@
 
 #include "psauxerr.h"
 
-
   /**************************************************************************
    *
    * The macro FT_COMPONENT is used in trace mode.  It is an implicit
@@ -589,7 +588,8 @@
       return FT_Err_Ok;
     }
     else
-      return FT_THROW( Syntax_Error );
+      //return FT_THROW( Syntax_Error );
+	  return FT_Err_Syntax_Error;
   }
 
 
@@ -706,7 +706,8 @@
     }
 
   Fail:
-    return FT_THROW( Syntax_Error );
+    //return FT_THROW( Syntax_Error );
+	return FT_Err_Syntax_Error;
   }
 
 
@@ -868,7 +869,8 @@
     }
 
   Fail:
-    return FT_THROW( Syntax_Error );
+    //return FT_THROW( Syntax_Error );
+	return FT_Err_Syntax_Error;
   }
 
 
@@ -931,7 +933,8 @@
     }
 
   Fail:
-    return FT_THROW( Syntax_Error );
+    //return FT_THROW( Syntax_Error );
+	return FT_Err_Syntax_Error;
   }
 
 
@@ -961,7 +964,8 @@
     }
 
   Fail:
-    return FT_THROW( Syntax_Error );
+    //return FT_THROW( Syntax_Error );
+	return FT_Err_Syntax_Error;
   }
 
 
@@ -970,19 +974,21 @@
   {
     FT_Memory     memory = parser->memory;
     AFM_FontInfo  fi     = parser->FontInfo;
-    FT_Error      error  = FT_ERR( Syntax_Error );
+    FT_Error      error  = FT_Err_Syntax_Error; // FT_ERR( Syntax_Error );
     char*         key;
     FT_Offset     len;
     FT_Int        metrics_sets = 0;
 
 
     if ( !fi )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     key = afm_parser_next_key( parser, 1, &len );
     if ( !key || len != 16                              ||
          ft_strncmp( key, "StartFontMetrics", 16 ) != 0 )
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return FT_Err_Unknown_File_Format;
 
     while ( ( key = afm_parser_next_key( parser, 1, &len ) ) != 0 )
     {
@@ -997,7 +1003,8 @@
 
         if ( metrics_sets != 0 && metrics_sets != 2 )
         {
-          error = FT_THROW( Unimplemented_Feature );
+          //error = FT_THROW( Unimplemented_Feature );
+		  error = FT_Err_Unimplemented_Feature;
 
           goto Fail;
         }

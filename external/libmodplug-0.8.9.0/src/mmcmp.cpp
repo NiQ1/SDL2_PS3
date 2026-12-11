@@ -503,3 +503,5 @@ BOOL PP20_Unpack(LPCBYTE *ppMemFile, LPDWORD pdwMemLength)
 	return TRUE;
 }
 #endif /* MMCMP_SUPPORT */
+
+void modplug_mmcmp_dummy() {}

@@ -76,7 +76,7 @@
               gxv_compare_ushort_offset );
 
     if ( buff[nmemb] > limit )
-      FT_INVALID_OFFSET;
+      GXV_INVALID_OFFSET;
 
     for ( i = 0; i < nmemb; i++ )
     {
@@ -88,12 +88,12 @@
           break;
 
       if ( j == nmemb )
-        FT_INVALID_OFFSET;
+        GXV_INVALID_OFFSET;
 
       *(length[i]) = (FT_UShort)( buff[j + 1] - buff[j] );
 
       if ( 0 != offset[i] && 0 == *(length[i]) )
-        FT_INVALID_OFFSET;
+        GXV_INVALID_OFFSET;
     }
   }
 
@@ -145,7 +145,7 @@
               gxv_compare_ulong_offset );
 
     if ( buff[nmemb] > limit )
-      FT_INVALID_OFFSET;
+      GXV_INVALID_OFFSET;
 
     for ( i = 0; i < nmemb; i++ )
     {
@@ -157,12 +157,12 @@
           break;
 
       if ( j == nmemb )
-        FT_INVALID_OFFSET;
+        GXV_INVALID_OFFSET;
 
       *(length[i]) = buff[j + 1] - buff[j];
 
       if ( 0 != offset[i] && 0 == *(length[i]) )
-        FT_INVALID_OFFSET;
+        GXV_INVALID_OFFSET;
     }
   }
 
@@ -263,7 +263,7 @@
 
 
     if ( binSrchHeader->unitSize == 0 )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
     if ( binSrchHeader->nUnits == 0 )
     {
@@ -272,7 +272,7 @@
            binSrchHeader->rangeShift    == 0 )
         return;
       else
-        FT_INVALID_DATA;
+        GXV_INVALID_DATA;
     }
 
     for ( searchRange = 1, entrySelector = 1;
@@ -303,7 +303,7 @@
                   binSrchHeader->unitSize, binSrchHeader->nUnits,
                   searchRange, entrySelector, rangeShift ));
 
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
     }
   }
 
@@ -409,7 +409,7 @@
               if ( UNITSIZE != 0 && NUNITS != 0 )                      \
               {                                                        \
                 FT_ERROR(( " cannot validate anymore\n" ));            \
-                FT_INVALID_FORMAT;                                     \
+                GXV_INVALID_FORMAT;                                    \
               }                                                        \
               else                                                     \
                 FT_ERROR(( " forcibly continues\n" ));                 \
@@ -440,7 +440,7 @@
       {
         GXV_TRACE(( "too short, glyphs %d - %ld are missing\n",
                     i, gxvalid->face->num_glyphs ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
         break;
       }
 
@@ -528,7 +528,7 @@
         GXV_TRACE(( "reverse ordered segment specification:"
                     " lastGlyph[%d]=%d < lastGlyph[%d]=%d\n",
                     unit, lastGlyph, unit - 1 , gid ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
       }
 
       if ( lastGlyph < firstGlyph )
@@ -536,7 +536,7 @@
         GXV_TRACE(( "reverse ordered range specification at unit %d:"
                     " lastGlyph %d < firstGlyph %d ",
                     unit, lastGlyph, firstGlyph ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
 
         if ( gxvalid->root->level == FT_VALIDATE_TIGHT )
           continue;     /* ftxvalidator silently skips such an entry */
@@ -599,7 +599,7 @@
         GXV_TRACE(( "reverse ordered segment specification:"
                     " lastGlyph[%d]=%d < lastGlyph[%d]=%d\n",
                     unit, lastGlyph, unit - 1 , gid ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
       }
 
       if ( lastGlyph < firstGlyph )
@@ -607,7 +607,7 @@
         GXV_TRACE(( "reverse ordered range specification at unit %d:"
                     " lastGlyph %d < firstGlyph %d ",
                     unit, lastGlyph, firstGlyph ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
 
         if ( gxvalid->root->level == FT_VALIDATE_TIGHT )
           continue; /* ftxvalidator silently skips such an entry */
@@ -698,7 +698,7 @@
       {
         GXV_TRACE(( "current gid 0x%04x < previous gid 0x%04x\n",
                     glyph, prev_glyph ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
       }
       prev_glyph = glyph;
 
@@ -785,11 +785,11 @@
     GXV_TRACE(( " (format %d)\n", format ));
 
     if ( format > 8 )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     func = fmt_funcs_table[format];
     if ( !func )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     func( p, limit, gxvalid );
     p += gxvalid->subtable_length;
@@ -826,7 +826,7 @@
     {
       GXV_TRACE(( " gxv_glyphid_check() gid overflow: num_glyphs %ld < %d\n",
                   face->num_glyphs, gid ));
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
     }
 
     return 0;
@@ -860,14 +860,14 @@
                            gid,
                            FT_LOAD_NO_BITMAP | FT_LOAD_IGNORE_TRANSFORM );
     if ( error )
-      FT_INVALID_GLYPH_ID;
+      GXV_INVALID_GLYPH_ID;
 
     glyph    = face->glyph;
     outline  = glyph->outline;
     n_points = (FT_UShort)outline.n_points;
 
     if ( !( ctl_point < n_points ) )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
   }
 
 
@@ -893,7 +893,7 @@
     GXV_NAME_ENTER( "sfntName" );
 
     if ( name_index < min_index || max_index < name_index )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     nnames = FT_Get_Sfnt_Name_Count( gxvalid->face );
     for ( i = 0; i < nnames; i++ )
@@ -906,7 +906,7 @@
     }
 
     GXV_TRACE(( "  nameIndex = %d (UNTITLED)\n", name_index ));
-    FT_INVALID_DATA;
+    GXV_INVALID_DATA;
     goto Exit;  /* make compiler happy */
 
   Out:
@@ -984,13 +984,13 @@
         case 0:             /* end of text */
         case 2:             /* out of bounds */
         case 3:             /* end of line */
-          FT_INVALID_DATA;
+          GXV_INVALID_DATA;
           break;
 
         case 1:             /* out of bounds */
         default:            /* user-defined: 4 - ( stateSize - 1 ) */
           if ( classID >= stateSize )
-            FT_INVALID_DATA;   /* assign glyph to undefined state */
+            GXV_INVALID_DATA;   /* assign glyph to undefined state */
 
           nGlyphInClass[classID]++;
           break;
@@ -1091,7 +1091,7 @@
 
     if ( ( maxEntry + 1 ) * entrySize > *length_p )
     {
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_TOO_SHORT );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_TOO_SHORT );
 
       /* ftxvalidator and FontValidator both warn and continue */
       maxEntry = (FT_Byte)( *length_p / entrySize - 1 );
@@ -1115,7 +1115,7 @@
       {
         GXV_TRACE(( " newState offset 0x%04x is out of stateArray\n",
                     newState ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
         continue;
       }
 
@@ -1123,7 +1123,7 @@
       {
         GXV_TRACE(( " newState offset 0x%04x is not aligned to %d-classes\n",
                     newState,  1 + maxClassID ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
         continue;
       }
 
@@ -1241,7 +1241,7 @@
     GXV_TRACE(( "offset to entryTable=0x%04x\n", entryTable ));
 
     if ( stateSize > 0xFF )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
     if ( gxvalid->statetable.optdata_load_func )
       gxvalid->statetable.optdata_load_func( p, limit, gxvalid );
@@ -1288,7 +1288,7 @@
     }
 
     if ( maxEntry > 0 && entryTable == 0 )
-      FT_INVALID_OFFSET;
+      GXV_INVALID_OFFSET;
 
     if ( entryTable != 0 )
       gxv_EntryTable_validate( table + entryTable,
@@ -1341,7 +1341,7 @@
     FT_UNUSED( glyph );
 
     if ( value_p->u >= gxvalid->xstatetable.nClasses )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
     if ( value_p->u > gxvalid->xstatetable.maxClassID )
       gxvalid->xstatetable.maxClassID = value_p->u;
   }
@@ -1469,7 +1469,7 @@
     GXV_TRACE(( "maxEntry=%d entrySize=%d\n", maxEntry, entrySize ));
 
     if ( ( p + ( maxEntry + 1 ) * entrySize ) > limit )
-      FT_INVALID_TOO_SHORT;
+      GXV_INVALID_TOO_SHORT;
 
     for (entry = 0; entry <= maxEntry; entry++ )
     {
@@ -1486,7 +1486,7 @@
       {
         GXV_TRACE(( "  newState index 0x%04x points out of stateArray\n",
                     newState_idx ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
       }
 
       state = (FT_UShort)( newState_idx / ( 1 + maxClassID ) );
@@ -1497,7 +1497,7 @@
         FT_TRACE4(( "but newState index 0x%04x"
                     " is not aligned to %d-classes\n",
                     newState_idx, 1 + maxClassID ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
       }
 
       switch ( GXV_GLYPHOFFSET_FMT( xstatetable ) )
@@ -1531,7 +1531,7 @@
         break;
 
       default:
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_FORMAT );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_FORMAT );
         goto Exit;
       }
 
@@ -1588,7 +1588,7 @@
     GXV_TRACE(( "offset to entryTable=0x%08lx\n", entryTable ));
 
     if ( gxvalid->xstatetable.nClasses > 0xFFFFU )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
     GXV_TRACE(( "StateTable Subtables\n" ));
 
@@ -1647,7 +1647,7 @@
     }
 
     if ( maxEntry > 0 && entryTable == 0 )
-      FT_INVALID_OFFSET;
+      GXV_INVALID_OFFSET;
 
     if ( entryTable != 0 )
       gxv_XEntryTable_validate( table + entryTable,
@@ -1737,7 +1737,7 @@
                         odtect->range[i].name,
                         odtect->range[j].name ));
 #endif
-          FT_INVALID_OFFSET;
+          GXV_INVALID_OFFSET;
         }
 
     GXV_EXIT;

@@ -35,6 +35,11 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libmodplug", "..\external\l
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "SDL_net", "..\extra\SDL2_net-2.0.1\PS3\SDL_net.vcxproj", "{B75424D9-AF24-45A7-B0AC-798774BF2C0C}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "testsdl", "testsdl\testsdl.vcxproj", "{6B3C2E57-1F0D-4B2A-9C77-5E8A3D21B0C4}"
+	ProjectSection(ProjectDependencies) = postProject
+		{246F4652-CE0E-4721-B9FE-C90F09541003} = {246F4652-CE0E-4721-B9FE-C90F09541003}
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|PS3 = Debug|PS3
@@ -109,6 +114,10 @@ Global
 		{B75424D9-AF24-45A7-B0AC-798774BF2C0C}.Debug|PS3.Build.0 = Debug|PS3
 		{B75424D9-AF24-45A7-B0AC-798774BF2C0C}.Release|PS3.ActiveCfg = Release|PS3
 		{B75424D9-AF24-45A7-B0AC-798774BF2C0C}.Release|PS3.Build.0 = Release|PS3
+		{6B3C2E57-1F0D-4B2A-9C77-5E8A3D21B0C4}.Debug|PS3.ActiveCfg = Debug|PS3
+		{6B3C2E57-1F0D-4B2A-9C77-5E8A3D21B0C4}.Debug|PS3.Build.0 = Debug|PS3
+		{6B3C2E57-1F0D-4B2A-9C77-5E8A3D21B0C4}.Release|PS3.ActiveCfg = Release|PS3
+		{6B3C2E57-1F0D-4B2A-9C77-5E8A3D21B0C4}.Release|PS3.Build.0 = Release|PS3
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -156,7 +156,7 @@
                   ligActionOffset, lat_base - p ));
 
       /* FontValidator, ftxvalidator, ftxdumperfuser warn but continue */
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
     }
     else if ( lat_limit < p )
     {
@@ -164,7 +164,7 @@
                   ligActionOffset, p - lat_limit ));
 
       /* FontValidator, ftxvalidator, ftxdumperfuser warn but continue */
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
     }
     else
     {
@@ -191,7 +191,7 @@
                     " 2 x offset < ligatureTable (%lu byte rewind)\n",
                      offset, optdata->ligatureTable - offset * 2 ));
 
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
       } else if ( offset * 2 >
                   optdata->ligatureTable + optdata->ligatureTable_length )
       {
@@ -202,7 +202,7 @@
                      optdata->ligatureTable + optdata->ligatureTable_length
                      - offset * 2 ));
 
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_OFFSET );
       }
     }
   }
@@ -266,7 +266,7 @@
         lig_gid = FT_NEXT_USHORT( p );
 
         if ( gxvalid->face->num_glyphs < lig_gid )
-          GXV_SET_ERR_IF_PARANOID( FT_INVALID_GLYPH_ID );
+          GXV_SET_ERR_IF_PARANOID( GXV_INVALID_GLYPH_ID );
       }
     }
     GXV_EXIT;

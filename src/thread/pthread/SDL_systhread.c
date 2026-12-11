@@ -1,6 +1,6 @@
 /*
   Simple DirectMedia Layer
-  Copyright (C) 1997-2020 Sam Lantinga <slouken@libsdl.org>
+  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
 
   This software is provided 'as-is', without any express or implied
   warranty.  In no event will the authors be held liable for any damages
@@ -18,37 +18,42 @@
      misrepresented as being the original software.
   3. This notice may not be removed or altered from any source distribution.
 */
-
 #include "../../SDL_internal.h"
+
 #include "SDL_system.h"
 #include "SDL_hints.h"
 
 #include <pthread.h>
 
-#if HAVE_PTHREAD_NP_H
+#ifdef HAVE_PTHREAD_NP_H
 #include <pthread_np.h>
 #endif
 
+#ifndef __PS3__
 #include <signal.h>
+#endif
+#include <errno.h>
+
+#ifdef __PS3__
+#include <sys/ppu_thread.h>
+#endif
 
 #ifdef __LINUX__
 #include <sys/time.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-#include <errno.h>
 
 #include "../../core/linux/SDL_dbus.h"
 #endif /* __LINUX__ */
 
-#if defined(__LINUX__) || defined(__MACOSX__) || defined(__IPHONEOS__)
+#if (defined(__LINUX__) || defined(__MACOSX__) || defined(__IPHONEOS__) || defined(__ANDROID__)) && defined(HAVE_DLOPEN)
 #include <dlfcn.h>
 #ifndef RTLD_DEFAULT
 #define RTLD_DEFAULT NULL
 #endif
 #endif
 
-#include "SDL_platform.h"
 #include "SDL_thread.h"
 #include "../SDL_thread_c.h"
 #include "../SDL_systhread.h"
@@ -60,9 +65,8 @@
 #include <kernel/OS.h>
 #endif
 
-#include "SDL_assert.h"
 
-#ifndef __NACL__
+#if !defined(__NACL__) && !defined(__PS3__)
 /* List of signals to mask in the subthreads */
 static const int sig_list[] = {
     SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGALRM, SIGTERM, SIGCHLD, SIGWINCH,
@@ -70,35 +74,33 @@ static const int sig_list[] = {
 };
 #endif
 
-static void *
-RunThread(void *data)
+static void *RunThread(void *data)
 {
 #ifdef __ANDROID__
     Android_JNI_SetupThread();
 #endif
-    SDL_RunThread((SDL_Thread *) data);
+    SDL_RunThread((SDL_Thread *)data);
     return NULL;
 }
 
-#if defined(__MACOSX__) || defined(__IPHONEOS__)
+#if (defined(__MACOSX__) || defined(__IPHONEOS__)) && defined(HAVE_DLOPEN)
 static SDL_bool checked_setname = SDL_FALSE;
-static int (*ppthread_setname_np)(const char*) = NULL;
-#elif defined(__LINUX__)
+static int (*ppthread_setname_np)(const char *) = NULL;
+#elif (defined(__LINUX__) || defined(__ANDROID__)) && defined(HAVE_DLOPEN)
 static SDL_bool checked_setname = SDL_FALSE;
-static int (*ppthread_setname_np)(pthread_t, const char*) = NULL;
+static int (*ppthread_setname_np)(pthread_t, const char *) = NULL;
 #endif
-int
-SDL_SYS_CreateThread(SDL_Thread * thread)
+int SDL_SYS_CreateThread(SDL_Thread *thread)
 {
     pthread_attr_t type;
 
     /* do this here before any threads exist, so there's no race condition. */
-    #if defined(__MACOSX__) || defined(__IPHONEOS__) || defined(__LINUX__)
+    #if (defined(__MACOSX__) || defined(__IPHONEOS__) || defined(__LINUX__) || defined(__ANDROID__)) && defined(HAVE_DLOPEN)
     if (!checked_setname) {
         void *fn = dlsym(RTLD_DEFAULT, "pthread_setname_np");
         #if defined(__MACOSX__) || defined(__IPHONEOS__)
         ppthread_setname_np = (int(*)(const char*)) fn;
-        #elif defined(__LINUX__)
+        #elif defined(__LINUX__) || defined(__ANDROID__)
         ppthread_setname_np = (int(*)(pthread_t, const char*)) fn;
         #endif
         checked_setname = SDL_TRUE;
@@ -110,11 +112,17 @@ SDL_SYS_CreateThread(SDL_Thread * thread)
         return SDL_SetError("Couldn't initialize pthread attributes");
     }
     pthread_attr_setdetachstate(&type, PTHREAD_CREATE_JOINABLE);
-    
+
     /* Set caller-requested stack size. Otherwise: use the system default. */
     if (thread->stacksize) {
         pthread_attr_setstacksize(&type, thread->stacksize);
     }
+#ifdef __PS3__
+    else {
+        /* The default PPU thread stack is too small for most SDL threads */
+        pthread_attr_setstacksize(&type, 128 * 1024);
+    }
+#endif
 
     /* Create the thread and go! */
     if (pthread_create(&thread->handle, &type, RunThread, thread) != 0) {
@@ -124,50 +132,56 @@ SDL_SYS_CreateThread(SDL_Thread * thread)
     return 0;
 }
 
-void
-SDL_SYS_SetupThread(const char *name)
+void SDL_SYS_SetupThread(const char *name)
 {
-#if !defined(__NACL__)
+#if !defined(__NACL__) && !defined(__PS3__)
     int i;
     sigset_t mask;
-#endif /* !__NACL__ */
+#endif /* !__NACL__ && !__PS3__ */
 
-    if (name != NULL) {
-        #if defined(__MACOSX__) || defined(__IPHONEOS__) || defined(__LINUX__)
+    if (name) {
+#if (defined(__MACOSX__) || defined(__IPHONEOS__) || defined(__LINUX__) || defined(__ANDROID__)) && defined(HAVE_DLOPEN)
         SDL_assert(checked_setname);
-        if (ppthread_setname_np != NULL) {
-            #if defined(__MACOSX__) || defined(__IPHONEOS__)
+        if (ppthread_setname_np) {
+#if defined(__MACOSX__) || defined(__IPHONEOS__)
             ppthread_setname_np(name);
-            #elif defined(__LINUX__)
-            ppthread_setname_np(pthread_self(), name);
-            #endif
+#elif defined(__LINUX__) || defined(__ANDROID__)
+            if (ppthread_setname_np(pthread_self(), name) == ERANGE) {
+                char namebuf[16]; /* Limited to 16 char */
+                SDL_strlcpy(namebuf, name, sizeof(namebuf));
+                ppthread_setname_np(pthread_self(), namebuf);
+            }
+#endif
         }
-        #elif HAVE_PTHREAD_SETNAME_NP
-            #if defined(__NETBSD__)
-            pthread_setname_np(pthread_self(), "%s", name);
-            #else
-            pthread_setname_np(pthread_self(), name);
-            #endif
-        #elif HAVE_PTHREAD_SET_NAME_NP
-            pthread_set_name_np(pthread_self(), name);
-        #elif defined(__HAIKU__)
-            /* The docs say the thread name can't be longer than B_OS_NAME_LENGTH. */
-            char namebuf[B_OS_NAME_LENGTH];
-            SDL_snprintf(namebuf, sizeof (namebuf), "%s", name);
-            namebuf[sizeof (namebuf) - 1] = '\0';
-            rename_thread(find_thread(NULL), namebuf);
-        #endif
+#elif defined(HAVE_PTHREAD_SETNAME_NP)
+#if defined(__NETBSD__)
+        pthread_setname_np(pthread_self(), "%s", name);
+#else
+        if (pthread_setname_np(pthread_self(), name) == ERANGE) {
+            char namebuf[16]; /* Limited to 16 char */
+            SDL_strlcpy(namebuf, name, sizeof(namebuf));
+            pthread_setname_np(pthread_self(), namebuf);
+        }
+#endif
+#elif defined(HAVE_PTHREAD_SET_NAME_NP)
+        pthread_set_name_np(pthread_self(), name);
+#elif defined(__HAIKU__)
+        /* The docs say the thread name can't be longer than B_OS_NAME_LENGTH. */
+        char namebuf[B_OS_NAME_LENGTH];
+        SDL_strlcpy(namebuf, name, sizeof(namebuf));
+        rename_thread(find_thread(NULL), namebuf);
+#endif
     }
 
-   /* NativeClient does not yet support signals.*/
-#if !defined(__NACL__)
+   /* NativeClient and the PS3 don't support signals.*/
+#if !defined(__NACL__) && !defined(__PS3__)
     /* Mask asynchronous signals for this thread */
     sigemptyset(&mask);
     for (i = 0; sig_list[i]; ++i) {
         sigaddset(&mask, sig_list[i]);
     }
     pthread_sigmask(SIG_BLOCK, &mask, 0);
-#endif /* !__NACL__ */
+#endif /* !__NACL__ && !__PS3__ */
 
 
 #ifdef PTHREAD_CANCEL_ASYNCHRONOUS
@@ -179,28 +193,41 @@ SDL_SYS_SetupThread(const char *name)
 #endif
 }
 
-SDL_threadID
-SDL_ThreadID(void)
+SDL_threadID SDL_ThreadID(void)
 {
-    return ((SDL_threadID) pthread_self());
+    return (SDL_threadID)pthread_self();
 }
 
-#if __LINUX__
-/**
-   \brief Sets the SDL priority (not nice level) for a thread, using setpriority() if appropriate, and RealtimeKit if available.
-   Differs from SDL_LinuxSetThreadPriority in also taking the desired scheduler policy,
-   such as SCHED_OTHER or SCHED_RR.
-
-   \return 0 on success, or -1 on error.
- */
-extern DECLSPEC int SDLCALL SDL_LinuxSetThreadPriorityAndPolicy(Sint64 threadID, int sdlPriority, int schedPolicy);
-#endif
-
-int
-SDL_SYS_SetThreadPriority(SDL_ThreadPriority priority)
+int SDL_SYS_SetThreadPriority(SDL_ThreadPriority priority)
 {
-#if __NACL__ || __RISCOS__
+#if defined(__NACL__) || defined(__RISCOS__) || defined(__OS2__)
     /* FIXME: Setting thread priority does not seem to be supported in NACL */
+    return 0;
+#elif defined(__PS3__)
+    /* PPU thread priorities go from 0 (highest) to 3071 (lowest), and the main
+       thread usually runs at 1000. pthreads on the PS3 are PPU threads, so this
+       sets the priority of the calling thread directly. */
+    sys_ppu_thread_t thread_id;
+    int value;
+
+    switch (priority) {
+    case SDL_THREAD_PRIORITY_LOW:
+        value = 1500;
+        break;
+    case SDL_THREAD_PRIORITY_HIGH:
+        value = 900;
+        break;
+    case SDL_THREAD_PRIORITY_TIME_CRITICAL:
+        value = 500;
+        break;
+    default:
+        value = 1000;
+        break;
+    }
+    if (sys_ppu_thread_get_id(&thread_id) != CELL_OK ||
+        sys_ppu_thread_set_priority(thread_id, value) != CELL_OK) {
+        return SDL_SetError("sys_ppu_thread_set_priority() failed");
+    }
     return 0;
 #else
     struct sched_param sched;
@@ -208,6 +235,7 @@ SDL_SYS_SetThreadPriority(SDL_ThreadPriority priority)
     int pri_policy;
     pthread_t thread = pthread_self();
     const char *policyhint = SDL_GetHint(SDL_HINT_THREAD_PRIORITY_POLICY);
+    const SDL_bool timecritical_realtime_hint = SDL_GetHintBoolean(SDL_HINT_THREAD_FORCE_REALTIME_TIME_CRITICAL, SDL_FALSE);
 
     if (pthread_getschedparam(thread, &policy, &sched) != 0) {
         return SDL_SetError("pthread_getschedparam() failed");
@@ -223,11 +251,21 @@ SDL_SYS_SetThreadPriority(SDL_ThreadPriority priority)
         break;
     case SDL_THREAD_PRIORITY_HIGH:
     case SDL_THREAD_PRIORITY_TIME_CRITICAL:
+#if defined(__MACOSX__) || defined(__IPHONEOS__) || defined(__TVOS__)
+        /* Apple requires SCHED_RR for high priority threads */
         pri_policy = SCHED_RR;
         break;
+#else
+        pri_policy = SCHED_OTHER;
+        break;
+#endif
     default:
         pri_policy = policy;
         break;
+    }
+
+    if (timecritical_realtime_hint && priority == SDL_THREAD_PRIORITY_TIME_CRITICAL) {
+        pri_policy = SCHED_RR;
     }
 
     if (policyhint) {
@@ -246,7 +284,7 @@ SDL_SYS_SetThreadPriority(SDL_ThreadPriority priority)
         policy = pri_policy;
     }
 
-#if __LINUX__
+#ifdef __LINUX__
     {
         pid_t linuxTid = syscall(SYS_gettid);
         return SDL_LinuxSetThreadPriorityAndPolicy(linuxTid, priority, policy);
@@ -285,14 +323,12 @@ SDL_SYS_SetThreadPriority(SDL_ThreadPriority priority)
 #endif /* #if __NACL__ || __RISCOS__ */
 }
 
-void
-SDL_SYS_WaitThread(SDL_Thread * thread)
+void SDL_SYS_WaitThread(SDL_Thread *thread)
 {
     pthread_join(thread->handle, 0);
 }
 
-void
-SDL_SYS_DetachThread(SDL_Thread * thread)
+void SDL_SYS_DetachThread(SDL_Thread *thread)
 {
     pthread_detach(thread->handle);
 }

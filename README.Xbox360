@@ -1,0 +1,76 @@
+SDL2 for the Xbox 360
+---------------------
+
+SDL 2.32.10 for the Xbox 360 (XDK). Uses SDLx360 (the SDL 1.2 port) as a
+reference. See README.PS3 for the PlayStation 3 side and LICENSE.TXT for the
+licenses covering this work.
+
+
+Build instructions:
+
+- Install Microsoft Visual Studio 2010 and the Xbox 360 SDK (XDK).
+- Open Xbox360/SDL.sln
+- Build. All six XDK configurations (Debug, Release, Release_LTCG, Profile,
+  Profile_FastCap, CodeAnalysis) are supported.
+
+Xbox360/testsdl is a small test program (video, renderer, render targets,
+YUV textures, audio, controllers, threads) that also shows what an
+application needs to link. Its log goes to the debugger output.
+
+
+Linking an application:
+
+SDL.lib plus xapilib.lib, d3d9.lib, xgraphics.lib, xboxkrnl.lib, xaudio2.lib
+and xmcore.lib (the "d" variants for debug builds). SDL_net also needs
+xnet.lib. SDL_image, SDL_mixer, SDL_net and SDL_ttf need their own libraries
+and the dependency libraries they were built with.
+
+Applications provide their own main() (SDL doesn't redefine it on the
+Xbox 360), and include SDL.h with ../include in the include path.
+
+
+Implementation notes:
+
+- The platform is detected from the compiler (_XBOX_VER and _M_PPC); the SDL
+  sources use __XBOX360__. __WIN32__ is also defined, as the XDK provides a
+  subset of Win32, so the Windows file, timer, thread and loadso code is
+  used, minus the parts that only exist on desktop Windows.
+- Threads: Win32 threads, critical section mutexes, kernel semaphores and
+  SDL's generic condition variable. Atomics use the Interlocked intrinsics
+  with lwsync barriers, since on the Xbox 360 they don't imply a barrier.
+- Video: one fullscreen window at 1280x720 on HD widescreen displays (1024x768
+  on HD 4:3, 848x480 or 640x480 on SD); the hardware scaler handles the
+  output resolution. Opening the guide sends focus lost/gained events.
+  SDL_GetWindowSurface()/SDL_UpdateWindowSurface() go through the renderer.
+- Rendering: Direct3D 9 with the vertex and pixel shaders in
+  src/render/xbox360/shaders (the GPU has no fixed function pipeline). Run
+  build_shaders.bat there after changing them. Supports blend modes,
+  geometry, render targets and YV12/IYUV textures. Render targets use EDRAM;
+  their contents are resolved into textures and restored when the target
+  changes, so they behave like on other platforms. Render targets have to
+  fit in EDRAM (10 MB, e.g. up to about 1600x1600).
+- Audio: XAudio2, 16-bit or float PCM at any rate (XAudio2 resamples to
+  the console's 48 kHz).
+- Controllers: XInput, up to 4 with hotplug and rumble, same raw layout as
+  SDL's Windows XInput driver (the player number matches the ring of light).
+  The guide button is reserved by the system.
+- Keyboard: USB keyboards and the chatpad, including text input events.
+- SDL_net uses XNet. It bypasses Xbox Live security, which only works on
+  development kits.
+- SDL_mixer looks for the Timidity patches in game:\timidity (timidity.cfg),
+  or set TIMIDITY_CFG.
+
+
+Not supported:
+
+- Mouse (only available through the devkit's debug channel).
+- Filesystem paths (SDL_GetBasePath/SDL_GetPrefPath); use game:\ and the
+  XContent APIs directly.
+- Haptic and sensor APIs (controller rumble works through
+  SDL_GameControllerRumble()/SDL_JoystickRumble()).
+
+
+Notes:
+
+- This is work in progress! It compiles and links, but hasn't been tested on
+  hardware yet.

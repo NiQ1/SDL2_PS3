@@ -10,6 +10,10 @@
 
 void INT123_init_layer12(void)
 {
+	int i,j,k,l,len;
+	const int tablen[3] = { 3 , 5 , 9 };
+	unsigned char *itable;
+	unsigned char *tables[3] = { grp_3tab , grp_5tab , grp_9tab };
 	const clreal mulmul[27] =
 	{
 		0.0 , -2.0/3.0 , 2.0/3.0 ,
@@ -19,17 +23,6 @@ void INT123_init_layer12(void)
 		-4.0/5.0 , -2.0/5.0 , 2.0/5.0, 4.0/5.0 ,
 		-8.0/9.0 , -4.0/9.0 , -2.0/9.0 , 2.0/9.0 , 4.0/9.0 , 8.0/9.0
 	};
-	// void INT123_init_layer12_stuff()
-	// real* INT123_init_layer12_table()
-	for(int k=0;k<27;k++)
-	{
-		int i,j;
-		clreal *table = layer12_table[k];
-		for(j=3,i=0;i<63;i++,j--)
-			*table++ = mulmul[k] * POW(2.0,(clreal) j / 3.0);
-		*table++ = 0.0;
-	}
-
 	// void INT123_init_layer12()
 	const unsigned char base[3][9] =
 	{
@@ -37,10 +30,17 @@ void INT123_init_layer12(void)
 		{ 17, 18, 0 , 19, 20 , } ,
 		{ 21, 1, 22, 23, 0, 24, 25, 2, 26 }
 	};
-	int i,j,k,l,len;
-	const int tablen[3] = { 3 , 5 , 9 };
-	unsigned char *itable;
-	unsigned char *tables[3] = { grp_3tab , grp_5tab , grp_9tab };
+
+	// void INT123_init_layer12_stuff()
+	// real* INT123_init_layer12_table()
+	for(k=0;k<27;k++)
+	{
+		int i,j;
+		clreal *table = layer12_table[k];
+		for(j=3,i=0;i<63;i++,j--)
+			*table++ = mulmul[k] * POW(2.0,(clreal) j / 3.0);
+		*table++ = 0.0;
+	}
 
 	for(i=0;i<3;i++)
 	{

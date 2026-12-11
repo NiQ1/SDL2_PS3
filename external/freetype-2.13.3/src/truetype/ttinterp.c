@@ -1584,7 +1584,8 @@
 
     if ( aRange < 1 || aRange > 3 )
     {
-      exc->error = FT_THROW( Bad_Argument );
+      //exc->error = FT_THROW( Bad_Argument );
+	  exc->error = TT_Err_Bad_Argument;
       return FAILURE;
     }
 
@@ -1592,7 +1593,8 @@
 
     if ( !range->base )     /* invalid coderange */
     {
-      exc->error = FT_THROW( Invalid_CodeRange );
+      //exc->error = FT_THROW( Invalid_CodeRange );
+	  exc->error = TT_Err_Invalid_CodeRange;
       return FAILURE;
     }
 
@@ -1602,7 +1604,8 @@
 
     if ( aIP > range->size )
     {
-      exc->error = FT_THROW( Code_Overflow );
+      //exc->error = FT_THROW( Code_Overflow );
+	  exc->error = TT_Err_Code_Overflow;
       return FAILURE;
     }
 
@@ -2594,7 +2597,7 @@
 #define ARRAY_BOUND_ERROR                         \
     do                                            \
     {                                             \
-      exc->error = FT_THROW( Invalid_Reference ); \
+      exc->error = TT_Err_Invalid_Reference;      \
       return;                                     \
     } while (0)
 
@@ -2893,7 +2896,8 @@
            FT_Long*        args )
   {
     if ( args[1] == 0 )
-      exc->error = FT_THROW( Divide_By_Zero );
+      //exc->error = FT_THROW( Divide_By_Zero );
+	  exc->error = TT_Err_Divide_By_Zero;
     else
       args[0] = FT_MulDiv_No_Round( args[0], 64L, args[1] );
   }
@@ -3129,7 +3133,8 @@
   static void
   Ins_DEBUG( TT_ExecContext  exc )
   {
-    exc->error = FT_THROW( Debug_OpCode );
+    //exc->error = FT_THROW( Debug_OpCode );
+	exc->error = TT_Err_Debug_OpCode;
   }
 
 
@@ -3207,7 +3212,8 @@
     if ( L <= 0 || L > exc->args )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
     }
     else
     {
@@ -3240,7 +3246,8 @@
     if ( L <= 0 || L > exc->args )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       args[0] = 0;
     }
     else
@@ -3288,7 +3295,8 @@
              FT_Long*        args )
   {
     if ( args[0] < 0 )
-      exc->error = FT_THROW( Bad_Argument );
+      //exc->error = FT_THROW( Bad_Argument );
+	  exc->error = TT_Err_Bad_Argument;
     else
     {
       /* we heuristically limit the number of loops to 16 bits */
@@ -3319,7 +3327,8 @@
     }
 
   Fail_Overflow:
-    exc->error = FT_THROW( Code_Overflow );
+    //exc->error = FT_THROW( Code_Overflow );
+	exc->error = TT_Err_Code_Overflow;
     return FAILURE;
   }
 
@@ -3426,7 +3435,8 @@
   {
     if ( args[0] == 0 && exc->args == 0 )
     {
-      exc->error = FT_THROW( Bad_Argument );
+      //exc->error = FT_THROW( Bad_Argument );
+	  exc->error = TT_Err_Bad_Argument;
       return;
     }
 
@@ -3435,7 +3445,8 @@
          ( exc->callTop > 0                                    &&
            exc->IP > exc->callStack[exc->callTop - 1].Def->end ) )
     {
-      exc->error = FT_THROW( Bad_Argument );
+      //exc->error = FT_THROW( Bad_Argument );
+	  exc->error = TT_Err_Bad_Argument;
       return;
     }
 
@@ -3444,7 +3455,8 @@
     if ( args[0] < 0 )
     {
       if ( ++exc->neg_jump_counter > exc->neg_jump_counter_max )
-        exc->error = FT_THROW( Execution_Too_Long );
+        //exc->error = FT_THROW( Execution_Too_Long );
+		exc->error = TT_Err_Execution_Too_Long;
     }
   }
 
@@ -3504,7 +3516,8 @@
     /* FDEF is only allowed in `prep' or `fpgm' */
     if ( exc->iniRange == tt_coderange_glyph )
     {
-      exc->error = FT_THROW( DEF_In_Glyf_Bytecode );
+      //exc->error = FT_THROW( DEF_In_Glyf_Bytecode );
+	  exc->error = TT_Err_DEF_In_Glyf_Bytecode;
       return;
     }
 
@@ -3526,7 +3539,8 @@
       /* check that there is enough room for new functions */
       if ( exc->numFDefs >= exc->maxFDefs )
       {
-        exc->error = FT_THROW( Too_Many_Function_Defs );
+        //exc->error = FT_THROW( Too_Many_Function_Defs );
+		exc->error = TT_Err_Too_Many_Function_Defs;
         return;
       }
       exc->numFDefs++;
@@ -3536,7 +3550,8 @@
     /* func # must be within unsigned 16-bit integer */
     if ( n > 0xFFFFU )
     {
-      exc->error = FT_THROW( Too_Many_Function_Defs );
+      //exc->error = FT_THROW( Too_Many_Function_Defs );
+	  exc->error = TT_Err_Too_Many_Function_Defs;
       return;
     }
 
@@ -3557,7 +3572,8 @@
       {
       case 0x89:    /* IDEF */
       case 0x2C:    /* FDEF */
-        exc->error = FT_THROW( Nested_DEFS );
+        //exc->error = FT_THROW( Nested_DEFS );
+		exc->error = TT_Err_Nested_DEFS;
         return;
 
       case 0x2D:   /* ENDF */
@@ -3582,7 +3598,8 @@
 
     if ( exc->callTop <= 0 )     /* We encountered an ENDF without a call */
     {
-      exc->error = FT_THROW( ENDF_In_Exec_Stream );
+      //exc->error = FT_THROW( ENDF_In_Exec_Stream );
+	  exc->error = TT_Err_ENDF_In_Exec_Stream;
       return;
     }
 
@@ -3670,7 +3687,8 @@
     /* check the call stack */
     if ( exc->callTop >= exc->callSize )
     {
-      exc->error = FT_THROW( Stack_Overflow );
+      //exc->error = FT_THROW( Stack_Overflow );
+	  exc->error = TT_Err_Stack_Overflow;
       return;
     }
 
@@ -3690,7 +3708,8 @@
     return;
 
   Fail:
-    exc->error = FT_THROW( Invalid_Reference );
+    //exc->error = FT_THROW( Invalid_Reference );
+	exc->error = TT_Err_Invalid_Reference;
   }
 
 
@@ -3747,7 +3766,8 @@
     /* check stack */
     if ( exc->callTop >= exc->callSize )
     {
-      exc->error = FT_THROW( Stack_Overflow );
+      //exc->error = FT_THROW( Stack_Overflow );
+	  exc->error = TT_Err_Stack_Overflow;
       return;
     }
 
@@ -3768,13 +3788,15 @@
 
       exc->loopcall_counter += (FT_ULong)args[0];
       if ( exc->loopcall_counter > exc->loopcall_counter_max )
-        exc->error = FT_THROW( Execution_Too_Long );
+        //exc->error = FT_THROW( Execution_Too_Long );
+		exc->error = TT_Err_Execution_Too_Long;
     }
 
     return;
 
   Fail:
-    exc->error = FT_THROW( Invalid_Reference );
+    //exc->error = FT_THROW( Invalid_Reference );
+	exc->error = TT_Err_Invalid_Reference;
   }
 
 
@@ -3795,7 +3817,8 @@
     /* we enable IDEF only in `prep' or `fpgm' */
     if ( exc->iniRange == tt_coderange_glyph )
     {
-      exc->error = FT_THROW( DEF_In_Glyf_Bytecode );
+      //exc->error = FT_THROW( DEF_In_Glyf_Bytecode );
+	  exc->error = TT_Err_DEF_In_Glyf_Bytecode;
       return;
     }
 
@@ -3813,7 +3836,8 @@
       /* check that there is enough room for a new instruction */
       if ( exc->numIDefs >= exc->maxIDefs )
       {
-        exc->error = FT_THROW( Too_Many_Instruction_Defs );
+        //exc->error = FT_THROW( Too_Many_Instruction_Defs );
+		exc->error = TT_Err_Too_Many_Instruction_Defs;
         return;
       }
       exc->numIDefs++;
@@ -3822,7 +3846,8 @@
     /* opcode must be unsigned 8-bit integer */
     if ( 0 > args[0] || args[0] > 0x00FF )
     {
-      exc->error = FT_THROW( Too_Many_Instruction_Defs );
+      //exc->error = FT_THROW( Too_Many_Instruction_Defs );
+	  exc->error = TT_Err_Too_Many_Instruction_Defs;
       return;
     }
 
@@ -3843,7 +3868,8 @@
       {
       case 0x89:   /* IDEF */
       case 0x2C:   /* FDEF */
-        exc->error = FT_THROW( Nested_DEFS );
+        //exc->error = FT_THROW( Nested_DEFS );
+		exc->error = TT_Err_Nested_DEFS;
         return;
       case 0x2D:   /* ENDF */
         def->end = exc->IP;
@@ -3877,7 +3903,8 @@
 
     if ( BOUNDS( L, exc->stackSize + 1 - exc->top ) )
     {
-      exc->error = FT_THROW( Stack_Overflow );
+      //exc->error = FT_THROW( Stack_Overflow );
+	  exc->error = TT_Err_Stack_Overflow;
       return;
     }
 
@@ -3905,7 +3932,8 @@
 
     if ( BOUNDS( L, exc->stackSize + 1 - exc->top ) )
     {
-      exc->error = FT_THROW( Stack_Overflow );
+      //exc->error = FT_THROW( Stack_Overflow );
+	  exc->error = TT_Err_Stack_Overflow;
       return;
     }
 
@@ -3936,7 +3964,8 @@
 
     if ( BOUNDS( L, exc->stackSize + 1 - exc->top ) )
     {
-      exc->error = FT_THROW( Stack_Overflow );
+      //exc->error = FT_THROW( Stack_Overflow );
+	  exc->error = TT_Err_Stack_Overflow;
       return;
     }
 
@@ -3962,7 +3991,8 @@
 
     if ( BOUNDS( L, exc->stackSize + 1 - exc->top ) )
     {
-      exc->error = FT_THROW( Stack_Overflow );
+      //exc->error = FT_THROW( Stack_Overflow );
+	  exc->error = TT_Err_Stack_Overflow;
       return;
     }
 
@@ -3999,7 +4029,8 @@
          BOUNDS( aIdx2, exc->zp1.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return FAILURE;
     }
 
@@ -4377,7 +4408,8 @@
            FT_Long*        args )
   {
     if ( (FT_ULong)args[0] > 6UL )
-      exc->error = FT_THROW( Bad_Argument );
+      //exc->error = FT_THROW( Bad_Argument );
+	  exc->error = TT_Err_Bad_Argument;
     else
       exc->GS.delta_shift = (FT_UShort)args[0];
   }
@@ -4521,7 +4553,8 @@
     if ( BOUNDSL( L, exc->zp2.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       R = 0;
     }
     else
@@ -4559,7 +4592,8 @@
     if ( BOUNDS( L, exc->zp2.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -4604,7 +4638,8 @@
          BOUNDS( K, exc->zp1.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       D = 0;
     }
     else
@@ -4676,7 +4711,8 @@
          BOUNDS( p1, exc->zp2.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -4758,7 +4794,8 @@
 
     default:
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -4788,7 +4825,8 @@
 
     default:
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -4818,7 +4856,8 @@
 
     default:
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -4848,7 +4887,8 @@
 
     default:
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -4882,7 +4922,8 @@
     if ( K < 1 || K > 3 )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -4895,7 +4936,8 @@
       if ( L != Kf )
       {
         if ( exc->pedantic_hinting )
-          exc->error = FT_THROW( Invalid_Reference );
+          //exc->error = FT_THROW( Invalid_Reference );
+		  exc->error = TT_Err_Invalid_Reference;
         return;
       }
     }
@@ -4919,7 +4961,8 @@
 #endif
     }
     else if ( exc->pedantic_hinting )
-      exc->error = FT_THROW( Invalid_Reference );
+      //exc->error = FT_THROW( Invalid_Reference );
+	  exc->error = TT_Err_Invalid_Reference;
   }
 
 
@@ -5016,7 +5059,8 @@
     if ( exc->top < exc->GS.loop )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Too_Few_Arguments );
+        //exc->error = FT_THROW( Too_Few_Arguments );
+		exc->error = TT_Err_Too_Few_Arguments;
       goto Fail;
     }
 
@@ -5030,7 +5074,8 @@
       {
         if ( exc->pedantic_hinting )
         {
-          exc->error = FT_THROW( Invalid_Reference );
+          //exc->error = FT_THROW( Invalid_Reference );
+		  exc->error = TT_Err_Invalid_Reference;
           return;
         }
       }
@@ -5075,7 +5120,8 @@
          BOUNDS( L, exc->pts.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -5113,7 +5159,8 @@
          BOUNDS( L, exc->pts.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -5148,7 +5195,8 @@
     if ( BOUNDS( p, zp.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       *refp = 0;
       return FAILURE;
     }
@@ -5220,7 +5268,8 @@
     if ( exc->top < exc->GS.loop )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       goto Fail;
     }
 
@@ -5236,7 +5285,8 @@
       {
         if ( exc->pedantic_hinting )
         {
-          exc->error = FT_THROW( Invalid_Reference );
+          //exc->error = FT_THROW( Invalid_Reference );
+		  exc->error = TT_Err_Invalid_Reference;
           return;
         }
       }
@@ -5280,7 +5330,8 @@
     if ( BOUNDS( contour, bounds ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -5327,7 +5378,8 @@
     if ( BOUNDS( args[0], 2 ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -5377,7 +5429,8 @@
     if ( exc->top < exc->GS.loop + 1 )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       goto Fail;
     }
 
@@ -5394,7 +5447,8 @@
       {
         if ( exc->pedantic_hinting )
         {
-          exc->error = FT_THROW( Invalid_Reference );
+          //exc->error = FT_THROW( Invalid_Reference );
+		  exc->error = TT_Err_Invalid_Reference;
           return;
         }
       }
@@ -5447,7 +5501,8 @@
          BOUNDS( exc->GS.rp0, exc->zp0.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -5495,7 +5550,8 @@
     if ( BOUNDS( point, exc->zp0.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -5537,7 +5593,8 @@
          BOUNDSL( cvtEntry, exc->cvtSize )      )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       goto Fail;
     }
 
@@ -5618,7 +5675,8 @@
          BOUNDS( exc->GS.rp0, exc->zp0.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       goto Fail;
     }
 
@@ -5750,7 +5808,8 @@
          BOUNDS( exc->GS.rp0, exc->zp0.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       goto Fail;
     }
 
@@ -5887,7 +5946,8 @@
          BOUNDS( exc->GS.rp0, exc->zp0.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       goto Fail;
     }
 
@@ -5901,7 +5961,8 @@
       {
         if ( exc->pedantic_hinting )
         {
-          exc->error = FT_THROW( Invalid_Reference );
+          //exc->error = FT_THROW( Invalid_Reference );
+		  exc->error = TT_Err_Invalid_Reference;
           return;
         }
       }
@@ -5961,7 +6022,8 @@
          BOUNDS( point, exc->zp2.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -6039,7 +6101,8 @@
          BOUNDS( p2, exc->zp0.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -6071,7 +6134,8 @@
     if ( exc->top < exc->GS.loop )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       goto Fail;
     }
 
@@ -6087,7 +6151,8 @@
     if ( BOUNDS( exc->GS.rp1, exc->zp0.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       goto Fail;
     }
 
@@ -6143,7 +6208,8 @@
       {
         if ( exc->pedantic_hinting )
         {
-          exc->error = FT_THROW( Invalid_Reference );
+          //exc->error = FT_THROW( Invalid_Reference );
+		  exc->error = TT_Err_Invalid_Reference;
           return;
         }
         continue;
@@ -6229,7 +6295,8 @@
     if ( BOUNDS( point, exc->zp0.n_points ) )
     {
       if ( exc->pedantic_hinting )
-        exc->error = FT_THROW( Invalid_Reference );
+        //exc->error = FT_THROW( Invalid_Reference );
+		exc->error = TT_Err_Invalid_Reference;
       return;
     }
 
@@ -6522,7 +6589,8 @@
       if ( exc->args < 2 )
       {
         if ( exc->pedantic_hinting )
-          exc->error = FT_THROW( Too_Few_Arguments );
+          //exc->error = FT_THROW( Too_Few_Arguments );
+		  exc->error = TT_Err_Too_Few_Arguments;
         exc->args = 0;
         goto Fail;
       }
@@ -6584,7 +6652,8 @@
       }
       else
         if ( exc->pedantic_hinting )
-          exc->error = FT_THROW( Invalid_Reference );
+          //exc->error = FT_THROW( Invalid_Reference );
+		  exc->error = TT_Err_Invalid_Reference;
     }
 
   Fail:
@@ -6615,7 +6684,8 @@
       if ( exc->args < 2 )
       {
         if ( exc->pedantic_hinting )
-          exc->error = FT_THROW( Too_Few_Arguments );
+          //exc->error = FT_THROW( Too_Few_Arguments );
+		  exc->error = TT_Err_Too_Few_Arguments;
         exc->args = 0;
         goto Fail;
       }
@@ -6629,7 +6699,8 @@
       {
         if ( exc->pedantic_hinting )
         {
-          exc->error = FT_THROW( Invalid_Reference );
+          //exc->error = FT_THROW( Invalid_Reference );
+		  exc->error = TT_Err_Invalid_Reference;
           return;
         }
       }
@@ -6819,7 +6890,8 @@
 
     if ( BOUNDS( num_axes, exc->stackSize + 1 - exc->top ) )
     {
-      exc->error = FT_THROW( Stack_Overflow );
+      //exc->error = FT_THROW( Stack_Overflow );
+	  exc->error = TT_Err_Stack_Overflow;
       return;
     }
 
@@ -6870,7 +6942,8 @@
 
         if ( exc->callTop >= exc->callSize )
         {
-          exc->error = FT_THROW( Stack_Overflow );
+          //exc->error = FT_THROW( Stack_Overflow );
+		  exc->error = TT_Err_Stack_Overflow;
           return;
         }
 
@@ -6888,7 +6961,8 @@
       }
     }
 
-    exc->error = FT_THROW( Invalid_Opcode );
+    //exc->error = FT_THROW( Invalid_Opcode );
+	exc->error = TT_Err_Invalid_Opcode;
   }
 
 
@@ -7061,7 +7135,8 @@
       {
         if ( exc->pedantic_hinting )
         {
-          exc->error = FT_THROW( Too_Few_Arguments );
+          //exc->error = FT_THROW( Too_Few_Arguments );
+		  exc->error = TT_Err_Too_Few_Arguments;
           goto LErrorLabel_;
         }
 
@@ -7092,7 +7167,8 @@
       /* statement.                                                     */
       if ( exc->new_top > exc->stackSize )
       {
-        exc->error = FT_THROW( Stack_Overflow );
+        //exc->error = FT_THROW( Stack_Overflow );
+		exc->error = TT_Err_Stack_Overflow;
         goto LErrorLabel_;
       }
 
@@ -7643,7 +7719,7 @@
         switch ( exc->error )
         {
           /* looking for redefined instructions */
-        case FT_ERR( Invalid_Opcode ):
+        case TT_Err_Invalid_Opcode:
           {
             TT_DefRecord*  def   = exc->IDefs;
             TT_DefRecord*  limit = FT_OFFSET( def, exc->numIDefs );
@@ -7658,7 +7734,8 @@
 
                 if ( exc->callTop >= exc->callSize )
                 {
-                  exc->error = FT_THROW( Invalid_Reference );
+                  //exc->error = FT_THROW( Invalid_Reference );
+				  exc->error = TT_Err_Invalid_Reference;
                   goto LErrorLabel_;
                 }
 
@@ -7679,7 +7756,8 @@
             }
           }
 
-          exc->error = FT_THROW( Invalid_Opcode );
+          //exc->error = FT_THROW( Invalid_Opcode );
+		  exc->error = TT_Err_Invalid_Opcode;
           goto LErrorLabel_;
 
 #if 0
@@ -7706,7 +7784,8 @@
       /* run this program for too long (e.g. infinite loops). */
       if ( ++ins_counter > TT_CONFIG_OPTION_MAX_RUNNABLE_OPCODES )
       {
-        exc->error = FT_THROW( Execution_Too_Long );
+        //exc->error = FT_THROW( Execution_Too_Long );
+		exc->error = TT_Err_Execution_Too_Long;
         goto LErrorLabel_;
       }
 
@@ -7715,7 +7794,8 @@
       {
         if ( exc->callTop > 0 )
         {
-          exc->error = FT_THROW( Code_Overflow );
+          //exc->error = FT_THROW( Code_Overflow );
+		  exc->error = TT_Err_Code_Overflow;
           goto LErrorLabel_;
         }
         else
@@ -7731,7 +7811,8 @@
     return FT_Err_Ok;
 
   LErrorCodeOverflow_:
-    exc->error = FT_THROW( Code_Overflow );
+    //exc->error = FT_THROW( Code_Overflow );
+	exc->error = TT_Err_Code_Overflow;
 
   LErrorLabel_:
     if ( exc->error && !exc->instruction_trap )

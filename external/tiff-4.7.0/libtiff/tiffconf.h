@@ -16,7 +16,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#ifndef _WIN32
 #include <inttypes.h>
+#endif
 
 
 /* Signed 16-bit type */
@@ -44,6 +46,10 @@
 #define TIFF_UINT8_T uint8_t
 
 /* Signed size type */
+#if defined(_XBOX) || defined(XBOX_360)
+#include <basetsd.h>
+#define ssize_t SSIZE_T
+#endif
 #define TIFF_SSIZE_T ssize_t
 
 /* Compatibility stuff. */

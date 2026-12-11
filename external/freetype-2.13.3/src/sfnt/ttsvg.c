@@ -127,7 +127,8 @@
     return FT_Err_Ok;
 
   InvalidTable:
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = SFNT_Err_Invalid_Table;
 
   NoSVG:
     FT_FRAME_RELEASE( table );
@@ -221,7 +222,8 @@
     /* search algorithm */
     if ( num_entries == 0 )
     {
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = SFNT_Err_Invalid_Table;
       return error;
     }
 
@@ -231,7 +233,8 @@
     if ( ( compare_svg_doc( start_doc, glyph_index ) == -1 ) ||
          ( compare_svg_doc( end_doc, glyph_index ) == 1 )    )
     {
-      error = FT_THROW( Invalid_Glyph_Index );
+      //error = FT_THROW( Invalid_Glyph_Index );
+	  error = SFNT_Err_Invalid_Glyph_Index;
       return error;
     }
 
@@ -262,7 +265,8 @@
     if ( found != TRUE )
     {
       FT_TRACE5(( "SVG glyph not found\n" ));
-      error = FT_THROW( Invalid_Glyph_Index );
+      //error = FT_THROW( Invalid_Glyph_Index );
+	  error = SFNT_Err_Invalid_Glyph_Index;
     }
     else
     {
@@ -315,7 +319,8 @@
     if ( doc_offset > doc_limit              ||
          doc_length > doc_limit - doc_offset )
     {
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = SFNT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -357,7 +362,8 @@
       if ( error )
       {
         FT_FREE( uncomp_buffer );
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = SFNT_Err_Invalid_Table;
         goto Exit;
       }
 

@@ -8,7 +8,8 @@
 #include <sys/memory.h>
 #include <sys/timer.h>
 
-#include "../../video/ps3/SDL_PS3_heap.h"
+#include "SDL_PS3_heap.h"
+#include "SDL_PS3_mm.h"
 
 #define SAFE_AREA			4096
 
@@ -18,7 +19,7 @@ static CellGcmConfig __rsx_config;
 static heap_cntrl __rsx_heap;
 static uint32_t __rsxheap_initialized = 0;
 
-int64_t rsxHeapInit()
+int rsxHeapInit(void)
 {
 	if(!__rsxheap_initialized) {
 		void *heapBuffer;
@@ -60,9 +61,8 @@ void rsxResetCommandBuffer(CellGcmContextData *context)
 	uint32_t offset = 0x1000;			// init state offset;
 	cellGcmSetJumpCommand(context,offset);
 
-	// __sync();
-
 	CellGcmControl volatile *ctrl = cellGcmGetControlRegister();
+	__asm__ volatile ("sync" : : : "memory"); /* make the commands visible to the RSX */
 	ctrl->put = offset;
 	while(ctrl->get!=offset) sys_timer_usleep(30);
 }
@@ -71,9 +71,9 @@ void rsxFlushBuffer(CellGcmContextData *context)
 {
 	uint32_t offset = 0;
 	CellGcmControl volatile *ctrl = cellGcmGetControlRegister();
-	
-	// __sync();
+
 	cellGcmAddressToOffset(context->current,&offset);
+	__asm__ volatile ("sync" : : : "memory"); /* make the commands visible to the RSX */
 	ctrl->put = offset;
 }
 

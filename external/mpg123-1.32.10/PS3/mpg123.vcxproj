@@ -60,6 +60,8 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="..\src\audio.h" />
+    <ClInclude Include="..\src\common.h" />
     <ClInclude Include="..\src\common\abi_align.h" />
     <ClInclude Include="..\src\common\debug.h" />
     <ClInclude Include="..\src\common\sample.h" />
@@ -68,6 +70,11 @@
     <ClInclude Include="..\src\compat\compat.h" />
     <ClInclude Include="..\src\compat\wpathconv.h" />
     <ClInclude Include="..\src\config.h" />
+    <ClInclude Include="..\src\config_ps3.h" />
+    <ClInclude Include="..\src\filters.h" />
+    <ClInclude Include="..\src\genre.h" />
+    <ClInclude Include="..\src\getlopt.h" />
+    <ClInclude Include="..\src\httpget.h" />
     <ClInclude Include="..\src\include\fmt123.h" />
     <ClInclude Include="..\src\include\mpg123.h" />
     <ClInclude Include="..\src\include\out123.h" />
@@ -107,12 +114,23 @@
     <ClInclude Include="..\src\libmpg123\synth_mono.h" />
     <ClInclude Include="..\src\libmpg123\synth_ntom.h" />
     <ClInclude Include="..\src\libmpg123\synth_sse3d.h" />
+    <ClInclude Include="..\src\local.h" />
+    <ClInclude Include="..\src\metaprint.h" />
+    <ClInclude Include="..\src\mpg123app.h" />
+    <ClInclude Include="..\src\net123.h" />
+    <ClInclude Include="..\src\playlist.h" />
+    <ClInclude Include="..\src\resolver.h" />
+    <ClInclude Include="..\src\streamdump.h" />
+    <ClInclude Include="..\src\sysutil.h" />
+    <ClInclude Include="..\src\term.h" />
+    <ClInclude Include="..\src\terms.h" />
+    <ClInclude Include="..\src\version.h" />
+    <ClInclude Include="..\src\win32_support.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\src\compat\compat.c" />
     <ClCompile Include="..\src\compat\compat_dl.c" />
     <ClCompile Include="..\src\compat\compat_str.c" />
-    <ClCompile Include="..\src\libmpg123\calctables.c" />
     <ClCompile Include="..\src\libmpg123\dct64.c" />
     <ClCompile Include="..\src\libmpg123\dither.c" />
     <ClCompile Include="..\src\libmpg123\equalizer.c" />

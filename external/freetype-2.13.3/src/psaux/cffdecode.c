@@ -2373,7 +2373,8 @@
       if ( fd_index >= cff->num_subfonts )
       {
         FT_TRACE4(( "cff_decoder_prepare: invalid CID subfont index\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CF2_Err_Invalid_File_Format;
         goto Exit;
       }
 

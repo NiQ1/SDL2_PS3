@@ -147,7 +147,8 @@
         goto Exit;
     }
     else
-      error = FT_THROW( Table_Missing );
+      //error = FT_THROW( Table_Missing );
+	  error = SFNT_Err_Table_Missing;
 
   Exit:
     return error;
@@ -261,7 +262,8 @@
         {
           FT_TRACE2(( "check_table_dir:"
                       " `head' or `bhed' table too small\n" ));
-          error = FT_THROW( Table_Missing );
+          //error = FT_THROW( Table_Missing );
+		  error = SFNT_Err_Table_Missing;
           goto Exit;
         }
 
@@ -287,7 +289,8 @@
     if ( !valid_entries )
     {
       FT_TRACE2(( "check_table_dir: no valid tables found\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = SFNT_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -305,7 +308,8 @@
 #else
       FT_TRACE2(( " neither `head' nor `sing' table found\n" ));
 #endif
-      error = FT_THROW( Table_Missing );
+      //error = FT_THROW( Table_Missing );
+	  error = SFNT_Err_Table_Missing;
     }
 
   Exit:
@@ -400,7 +404,8 @@
       if ( !valid_entries )
       {
         FT_TRACE2(( "tt_face_load_font_dir: no valid tables found\n" ));
-        error = FT_THROW( Unknown_File_Format );
+        //error = FT_THROW( Unknown_File_Format );
+		error = SFNT_Err_Unknown_File_Format;
         goto Exit;
       }
     }
@@ -507,7 +512,8 @@
     if ( !valid_entries )
     {
       FT_TRACE2(( "tt_face_load_font_dir: no valid tables found\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = SFNT_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -583,7 +589,8 @@
       table = tt_face_lookup_table( face, tag );
       if ( !table )
       {
-        error = FT_THROW( Table_Missing );
+        //error = FT_THROW( Table_Missing );
+		error = SFNT_Err_Table_Missing;
         goto Exit;
       }
 
@@ -910,7 +917,8 @@
     if ( storage_start > storage_limit )
     {
       FT_ERROR(( "tt_face_load_name: invalid `name' table\n" ));
-      error = FT_THROW( Name_Table_Missing );
+      //error = FT_THROW( Name_Table_Missing );
+	  error = SFNT_Err_Name_Table_Missing;
       goto Exit;
     }
 
@@ -1338,7 +1346,8 @@
          post->FormatType != 0x00025000L &&
          post->FormatType != 0x00020000L &&
          post->FormatType != 0x00010000L )
-      return FT_THROW( Invalid_Post_Table_Format );
+      //return FT_THROW( Invalid_Post_Table_Format );
+	  return SFNT_Err_Invalid_Post_Table_Format;
 
     /* we don't load the glyph names, we do that in another */
     /* module (ttpost).                                     */
@@ -1460,7 +1469,8 @@
     if ( face->gasp.version >= 2 )
     {
       face->gasp.numRanges = 0;
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = SFNT_Err_Invalid_Table;
       goto Exit;
     }
 

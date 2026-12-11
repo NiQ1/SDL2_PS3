@@ -170,7 +170,8 @@
     if ( ft_memcmp( stream->cursor, "%!PS-TrueTypeFont", 17 ) != 0 )
     {
       FT_TRACE2(( "  not a Type42 font\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = T42_Err_Unknown_File_Format;
     }
 
     FT_FRAME_EXIT();
@@ -258,7 +259,8 @@
 
     if ( result < 6 )
     {
-      parser->root.error = FT_THROW( Invalid_File_Format );
+      //parser->root.error = FT_THROW( Invalid_File_Format );
+	  parser->root.error = T42_Err_Invalid_File_Format;
       return;
     }
 
@@ -267,7 +269,8 @@
     if ( temp_scale == 0 )
     {
       FT_ERROR(( "t42_parse_font_matrix: invalid font matrix\n" ));
-      parser->root.error = FT_THROW( Invalid_File_Format );
+      //parser->root.error = FT_THROW( Invalid_File_Format );
+	  parser->root.error = T42_Err_Invalid_File_Format;
       return;
     }
 
@@ -290,7 +293,8 @@
     if ( !FT_Matrix_Check( matrix ) )
     {
       FT_ERROR(( "t42_parse_font_matrix: invalid font matrix\n" ));
-      parser->root.error = FT_THROW( Invalid_File_Format );
+      //parser->root.error = FT_THROW( Invalid_File_Format );
+	  parser->root.error = T42_Err_Invalid_File_Format;
       return;
     }
 
@@ -318,7 +322,8 @@
     if ( cur >= limit )
     {
       FT_ERROR(( "t42_parse_encoding: out of bounds\n" ));
-      parser->root.error = FT_THROW( Invalid_File_Format );
+      //parser->root.error = FT_THROW( Invalid_File_Format );
+	  parser->root.error = T42_Err_Invalid_File_Format;
       return;
     }
 
@@ -349,7 +354,8 @@
       if ( count > 256 )
       {
         FT_ERROR(( "t42_parse_encoding: invalid encoding array size\n" ));
-        parser->root.error = FT_THROW( Invalid_File_Format );
+        //parser->root.error = FT_THROW( Invalid_File_Format );
+		parser->root.error = T42_Err_Invalid_File_Format;
         return;
       }
 
@@ -442,7 +448,8 @@
             /* protect against invalid charcode */
             if ( cur == parser->root.cursor )
             {
-              parser->root.error = FT_THROW( Unknown_File_Format );
+              //parser->root.error = FT_THROW( Unknown_File_Format );
+			  parser->root.error = T42_Err_Unknown_File_Format;
               return;
             }
           }
@@ -483,7 +490,8 @@
             /* type42 specification (it might be an encoding for a CID */
             /* type42 font, however), so we conclude that this font is */
             /* NOT a type42 font.                                      */
-            parser->root.error = FT_THROW( Unknown_File_Format );
+            //parser->root.error = FT_THROW( Unknown_File_Format );
+			parser->root.error = T42_Err_Unknown_File_Format;
             return;
           }
         }
@@ -518,7 +526,8 @@
         t42face->type1.encoding_type = T1_ENCODING_TYPE_ISOLATIN1;
 
       else
-        parser->root.error = FT_ERR( Ignore );
+        //parser->root.error = FT_ERR( Ignore );
+		parser->root.error = T42_Err_Ignore;
     }
   }
 
@@ -576,7 +585,8 @@
     if ( parser->root.cursor >= limit || *parser->root.cursor++ != '[' )
     {
       FT_ERROR(( "t42_parse_sfnts: can't find begin of sfnts vector\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T42_Err_Invalid_File_Format;
       goto Fail;
     }
 
@@ -612,7 +622,8 @@
         {
           FT_ERROR(( "t42_parse_sfnts: "
                      "can't handle mixed binary and hex strings\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = T42_Err_Invalid_File_Format;
           goto Fail;
         }
 
@@ -625,7 +636,8 @@
         if ( !string_size )
         {
           FT_ERROR(( "t42_parse_sfnts: invalid data in sfnts array\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = T42_Err_Invalid_File_Format;
           goto Fail;
         }
         if ( FT_QREALLOC( string_buf, old_string_size, string_size ) )
@@ -648,7 +660,8 @@
         {
           FT_ERROR(( "t42_parse_sfnts: "
                      "can't handle mixed binary and hex strings\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = T42_Err_Invalid_File_Format;
           goto Fail;
         }
 
@@ -656,7 +669,8 @@
         if ( tmp < 0 )
         {
           FT_ERROR(( "t42_parse_sfnts: invalid string size\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = T42_Err_Invalid_File_Format;
           goto Fail;
         }
         else
@@ -671,7 +685,8 @@
         if ( (FT_ULong)( limit - parser->root.cursor ) <= string_size )
         {
           FT_ERROR(( "t42_parse_sfnts: too much binary data\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = T42_Err_Invalid_File_Format;
           goto Fail;
         }
         else
@@ -681,7 +696,8 @@
       if ( !string_buf )
       {
         FT_ERROR(( "t42_parse_sfnts: invalid data in sfnts array\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T42_Err_Invalid_File_Format;
         goto Fail;
       }
 
@@ -693,7 +709,8 @@
       if ( !string_size )
       {
         FT_ERROR(( "t42_parse_sfnts: invalid string\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T42_Err_Invalid_File_Format;
         goto Fail;
       }
 
@@ -731,7 +748,8 @@
             if ( (FT_Long)size < ttf_reserved )
             {
               FT_ERROR(( "t42_parse_sfnts: invalid data in sfnts array\n" ));
-              error = FT_THROW( Invalid_File_Format );
+              //error = FT_THROW( Invalid_File_Format );
+			  error = T42_Err_Invalid_File_Format;
               goto Fail;
             }
 
@@ -772,7 +790,8 @@
               {
                 FT_ERROR(( "t42_parse_sfnts:"
                            " invalid data in sfnts array\n" ));
-                error = FT_THROW( Invalid_File_Format );
+                //error = FT_THROW( Invalid_File_Format );
+				error = T42_Err_Invalid_File_Format;
                 goto Fail;
               }
 
@@ -798,7 +817,8 @@
           if ( ttf_count >= ttf_reserved )
           {
             FT_ERROR(( "t42_parse_sfnts: too much binary data\n" ));
-            error = FT_THROW( Invalid_File_Format );
+            //error = FT_THROW( Invalid_File_Format );
+			error = T42_Err_Invalid_File_Format;
             goto Fail;
           }
           t42face->ttf_data[ttf_count++] = string_buf[n];
@@ -809,7 +829,8 @@
     }
 
     /* if control reaches this point, the format was not valid */
-    error = FT_THROW( Invalid_File_Format );
+    //error = FT_THROW( Invalid_File_Format );
+	error = T42_Err_Invalid_File_Format;
 
   Fail:
     parser->root.error = error;
@@ -852,7 +873,8 @@
     if ( parser->root.cursor >= limit )
     {
       FT_ERROR(( "t42_parse_charstrings: out of bounds\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T42_Err_Invalid_File_Format;
       goto Fail;
     }
 
@@ -864,7 +886,8 @@
       if ( loader->num_glyphs < 0 )
       {
         FT_ERROR(( "t42_parse_encoding: invalid number of glyphs\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T42_Err_Invalid_File_Format;
         goto Fail;
       }
 
@@ -911,14 +934,16 @@
     else
     {
       FT_ERROR(( "t42_parse_charstrings: invalid token\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T42_Err_Invalid_File_Format;
       goto Fail;
     }
 
     if ( parser->root.cursor >= limit )
     {
       FT_ERROR(( "t42_parse_charstrings: out of bounds\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T42_Err_Invalid_File_Format;
       goto Fail;
     }
 
@@ -929,7 +954,8 @@
     {
       FT_ERROR(( "t42_parse_charstrings:"
                  " only one CharStrings array allowed\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T42_Err_Invalid_File_Format;
       goto Fail;
     }
 
@@ -984,7 +1010,8 @@
       if ( parser->root.cursor >= limit )
       {
         FT_ERROR(( "t42_parse_charstrings: out of bounds\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T42_Err_Invalid_File_Format;
         goto Fail;
       }
       if ( parser->root.error )
@@ -999,7 +1026,8 @@
         if ( cur + ( have_literal ? 3 : 2 ) >= limit )
         {
           FT_ERROR(( "t42_parse_charstrings: out of bounds\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = T42_Err_Invalid_File_Format;
           goto Fail;
         }
 
@@ -1035,7 +1063,8 @@
         if ( parser->root.cursor >= limit )
         {
           FT_ERROR(( "t42_parse_charstrings: out of bounds\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = T42_Err_Invalid_File_Format;
           goto Fail;
         }
 
@@ -1058,7 +1087,8 @@
     if ( !notdef_found )
     {
       FT_ERROR(( "t42_parse_charstrings: no /.notdef glyph\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T42_Err_Invalid_File_Format;
       goto Fail;
     }
 

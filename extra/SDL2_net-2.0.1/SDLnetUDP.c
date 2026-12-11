@@ -23,7 +23,9 @@
 
 #include "SDLnetsys.h"
 #include "SDL_net.h"
+#ifdef __PS3__
 #include <sys/select.h>
+#endif
 
 #ifdef __PS3__
 #define select socketselect

@@ -1785,3 +1785,5 @@ int TIFFInitCCITTRLEW(TIFF *tif, int scheme)
         return (0);
 }
 #endif /* CCITT_SUPPORT */
+
+void tif_fax3_dummy() {}

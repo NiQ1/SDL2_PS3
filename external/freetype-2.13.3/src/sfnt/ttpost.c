@@ -174,7 +174,8 @@
 
     if ( (FT_ULong)num_glyphs * 2 > post_len )
     {
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -282,7 +283,8 @@
     if ( num_glyphs > post_len  ||
          num_glyphs > 258 + 128 )
     {
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = SFNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -420,15 +422,18 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return SFNT_Err_Invalid_Face_Handle;
 
     if ( idx >= (FT_UInt)face->max_profile.numGlyphs )
-      return FT_THROW( Invalid_Glyph_Index );
+      //return FT_THROW( Invalid_Glyph_Index );
+	  return SFNT_Err_Invalid_Glyph_Index;
 
 #ifdef FT_CONFIG_OPTION_POSTSCRIPT_NAMES
     psnames = (FT_Service_PsCMaps)face->psnames;
     if ( !psnames )
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return SFNT_Err_Unimplemented_Feature;
 #endif
 
     /* `.notdef' by default */

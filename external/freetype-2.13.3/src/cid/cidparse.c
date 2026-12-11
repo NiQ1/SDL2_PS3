@@ -75,7 +75,8 @@
     if ( FT_FRAME_ENTER( 31 ) )
     {
       FT_TRACE2(( "  not a CID-keyed font\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = CID_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -83,7 +84,8 @@
                      "%!PS-Adobe-3.0 Resource-CIDFont", 31 ) )
     {
       FT_TRACE2(( "  not a CID-keyed font\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = CID_Err_Unknown_File_Format;
     }
 
     FT_FRAME_EXIT();
@@ -164,7 +166,8 @@
             goto Found;
 
           FT_TRACE2(( "cid_parser_new: no `StartData` keyword found\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = CID_Err_Invalid_File_Format;
           goto Exit;
         }
 
@@ -238,7 +241,8 @@
           if ( binary_length < 0 )
           {
             FT_ERROR(( "cid_parser_new: invalid length of hex data\n" ));
-            error = FT_THROW( Invalid_File_Format );
+            //error = FT_THROW( Invalid_File_Format );
+			error = CID_Err_Invalid_File_Format;
           }
           else
             parser->binary_length = (FT_ULong)binary_length;
@@ -268,7 +272,8 @@
                 ft_strncmp( (char*)cur, SFNTS, SFNTS_LEN ) == 0 )
       {
         FT_TRACE2(( "cid_parser_new: cannot handle Type 11 fonts\n" ));
-        error = FT_THROW( Unknown_File_Format );
+        //error = FT_THROW( Unknown_File_Format );
+		error = CID_Err_Unknown_File_Format;
         goto Exit;
       }
 
@@ -280,7 +285,8 @@
     }
 
     FT_TRACE2(( "cid_parser_new: no `StartData` token found\n" ));
-    error = FT_THROW( Invalid_File_Format );
+    //error = FT_THROW( Invalid_File_Format );
+	error = CID_Err_Invalid_File_Format;
 
   Exit:
     return error;

@@ -155,14 +155,16 @@
 
 
     if ( !offset || !length )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return SFNT_Err_Invalid_Argument;
 
     if ( !tag )
       *length = ttface->num_tables;
     else
     {
       if ( idx >= ttface->num_tables )
-        return FT_THROW( Table_Missing );
+        //return FT_THROW( Table_Missing );
+		return SFNT_Err_Table_Missing;
 
       *tag    = ttface->dir_tables[idx].Tag;
       *offset = ttface->dir_tables[idx].Offset;
@@ -1161,7 +1163,8 @@
           *acharset_registry = registry.u.atom;
         }
         else
-          error = FT_THROW( Invalid_Argument );
+          //error = FT_THROW( Invalid_Argument );
+		  error = SFNT_Err_Invalid_Argument;
       }
     }
 

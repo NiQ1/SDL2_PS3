@@ -35,7 +35,8 @@
     FT_Int       s = 0;
 
 
-    error = FT_ERR( Invalid_Argument );
+    //error = FT_ERR( Invalid_Argument );
+	error = FT_Err_Invalid_Argument;
 
     if ( face )
     {
@@ -65,7 +66,7 @@
   FT_Get_CID_Is_Internally_CID_Keyed( FT_Face   face,
                                       FT_Bool  *is_cid )
   {
-    FT_Error  error = FT_ERR( Invalid_Argument );
+    FT_Error  error = FT_Err_Invalid_Argument; // FT_ERR( Invalid_Argument );
     FT_Bool   ic = 0;
 
 
@@ -92,7 +93,7 @@
                                FT_UInt   glyph_index,
                                FT_UInt  *cid )
   {
-    FT_Error  error = FT_ERR( Invalid_Argument );
+    FT_Error  error = FT_Err_Invalid_Argument; // FT_ERR( Invalid_Argument );
     FT_UInt   c = 0;
 
 

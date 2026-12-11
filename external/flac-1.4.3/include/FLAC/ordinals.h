@@ -33,10 +33,18 @@
 #ifndef FLAC__ORDINALS_H
 #define FLAC__ORDINALS_H
 
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+
 /* This of course assumes C99 headers */
 
+#ifdef HAVE_STDINT_H
 #include <stdint.h>
+#endif
+#ifdef HAVE_STDBOOL_H
 #include <stdbool.h>
+#endif
 
 typedef int8_t FLAC__int8;
 typedef uint8_t FLAC__uint8;

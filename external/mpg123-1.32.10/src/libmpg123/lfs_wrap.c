@@ -320,6 +320,7 @@ int attribute_align_arg mpg123_index(mpg123_handle *mh, off_t **offsets, off_t *
 	int64_t largestep;
 	int64_t *largeoffsets;
 	struct wrap_data *whd;
+	size_t i;
 	if(mh == NULL)
 		return MPG123_BAD_HANDLE;
 	if(offsets == NULL || step == NULL || fill == NULL)
@@ -345,7 +346,7 @@ int attribute_align_arg mpg123_index(mpg123_handle *mh, off_t **offsets, off_t *
 		return INT123_set_err(mh, MPG123_OUT_OF_MEM);
 	whd->indextable = *offsets;
 	/* Elaborate conversion of each index value, with overflow check. */
-	for(size_t i=0; i<*fill; ++i)
+	for(i=0; i<*fill; ++i)
 		OFF_CONV(largeoffsets[i], whd->indextable[i], mh);
 	/* If we came that far... there should be a valid copy of the table now. */
 	return MPG123_OK;
@@ -360,6 +361,7 @@ int attribute_align_arg mpg123_set_index(mpg123_handle *mh, off_t *offsets, off_
 	int err;
 	struct wrap_data *whd;
 	int64_t *indextmp;
+	size_t i;
 	if(mh == NULL) return MPG123_BAD_HANDLE;
 
 	whd = wrap_get(mh, 1);
@@ -375,7 +377,7 @@ int attribute_align_arg mpg123_set_index(mpg123_handle *mh, off_t *offsets, off_
 			return INT123_set_err(mh, MPG123_OUT_OF_MEM);
 		whd->set_indextable = indextmp;
 		/* Fill the large-file copy of the provided index, then feed it to mpg123. */
-		for(size_t i=0; i<fill; ++i)
+		for(i=0; i<fill; ++i)
 			indextmp[i] = offsets[i];
 		err = mpg123_set_index64(mh, indextmp, (int64_t)step, fill);
 	}
@@ -738,11 +740,14 @@ static off_t fallback_lseek(int fd, off_t offset, int whence)
 static int internal_read64(void *handle, void *buf, size_t bytes, size_t *got_bytes)
 {
 	int ret = 0;
+	int fd;
+	struct wrap_data* ioh;
+	ptrdiff_t part;
+	size_t got = 0;
 	if(!handle || (!buf && bytes))
 		return -1;
-	struct wrap_data* ioh = handle;
-	int fd = ioh->fd;
-	size_t got = 0;
+	ioh = (struct wrap_data*)handle;
+	fd = ioh->fd;
 	errno = 0;
 	while(bytes)
 	{
@@ -763,7 +768,7 @@ static int internal_read64(void *handle, void *buf, size_t bytes, size_t *got_by
 		}
 #endif
 		errno = 0;
-		ptrdiff_t part = fallback_read(fd, (char*)buf+got, bytes);
+		part = fallback_read(fd, (char*)buf+got, bytes);
 		if(part > 0) // == 0 is end of file
 		{
 			SATURATE_SUB(bytes, part, 0)
@@ -802,6 +807,7 @@ static int64_t internal_lseek64(void *handle, int64_t offset, int whence)
 
 int INT123_wrap_open(mpg123_handle *mh, void *handle, const char *path, int fd, long timeout, int quiet)
 {
+	int flags;
 	int force_alloc = (path || fd >= 0) ? 1 : 0;
 	struct wrap_data *ioh = wrap_get(mh, force_alloc);
 	if(ioh == NULL && force_alloc)
@@ -836,7 +842,7 @@ int INT123_wrap_open(mpg123_handle *mh, void *handle, const char *path, int fd, 
 	{
 		debug("opening path (providing fd)");
 		// Open the resource and store the descriptor for closing later.
-		int flags=O_RDONLY;
+		flags=O_RDONLY;
 #ifdef O_BINARY
 		flags |= O_BINARY;
 #endif

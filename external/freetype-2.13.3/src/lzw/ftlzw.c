@@ -92,7 +92,8 @@
     /* head[0] && head[1] are the magic numbers */
     if ( head[0] != 0x1F ||
          head[1] != 0x9D )
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = LZW_Err_Invalid_File_Format;
 
   Exit:
     return error;
@@ -176,7 +177,8 @@
     zip->limit = zip->cursor + count;
 
     if ( count == 0 )
-      error = FT_THROW( Invalid_Stream_Operation );
+      //error = FT_THROW( Invalid_Stream_Operation );
+	  error = LZW_Err_Invalid_Stream_Operation;
 
     return error;
   }
@@ -218,7 +220,8 @@
       if ( numread < delta )
       {
         /* not enough bytes */
-        error = FT_THROW( Invalid_Stream_Operation );
+        //error = FT_THROW( Invalid_Stream_Operation );
+		error = LZW_Err_Invalid_Stream_Operation;
         break;
       }
 
@@ -349,7 +352,8 @@
 
     if ( !stream || !source )
     {
-      error = FT_THROW( Invalid_Stream_Handle );
+      //error = FT_THROW( Invalid_Stream_Handle );
+	  error = LZW_Err_Invalid_Stream_Handle;
       goto Exit;
     }
 

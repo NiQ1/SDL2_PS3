@@ -32,6 +32,9 @@
     <ClInclude Include="..\..\pnglibconf.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\pnglibconf.ps3.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\png.c">
@@ -80,12 +83,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\pngwutil.c">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\powerpc\filter_vsx_intrinsics.c">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\powerpc\powerpc_init.c">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

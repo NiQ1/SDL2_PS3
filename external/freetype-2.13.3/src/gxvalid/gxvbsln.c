@@ -84,11 +84,11 @@
     GXV_NAME_ENTER( "lookup value" );
 
     if ( v >= GXV_BSLN_VALUE_COUNT )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
     ctlPoints = (FT_UShort*)GXV_BSLN_DATA( ctlPoints_p );
     if ( ctlPoints && ctlPoints[v] == GXV_BSLN_VALUE_EMPTY )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
     GXV_EXIT;
   }
@@ -224,7 +224,7 @@
       if ( ctlPoint == GXV_BSLN_VALUE_EMPTY )
       {
         if ( i == defaultBaseline )
-          FT_INVALID_DATA;
+          GXV_INVALID_DATA;
       }
       else
         gxv_ctlPoint_validate( stdGlyph, ctlPoint, gxvalid );
@@ -309,15 +309,15 @@
 
     /* only version 1.0 is defined (1996) */
     if ( version != 0x00010000UL )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     /* only format 1, 2, 3 are defined (1996) */
     GXV_TRACE(( " (format = %d)\n", format ));
     if ( format > 3 )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     if ( defaultBaseline > 31 )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     bsln->defaultBaseline = defaultBaseline;
 

@@ -48,14 +48,14 @@
       GXV_TRACE(( "featureType %d is out of registered range, "
                   "setting %d is unchecked\n",
                   f->featureType, f->featureSetting ));
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
     }
     else if ( !gxv_feat_registry[f->featureType].existence )
     {
       GXV_TRACE(( "featureType %d is within registered area "
                   "but undefined, setting %d is unchecked\n",
                   f->featureType, f->featureSetting ));
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
     }
     else
     {
@@ -73,7 +73,7 @@
       if ( f->featureSetting > nSettings_max )
       {
         GXV_TRACE(( "out of defined range %d", nSettings_max ));
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
       }
       GXV_TRACE(( "\n" ));
     }
@@ -111,7 +111,7 @@
     }
 
     if ( !IS_GXV_MORT_FEATURE_OFF( f ) )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
     gxvalid->subtable_length = (FT_ULong)( p - table );
     GXV_EXIT;
@@ -203,7 +203,7 @@
       gxv_mort_coverage_validate( coverage, gxvalid );
 
       if ( type > 5 )
-        FT_INVALID_FORMAT;
+        GXV_INVALID_FORMAT;
 
       func = fmt_funcs_table[type];
       if ( !func )
@@ -284,7 +284,7 @@
     nChains = FT_NEXT_ULONG( p );
 
     if (version != 0x00010000UL)
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     for ( i = 0; i < nChains; i++ )
     {

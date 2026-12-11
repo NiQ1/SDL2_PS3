@@ -246,7 +246,8 @@
 
 
     if ( !stream )
-      return FT_THROW( Invalid_Stream_Handle );
+      //return FT_THROW( Invalid_Stream_Handle );
+	  return FT_Err_Invalid_Stream_Handle;
 
     stream->descriptor.pointer = NULL;
     stream->pathname.pointer   = (char*)filepathname;
@@ -261,7 +262,8 @@
       FT_ERROR(( "FT_Stream_Open:"
                  " could not open `%s'\n", filepathname ));
 
-      return FT_THROW( Cannot_Open_Resource );
+      //return FT_THROW( Cannot_Open_Resource );
+	  return FT_Err_Cannot_Open_Resource;
     }
 
     ft_fseek( file, 0, SEEK_END );
@@ -271,7 +273,8 @@
       FT_ERROR(( "FT_Stream_Open:" ));
       FT_ERROR(( " opened `%s' but zero-sized\n", filepathname ));
       ft_fclose( file );
-      return FT_THROW( Cannot_Open_Stream );
+      //return FT_THROW( Cannot_Open_Stream );
+	  return FT_Err_Cannot_Open_Stream;
     }
     ft_fseek( file, 0, SEEK_SET );
 

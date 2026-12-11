@@ -63,7 +63,8 @@
     {
       FT_ERROR(( "T42_Open_Face: cannot handle FontType %d\n",
                  type1->font_type ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = T42_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -74,7 +75,8 @@
     if ( !loader.charstrings.init )
     {
       FT_ERROR(( "T42_Open_Face: no charstrings array in face\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T42_Err_Invalid_File_Format;
     }
 
     loader.charstrings.init  = 0;
@@ -190,7 +192,8 @@
     if ( !psaux )
     {
       FT_ERROR(( "T42_Face_Init: cannot access `psaux' module\n" ));
-      error = FT_THROW( Missing_Module );
+      //error = FT_THROW( Missing_Module );
+	  error = T42_Err_Missing_Module;
       goto Exit;
     }
 
@@ -209,7 +212,8 @@
     if ( ( face_index & 0xFFFF ) > 0 )
     {
       FT_ERROR(( "T42_Face_Init: invalid face index\n" ));
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = T42_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -351,9 +355,12 @@
         charmap.encoding    = FT_ENCODING_UNICODE;
 
         error = FT_CMap_New( cmap_classes->unicode, NULL, &charmap, NULL );
+        //if ( error                                      &&
+        //     FT_ERR_NEQ( error, No_Unicode_Glyph_Name ) &&
+        //     FT_ERR_NEQ( error, Unimplemented_Feature ) )
         if ( error                                      &&
-             FT_ERR_NEQ( error, No_Unicode_Glyph_Name ) &&
-             FT_ERR_NEQ( error, Unimplemented_Feature ) )
+             error != T42_Err_No_Unicode_Glyph_Name     &&
+             error != T42_Err_Unimplemented_Feature )
           goto Exit;
         error = FT_Err_Ok;
 
@@ -482,7 +489,8 @@
     if ( !ttmodule )
     {
       FT_ERROR(( "T42_Driver_Init: cannot access `truetype' module\n" ));
-      return FT_THROW( Missing_Module );
+      //return FT_THROW( Missing_Module );
+	  return T42_Err_Missing_Module;
     }
 
     driver->ttclazz = (FT_Driver_Class)ttmodule->clazz;

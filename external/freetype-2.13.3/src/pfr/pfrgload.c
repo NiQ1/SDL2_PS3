@@ -134,7 +134,8 @@
     /* check that we have begun a new path */
     if ( !glyph->path_begun )
     {
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = PFR_Err_Invalid_Table;
       FT_ERROR(( "pfr_glyph_line_to: invalid glyph data\n" ));
       goto Exit;
     }
@@ -170,7 +171,8 @@
     /* check that we have begun a new path */
     if ( !glyph->path_begun )
     {
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = PFR_Err_Invalid_Table;
       FT_ERROR(( "pfr_glyph_line_to: invalid glyph data\n" ));
       goto Exit;
     }
@@ -547,7 +549,8 @@
 
   Failure:
   Too_Short:
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = PFR_Err_Invalid_Table;
     FT_ERROR(( "pfr_glyph_load_simple: invalid glyph data\n" ));
     goto Exit;
   }
@@ -603,7 +606,8 @@
       /* to avoid endless recursion                   */
       if ( new_max > 64 )
       {
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = PFR_Err_Invalid_Table;
         FT_ERROR(( "pfr_glyph_load_compound:"
                    " too many compound glyphs components\n" ));
         goto Exit;
@@ -710,7 +714,8 @@
 
   Failure:
   Too_Short:
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = PFR_Err_Invalid_Table;
     FT_ERROR(( "pfr_glyph_load_compound: invalid glyph data\n" ));
     goto Exit;
   }

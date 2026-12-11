@@ -45,13 +45,15 @@
 
     if ( !face )
     {
-      error = FT_THROW( Invalid_Face_Handle );
+      //error = FT_THROW( Invalid_Face_Handle );
+	  error = FT_Err_Invalid_Face_Handle;
       goto Exit;
     }
 
     if ( !tables )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -63,7 +65,8 @@
                                  tables,
                                  table_length );
     else
-      error = FT_THROW( Unimplemented_Feature );
+      //error = FT_THROW( Unimplemented_Feature );
+	  error = FT_Err_Unimplemented_Feature;
 
   Exit:
     return error;
@@ -97,13 +100,15 @@
 
     if ( !face )
     {
-      error = FT_THROW( Invalid_Face_Handle );
+      //error = FT_THROW( Invalid_Face_Handle );
+	  error = FT_Err_Invalid_Face_Handle;
       goto Exit;
     }
 
     if ( !ckern_table )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -114,7 +119,8 @@
                                  validation_flags,
                                  ckern_table );
     else
-      error = FT_THROW( Unimplemented_Feature );
+      //error = FT_THROW( Unimplemented_Feature );
+	  error = FT_Err_Unimplemented_Feature;
 
   Exit:
     return error;

@@ -68,7 +68,8 @@
 
     if ( slot->format != FT_GLYPH_FORMAT_BITMAP )
     {
-      error = FT_THROW( Invalid_Glyph_Format );
+      //error = FT_THROW( Invalid_Glyph_Format );
+	  error = FT_Err_Invalid_Glyph_Format;
       goto Exit;
     }
 
@@ -171,7 +172,8 @@
     /* check format in glyph slot */
     if ( slot->format != FT_GLYPH_FORMAT_OUTLINE )
     {
-      error = FT_THROW( Invalid_Glyph_Format );
+      //error = FT_THROW( Invalid_Glyph_Format );
+	  error = FT_Err_Invalid_Glyph_Format;
       goto Exit;
     }
 
@@ -303,13 +305,15 @@
 
     if ( slot->format != FT_GLYPH_FORMAT_SVG )
     {
-      error = FT_THROW( Invalid_Glyph_Format );
+      //error = FT_THROW( Invalid_Glyph_Format );
+	  error = FT_Err_Invalid_Glyph_Format;
       goto Exit;
     }
 
     if ( slot->other == NULL )
     {
-      error = FT_THROW( Invalid_Slot_Handle );
+      //error = FT_THROW( Invalid_Slot_Handle );
+	  error = FT_Err_Invalid_Slot_Handle;
       goto Exit;
     }
 
@@ -317,7 +321,8 @@
 
     if ( document->svg_document_length == 0 )
     {
-      error = FT_THROW( Invalid_Slot_Handle );
+      //error = FT_THROW( Invalid_Slot_Handle );
+	  error = FT_Err_Invalid_Slot_Handle;
       goto Exit;
     }
 
@@ -371,13 +376,15 @@
 
     if ( svg_source->format != FT_GLYPH_FORMAT_SVG )
     {
-      error = FT_THROW( Invalid_Glyph_Format );
+      //error = FT_THROW( Invalid_Glyph_Format );
+	  error = FT_Err_Invalid_Glyph_Format;
       goto Exit;
     }
 
     if ( source->svg_document_length == 0 )
     {
-      error = FT_THROW( Invalid_Slot_Handle );
+      //error = FT_THROW( Invalid_Slot_Handle );
+	  error = FT_Err_Invalid_Glyph_Format;
       goto Exit;
     }
 
@@ -559,7 +566,8 @@
     /* check arguments */
     if ( !target || !source || !source->clazz )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -567,7 +575,8 @@
 
     if ( !source || !source->clazz )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -602,7 +611,8 @@
     const FT_Glyph_Class*  clazz = NULL;
 
     if ( !library || !aglyph )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     /* if it is a bitmap, that's easy :-) */
     if ( format == FT_GLYPH_FORMAT_BITMAP )
@@ -629,7 +639,8 @@
     }
 
     if ( !clazz )
-      return FT_THROW( Invalid_Glyph_Format );
+      //return FT_THROW( Invalid_Glyph_Format );
+	  return FT_Err_Invalid_Glyph_Format;
 
     /* create FT_Glyph object */
     return ft_new_glyph( library, clazz, aglyph );
@@ -647,10 +658,12 @@
 
 
     if ( !slot )
-      return FT_THROW( Invalid_Slot_Handle );
+      //return FT_THROW( Invalid_Slot_Handle );
+	  return FT_Err_Invalid_Slot_Handle;
 
     if ( !aglyph )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     /* create FT_Glyph object */
     error = FT_New_Glyph( slot->library, slot->format, &glyph );
@@ -662,14 +675,16 @@
          slot->advance.x <= -0x8000L * 64 )
     {
       FT_ERROR(( "FT_Get_Glyph: advance width too large\n" ));
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit2;
     }
     if ( slot->advance.y >=  0x8000L * 64 ||
          slot->advance.y <= -0x8000L * 64 )
     {
       FT_ERROR(( "FT_Get_Glyph: advance height too large\n" ));
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       goto Exit2;
     }
 
@@ -705,7 +720,8 @@
 
 
     if ( !glyph || !glyph->clazz )
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
     else
     {
       const FT_Glyph_Class*  clazz = glyph->clazz;
@@ -721,7 +737,8 @@
           FT_Vector_Transform( &glyph->advance, matrix );
       }
       else
-        error = FT_THROW( Invalid_Glyph_Format );
+        //error = FT_THROW( Invalid_Glyph_Format );
+		error = FT_Err_Invalid_Argument;
     }
     return error;
   }
@@ -884,7 +901,8 @@
     return error;
 
   Bad:
-    error = FT_THROW( Invalid_Argument );
+    //error = FT_THROW( Invalid_Argument );
+	error = FT_Err_Invalid_Argument;
     goto Exit;
   }
 

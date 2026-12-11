@@ -223,7 +223,7 @@
     OTV_LIMIT_CHECK( 6 );
 
     if ( FT_NEXT_ULONG( p ) != 0x10000UL )      /* Version */
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
 
     JstfScriptCount = FT_NEXT_USHORT( p );
 

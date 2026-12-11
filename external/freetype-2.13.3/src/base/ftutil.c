@@ -74,12 +74,14 @@
     {
       block = memory->alloc( memory, size );
       if ( !block )
-        error = FT_THROW( Out_Of_Memory );
+        //error = FT_THROW( Out_Of_Memory );
+		error = FT_Err_Out_Of_Memory;
     }
     else if ( size < 0 )
     {
       /* may help catch/prevent security issues */
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
     }
 
     *p_error = error;
@@ -127,7 +129,8 @@
     if ( cur_count < 0 || new_count < 0 || item_size < 0 )
     {
       /* may help catch/prevent nasty security issues */
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
     }
     else if ( new_count == 0 || item_size == 0 )
     {
@@ -136,7 +139,8 @@
     }
     else if ( new_count > FT_INT_MAX / item_size )
     {
-      error = FT_THROW( Array_Too_Large );
+      //error = FT_THROW( Array_Too_Large );
+	  error = FT_Err_Array_Too_Large;
     }
     else if ( cur_count == 0 )
     {
@@ -144,7 +148,8 @@
 
       block = memory->alloc( memory, new_count * item_size );
       if ( block == NULL )
-        error = FT_THROW( Out_Of_Memory );
+        //error = FT_THROW( Out_Of_Memory );
+		error = FT_Err_Out_Of_Memory;
     }
     else
     {
@@ -155,7 +160,8 @@
 
       block2 = memory->realloc( memory, cur_size, new_size, block );
       if ( !block2 )
-        error = FT_THROW( Out_Of_Memory );
+        //error = FT_THROW( Out_Of_Memory );
+		error = FT_Err_Out_Of_Memory;
       else
         block = block2;
     }
@@ -386,7 +392,8 @@
 
 
     if ( !list || !iterator )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     cur = list->head;
 

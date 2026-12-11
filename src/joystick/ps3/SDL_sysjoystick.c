@@ -1,292 +1,401 @@
 /*
-    SDL - Simple DirectMedia Layer
-    Copyright (C) 1997-2010 Sam Lantinga
+  Simple DirectMedia Layer
+  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
 
-    This library is free software; you can redistribute it and/or
-    modify it under the terms of the GNU Lesser General Public
-    License as published by the Free Software Foundation; either
-    version 2.1 of the License, or (at your option) any later version.
+  This software is provided 'as-is', without any express or implied
+  warranty.  In no event will the authors be held liable for any damages
+  arising from the use of this software.
 
-    This library is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-    Lesser General Public License for more details.
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
 
-    You should have received a copy of the GNU Lesser General Public
-    License along with this library; if not, write to the Free Software
-    Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-
-    Sam Lantinga
-    slouken@libsdl.org
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
 */
-#include "SDL_config.h"
+#include "../../SDL_internal.h"
 
 #ifdef SDL_JOYSTICK_PS3
 
-/* This is the system specific header for the SDL joystick API */
+/* PS3 controllers through libpad.
+
+   Every connected pad port is one joystick, with hotplug support. The driver
+   reports the pad as 6 axes and 16 buttons in this order, and provides the
+   matching game controller mapping itself (see PS3_JoystickGetGamepadMapping):
+
+   axes:    0 left X, 1 left Y, 2 right X, 3 right Y, 4 L2, 5 R2
+   buttons: 0 cross, 1 circle, 2 square, 3 triangle, 4 select, 5 start,
+            6 L3, 7 R3, 8 L1, 9 R1, 10 up, 11 down, 12 left, 13 right, 14 L2, 15 R2
+
+   The PS button is reserved by the system and isn't reported. */
 
 #include "SDL_events.h"
 #include "SDL_joystick.h"
 #include "../SDL_sysjoystick.h"
 #include "../SDL_joystick_c.h"
 
-#include <cell/pad/libpad.h>
-#include "SDL_PS3_PadData.h"
+#include <cell/pad.h>
+#include <cell/sysmodule.h>
 
-#define pdprintf(x) printf(x)
+#define PS3_PAD_NAME     "PS3 Controller"
+#define PS3_PAD_NAXES    6
+#define PS3_PAD_NBUTTONS 16
+#define PS3_MAX_PADS     CELL_PAD_MAX_PORT_NUM
 
-#define NAMESIZE 10
-
-typedef struct SDL_PS3_JoyData
+typedef struct PS3_PadSlot
 {
-	char name[NAMESIZE];
-} SDL_PS3_JoyData;
+    SDL_bool connected;
+    SDL_JoystickID instance_id;
+    Uint32 capabilities; /* CELL_PAD_CAPABILITY_* */
+    SDL_bool press_mode; /* pressure sensitive buttons are enabled */
+} PS3_PadSlot;
 
 struct joystick_hwdata
 {
-	padData old_pad_data;
+    int port;
 };
 
-static SDL_PS3_JoyData joy_data[CELL_MAX_PADS];
-int numberOfJoysticks = 0;
+static PS3_PadSlot pads[PS3_MAX_PADS];
+static SDL_bool pad_initialized = SDL_FALSE;
+static SDL_bool io_module_loaded = SDL_FALSE;
 
-void SDL_SYS_JoystickDetect(void);
-
-/* Function to scan the system for joysticks.
- * This function should set numberOfJoysticks to the number of available
- * joysticks.  Joystick 0 should be the system default joystick.
- * It should return 0, or -1 on an unrecoverable fatal error.
- */
-int
-SDL_SYS_JoystickInit(void)
+static int PS3_JoystickGetCount(void)
 {
-	int iReturn = 0;
-    numberOfJoysticks = CELL_MAX_PADS;
+    int i, count = 0;
 
-	pdprintf("SDL_SYS_JoystickInit\n");
-
-	SDL_zero( joy_data);
-
-	if( iReturn == 0)
-	{
-		iReturn =  cellPadInit(CELL_MAX_PADS) ;
-		pdprintf("\tPad initialized\n");
-		if( iReturn != 0)
-		{
-			SDL_SetError("SDL_SYS_JoystickInit() : Couldn't initialize PS3 pads");
-		}
-	}
-	
-	SDL_SYS_JoystickDetect();
-
-	return numberOfJoysticks;	
+    for (i = 0; i < PS3_MAX_PADS; ++i) {
+        if (pads[i].connected) {
+            ++count;
+        }
+    }
+    return count;
 }
 
-int
-SDL_SYS_JoystickGetCount(void)
+/* Device indices count the connected pads in port order */
+static int PS3_JoystickPortForDeviceIndex(int device_index)
 {
-    return numberOfJoysticks;
+    int i;
+
+    for (i = 0; i < PS3_MAX_PADS; ++i) {
+        if (pads[i].connected) {
+            if (device_index == 0) {
+                return i;
+            }
+            --device_index;
+        }
+    }
+    return -1;
 }
 
-void
-SDL_SYS_JoystickDetect(void)
+static void PS3_JoystickDetect(void)
 {
-	CellPadInfo2 padinfo;
+    CellPadInfo2 info;
+    int i;
 
-	int iReturn = cellPadGetInfo2(&padinfo);
-	// This spams too much during the event loop
-	//pdprintf("\tGot info\n");
-	if( iReturn != 0)
-	{
-		SDL_SetError("SDL_SYS_JoystickInit() : Couldn't get PS3 pads information ");
-	}
-
-	if( iReturn == 0)
-	{
-		unsigned int i;
-		numberOfJoysticks = padinfo.now_connect;
-
-		for(i = 0; i < padinfo.now_connect; i++)
-		{
-			if( padinfo.port_status[i])
-			{
-				sprintf( joy_data[i].name, "PAD%02X", i);
-			}
-		} 
-	}
-}
-
-/* Function to get the device-dependent name of a joystick */
-const char *
-SDL_SYS_JoystickGetDeviceName(int device_index)
-{
-	char * name = NULL;
-	if (device_index < numberOfJoysticks)
-		name = "PS3 Controller";
-	else
-		SDL_SetError("No joystick available with that index");
-    return name;
-}
-
-/* Function to perform the mapping from device index to the instance id for this index */
-SDL_JoystickID
-SDL_SYS_JoystickGetDevicePlayerIndex(int device_index)
-{
-    return device_index;
-}
-
-void
-SDL_SYS_JoystickSetDevicePlayerIndex(int device_index, int player_index)
-{
-	
-}
-
-SDL_JoystickID
-SDL_SYS_JoystickGetDeviceInstanceID(int device_index)
-{
-    return device_index;
-}
-
-SDL_JoystickGUID
-SDL_SYS_JoystickGetDeviceGUID(int device_index)
-{
-    SDL_JoystickGUID guid;
-    /* the GUID is just the first 16 chars of the name for now */
-    const char *name = SDL_SYS_JoystickGetDeviceName( device_index );
-    SDL_zero( guid );
-    SDL_memcpy( &guid, name, SDL_min( sizeof(guid), SDL_strlen( name ) ) );
-    return guid;
-}
-
-/* Function to open a joystick for use.
-   The joystick to open is specified by the index field of the joystick.
-   This should fill the nbuttons and naxes fields of the joystick structure.
-   It returns 0, or -1 if there is an error.
- */
-int
-SDL_SYS_JoystickOpen(SDL_Joystick * joystick, int device_index)
-{
-    if (!(joystick->hwdata = (struct joystick_hwdata*)SDL_malloc(sizeof(struct joystick_hwdata))))
-    {
-        return -1;
+    if (!pad_initialized || cellPadGetInfo2(&info) != CELL_PAD_OK) {
+        return;
     }
 
-	joystick->naxes = 4;
-	joystick->nhats = 0;
-	joystick->nballs = 0;
-	joystick->nbuttons = 16;
+    for (i = 0; i < PS3_MAX_PADS; ++i) {
+        const SDL_bool connected = (info.port_status[i] & CELL_PAD_STATUS_CONNECTED) ? SDL_TRUE : SDL_FALSE;
 
+        if (connected && !pads[i].connected) {
+            pads[i].connected = SDL_TRUE;
+            pads[i].instance_id = SDL_GetNextJoystickInstanceID();
+            pads[i].capabilities = info.device_capability[i];
+            pads[i].press_mode = SDL_FALSE;
+            if (pads[i].capabilities & CELL_PAD_CAPABILITY_PRESS_MODE) {
+                /* Pressure sensitive buttons give us analog L2/R2 */
+                if (cellPadSetPortSetting(i, CELL_PAD_SETTING_PRESS_ON) == CELL_PAD_OK) {
+                    pads[i].press_mode = SDL_TRUE;
+                }
+            }
+            SDL_PrivateJoystickAdded(pads[i].instance_id);
+        } else if (!connected && pads[i].connected) {
+            pads[i].connected = SDL_FALSE;
+            SDL_PrivateJoystickRemoved(pads[i].instance_id);
+        }
+    }
+}
+
+static int PS3_JoystickInit(void)
+{
+    int ret;
+
+    SDL_zeroa(pads);
+
+    if (cellSysmoduleIsLoaded(CELL_SYSMODULE_IO) != CELL_SYSMODULE_LOADED) {
+        ret = cellSysmoduleLoadModule(CELL_SYSMODULE_IO);
+        if (ret != CELL_OK) {
+            return SDL_SetError("cellSysmoduleLoadModule(CELL_SYSMODULE_IO) failed: 0x%.8x", ret);
+        }
+        io_module_loaded = SDL_TRUE;
+    }
+
+    ret = cellPadInit(PS3_MAX_PADS);
+    if (ret != CELL_PAD_OK && ret != (int)CELL_PAD_ERROR_ALREADY_INITIALIZED) {
+        return SDL_SetError("cellPadInit() failed: 0x%.8x", ret);
+    }
+    pad_initialized = SDL_TRUE;
+
+    PS3_JoystickDetect();
     return 0;
 }
 
-// TODO: No excuse not to support this.
-static int
-SDL_SYS_JoystickRumble(SDL_Joystick * joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+static const char *PS3_JoystickGetDeviceName(int device_index)
+{
+    return PS3_PAD_NAME;
+}
+
+static const char *PS3_JoystickGetDevicePath(int device_index)
+{
+    return NULL;
+}
+
+static int PS3_JoystickGetDeviceSteamVirtualGamepadSlot(int device_index)
+{
+    return -1;
+}
+
+static int PS3_JoystickGetDevicePlayerIndex(int device_index)
+{
+    /* The pad port is the player number shown on the controller LEDs */
+    return PS3_JoystickPortForDeviceIndex(device_index);
+}
+
+static void PS3_JoystickSetDevicePlayerIndex(int device_index, int player_index)
+{
+}
+
+static SDL_JoystickGUID PS3_JoystickGetDeviceGUID(int device_index)
+{
+    /* Name based GUID, so it doesn't pick up USB mappings meant for other drivers */
+    return SDL_CreateJoystickGUIDForName(PS3_PAD_NAME);
+}
+
+static SDL_JoystickID PS3_JoystickGetDeviceInstanceID(int device_index)
+{
+    const int port = PS3_JoystickPortForDeviceIndex(device_index);
+    return (port >= 0) ? pads[port].instance_id : -1;
+}
+
+static int PS3_JoystickOpen(SDL_Joystick *joystick, int device_index)
+{
+    const int port = PS3_JoystickPortForDeviceIndex(device_index);
+
+    if (port < 0) {
+        return SDL_SetError("No joystick available with that index");
+    }
+
+    joystick->hwdata = (struct joystick_hwdata *)SDL_calloc(1, sizeof(*joystick->hwdata));
+    if (!joystick->hwdata) {
+        return SDL_OutOfMemory();
+    }
+    joystick->hwdata->port = port;
+    joystick->naxes = PS3_PAD_NAXES;
+    joystick->nhats = 0;
+    joystick->nballs = 0;
+    joystick->nbuttons = PS3_PAD_NBUTTONS;
+
+    cellPadClearBuf(port);
+    return 0;
+}
+
+static int PS3_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+{
+    const int port = joystick->hwdata->port;
+    CellPadActParam param;
+
+    if (!(pads[port].capabilities & CELL_PAD_CAPABILITY_ACTUATOR)) {
+        return SDL_Unsupported();
+    }
+
+    /* motor[0] is the small (high frequency) motor, which is either on or off;
+       motor[1] is the large (low frequency) motor, with a 0-255 speed */
+    SDL_zero(param);
+    param.motor[0] = high_frequency_rumble ? 1 : 0;
+    param.motor[1] = (Uint8)(low_frequency_rumble >> 8);
+    if (cellPadSetActDirect(port, &param) != CELL_PAD_OK) {
+        return SDL_SetError("cellPadSetActDirect() failed");
+    }
+    return 0;
+}
+
+static int PS3_JoystickRumbleTriggers(SDL_Joystick *joystick, Uint16 left_rumble, Uint16 right_rumble)
 {
     return SDL_Unsupported();
 }
 
-#define CheckPS3Axis( btn, bnum) \
-	if( new_pad_data.btn != joystick->hwdata->old_pad_data.btn) {\
-		SDL_PrivateJoystickAxis( joystick, (bnum), ((new_pad_data.btn-0x80)<<8)|new_pad_data.btn); \
-	} \
-	joystick->hwdata->old_pad_data.btn = new_pad_data.btn;
-
-#define CheckPS3Button( btn, bnum) \
-	if( new_pad_data.btn != joystick->hwdata->old_pad_data.btn) {\
-		if( new_pad_data.btn == 0) \
-		SDL_PrivateJoystickButton( joystick, (bnum), SDL_RELEASED); \
-		else \
-		SDL_PrivateJoystickButton( joystick, (bnum), SDL_PRESSED); \
-	} \
-	joystick->hwdata->old_pad_data.btn = new_pad_data.btn;
-
-
-/* Function to update the state of a joystick - called as a device poll.
- * This function shouldn't update the joystick structure directly,
- * but instead should call SDL_PrivateJoystick*() to deliver events
- * and update joystick device state.
- */
-void
-SDL_SYS_JoystickUpdate(SDL_Joystick * joystick)
+static Uint32 PS3_JoystickGetCapabilities(SDL_Joystick *joystick)
 {
-	padData new_pad_data;
-	int joystickIndex = SDL_JoystickGetDeviceIndexFromInstanceID(joystick->instance_id);
-	
-	if (cellPadGetData(joystickIndex, (CellPadData*)&new_pad_data) != 0)
-	{
-		SDL_SetError("No joystick available with that index");
-	}
-	else if(new_pad_data.len >= 8)
-	{
-		// Update axes
-		CheckPS3Axis( ANA_L_H, 0);
-		CheckPS3Axis( ANA_L_V, 1);
-		CheckPS3Axis( ANA_R_H, 2);
-		CheckPS3Axis( ANA_R_V, 3);
-		
-		// Update buttons
-		CheckPS3Button( BTN_LEFT, 0);
-		CheckPS3Button( BTN_DOWN, 1);
-		CheckPS3Button( BTN_RIGHT, 2);
-		CheckPS3Button( BTN_UP, 3);
-
-		CheckPS3Button( BTN_START, 4);
-		CheckPS3Button( BTN_R3, 5);
-		CheckPS3Button( BTN_L3, 6);
-		CheckPS3Button( BTN_SELECT, 7);
-
-		CheckPS3Button( BTN_SQUARE, 8);
-		CheckPS3Button( BTN_CROSS, 9);
-		CheckPS3Button( BTN_CIRCLE, 10);
-		CheckPS3Button( BTN_TRIANGLE, 11);
-
-		CheckPS3Button( BTN_R1, 12);
-		CheckPS3Button( BTN_L1, 13);
-		CheckPS3Button( BTN_R2, 14);
-		CheckPS3Button( BTN_L2, 15);
-	}
-
-    return;
+    return (pads[joystick->hwdata->port].capabilities & CELL_PAD_CAPABILITY_ACTUATOR) ? SDL_JOYCAP_RUMBLE : 0;
 }
 
-/* Function to close a joystick after use */
-void
-SDL_SYS_JoystickClose(SDL_Joystick * joystick)
+static int PS3_JoystickSetLED(SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
 {
-    if (joystick->hwdata)
+    return SDL_Unsupported();
+}
+
+static int PS3_JoystickSendEffect(SDL_Joystick *joystick, const void *data, int size)
+{
+    return SDL_Unsupported();
+}
+
+static int PS3_JoystickSetSensorsEnabled(SDL_Joystick *joystick, SDL_bool enabled)
+{
+    return SDL_Unsupported();
+}
+
+/* Sticks and pressure values go from 0 to 255 */
+static Sint16 PS3_ConvertAxis(Uint16 value)
+{
+    value &= 0xFF;
+    return (Sint16)(((int)value << 8 | value) - 32768);
+}
+
+static void PS3_JoystickUpdate(SDL_Joystick *joystick)
+{
+    static const struct
+    {
+        int offset;
+        Uint16 mask;
+    } buttons[PS3_PAD_NBUTTONS] = {
+        { CELL_PAD_BTN_OFFSET_DIGITAL2, CELL_PAD_CTRL_CROSS },
+        { CELL_PAD_BTN_OFFSET_DIGITAL2, CELL_PAD_CTRL_CIRCLE },
+        { CELL_PAD_BTN_OFFSET_DIGITAL2, CELL_PAD_CTRL_SQUARE },
+        { CELL_PAD_BTN_OFFSET_DIGITAL2, CELL_PAD_CTRL_TRIANGLE },
+        { CELL_PAD_BTN_OFFSET_DIGITAL1, CELL_PAD_CTRL_SELECT },
+        { CELL_PAD_BTN_OFFSET_DIGITAL1, CELL_PAD_CTRL_START },
+        { CELL_PAD_BTN_OFFSET_DIGITAL1, CELL_PAD_CTRL_L3 },
+        { CELL_PAD_BTN_OFFSET_DIGITAL1, CELL_PAD_CTRL_R3 },
+        { CELL_PAD_BTN_OFFSET_DIGITAL2, CELL_PAD_CTRL_L1 },
+        { CELL_PAD_BTN_OFFSET_DIGITAL2, CELL_PAD_CTRL_R1 },
+        { CELL_PAD_BTN_OFFSET_DIGITAL1, CELL_PAD_CTRL_UP },
+        { CELL_PAD_BTN_OFFSET_DIGITAL1, CELL_PAD_CTRL_DOWN },
+        { CELL_PAD_BTN_OFFSET_DIGITAL1, CELL_PAD_CTRL_LEFT },
+        { CELL_PAD_BTN_OFFSET_DIGITAL1, CELL_PAD_CTRL_RIGHT },
+        { CELL_PAD_BTN_OFFSET_DIGITAL2, CELL_PAD_CTRL_L2 },
+        { CELL_PAD_BTN_OFFSET_DIGITAL2, CELL_PAD_CTRL_R2 },
+    };
+    const int port = joystick->hwdata->port;
+    CellPadData data;
+    Uint16 l2, r2;
+    int i;
+
+    if (!pads[port].connected) {
+        return;
+    }
+    if (cellPadGetData(port, &data) != CELL_PAD_OK) {
+        return;
+    }
+    if (data.len <= CELL_PAD_BTN_OFFSET_ANALOG_LEFT_Y) {
+        /* len is 0 when nothing changed since the last call */
+        return;
+    }
+
+    SDL_PrivateJoystickAxis(joystick, 0, PS3_ConvertAxis(data.button[CELL_PAD_BTN_OFFSET_ANALOG_LEFT_X]));
+    SDL_PrivateJoystickAxis(joystick, 1, PS3_ConvertAxis(data.button[CELL_PAD_BTN_OFFSET_ANALOG_LEFT_Y]));
+    SDL_PrivateJoystickAxis(joystick, 2, PS3_ConvertAxis(data.button[CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_X]));
+    SDL_PrivateJoystickAxis(joystick, 3, PS3_ConvertAxis(data.button[CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_Y]));
+
+    if (pads[port].press_mode && data.len > CELL_PAD_BTN_OFFSET_PRESS_R2) {
+        l2 = data.button[CELL_PAD_BTN_OFFSET_PRESS_L2];
+        r2 = data.button[CELL_PAD_BTN_OFFSET_PRESS_R2];
+    } else {
+        l2 = (data.button[CELL_PAD_BTN_OFFSET_DIGITAL2] & CELL_PAD_CTRL_L2) ? 0xFF : 0;
+        r2 = (data.button[CELL_PAD_BTN_OFFSET_DIGITAL2] & CELL_PAD_CTRL_R2) ? 0xFF : 0;
+    }
+    SDL_PrivateJoystickAxis(joystick, 4, PS3_ConvertAxis(l2));
+    SDL_PrivateJoystickAxis(joystick, 5, PS3_ConvertAxis(r2));
+
+    for (i = 0; i < PS3_PAD_NBUTTONS; ++i) {
+        const Uint8 state = (data.button[buttons[i].offset] & buttons[i].mask) ? SDL_PRESSED : SDL_RELEASED;
+        SDL_PrivateJoystickButton(joystick, (Uint8)i, state);
+    }
+}
+
+static void PS3_JoystickClose(SDL_Joystick *joystick)
+{
+    if (joystick->hwdata) {
+        CellPadActParam param;
+        if (pads[joystick->hwdata->port].capabilities & CELL_PAD_CAPABILITY_ACTUATOR) {
+            SDL_zero(param);
+            cellPadSetActDirect(joystick->hwdata->port, &param);
+        }
         SDL_free(joystick->hwdata);
+        joystick->hwdata = NULL;
+    }
 }
 
-/* Function to perform any system-specific joystick related cleanup */
-void
-SDL_SYS_JoystickQuit(void)
+static void PS3_JoystickQuit(void)
 {
-    numberOfJoysticks = 0;
+    if (pad_initialized) {
+        cellPadEnd();
+        pad_initialized = SDL_FALSE;
+    }
+    if (io_module_loaded) {
+        cellSysmoduleUnloadModule(CELL_SYSMODULE_IO);
+        io_module_loaded = SDL_FALSE;
+    }
+    SDL_zeroa(pads);
 }
 
-static SDL_bool
-SDL_SYS_JoystickGetGamepadMapping(int device_index, SDL_GamepadMapping *out)
+static SDL_bool PS3_JoystickGetGamepadMapping(int device_index, SDL_GamepadMapping *out)
 {
-	return SDL_FALSE;
+#define MAP_BUTTON(field, index) out->field.kind = EMappingKind_Button; out->field.target = index
+#define MAP_AXIS(field, index)   out->field.kind = EMappingKind_Axis; out->field.target = index
+    MAP_BUTTON(a, 0);
+    MAP_BUTTON(b, 1);
+    MAP_BUTTON(x, 2);
+    MAP_BUTTON(y, 3);
+    MAP_BUTTON(back, 4);
+    MAP_BUTTON(start, 5);
+    MAP_BUTTON(leftstick, 6);
+    MAP_BUTTON(rightstick, 7);
+    MAP_BUTTON(leftshoulder, 8);
+    MAP_BUTTON(rightshoulder, 9);
+    MAP_BUTTON(dpup, 10);
+    MAP_BUTTON(dpdown, 11);
+    MAP_BUTTON(dpleft, 12);
+    MAP_BUTTON(dpright, 13);
+    MAP_AXIS(leftx, 0);
+    MAP_AXIS(lefty, 1);
+    MAP_AXIS(rightx, 2);
+    MAP_AXIS(righty, 3);
+    MAP_AXIS(lefttrigger, 4);
+    MAP_AXIS(righttrigger, 5);
+#undef MAP_BUTTON
+#undef MAP_AXIS
+    return SDL_TRUE;
 }
 
-SDL_JoystickDriver SDL_PS3_JoystickDriver =
-{
-    SDL_SYS_JoystickInit,
-    SDL_SYS_JoystickGetCount,
-    SDL_SYS_JoystickDetect,
-    SDL_SYS_JoystickGetDeviceName,
-    SDL_SYS_JoystickGetDevicePlayerIndex,
-    SDL_SYS_JoystickSetDevicePlayerIndex,
-    SDL_SYS_JoystickGetDeviceGUID,
-    SDL_SYS_JoystickGetDeviceInstanceID,
-    SDL_SYS_JoystickOpen,
-    SDL_SYS_JoystickRumble,
-    SDL_SYS_JoystickUpdate,
-    SDL_SYS_JoystickClose,
-    SDL_SYS_JoystickQuit,
-    SDL_SYS_JoystickGetGamepadMapping,
+SDL_JoystickDriver SDL_PS3_JoystickDriver = {
+    PS3_JoystickInit,
+    PS3_JoystickGetCount,
+    PS3_JoystickDetect,
+    PS3_JoystickGetDeviceName,
+    PS3_JoystickGetDevicePath,
+    PS3_JoystickGetDeviceSteamVirtualGamepadSlot,
+    PS3_JoystickGetDevicePlayerIndex,
+    PS3_JoystickSetDevicePlayerIndex,
+    PS3_JoystickGetDeviceGUID,
+    PS3_JoystickGetDeviceInstanceID,
+    PS3_JoystickOpen,
+    PS3_JoystickRumble,
+    PS3_JoystickRumbleTriggers,
+    PS3_JoystickGetCapabilities,
+    PS3_JoystickSetLED,
+    PS3_JoystickSendEffect,
+    PS3_JoystickSetSensorsEnabled,
+    PS3_JoystickUpdate,
+    PS3_JoystickClose,
+    PS3_JoystickQuit,
+    PS3_JoystickGetGamepadMapping
 };
 
 #endif /* SDL_JOYSTICK_PS3 */

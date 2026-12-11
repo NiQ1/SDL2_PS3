@@ -534,7 +534,11 @@
 #endif
 
 #if defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
+#if defined(_XBOX) || defined(XBOX_360)
+#  include <xtl.h>
+#else
 #  include <windows.h>
+#endif
 #endif
 #endif /* PNG_VERSION_INFO_ONLY */
 

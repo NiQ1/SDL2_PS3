@@ -1539,3 +1539,5 @@ bad:
     return 0;
 }
 #endif /* LERC_SUPPORT */
+
+void tif_lerc_dummy() {}

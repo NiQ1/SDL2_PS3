@@ -493,7 +493,8 @@
 
     if ( !memory || !edge )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -532,7 +533,8 @@
 
     if ( !memory || !contour )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -587,7 +589,8 @@
 
     if ( !memory || !shape )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -657,7 +660,8 @@
 
     if ( !to || !user )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -689,7 +693,8 @@
 
     if ( !to || !user )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -732,7 +737,8 @@
 
     if ( !control_1 || !to || !user )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -786,7 +792,8 @@
 
     if ( !control_2 || !control_1 || !to || !user )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -834,7 +841,8 @@
 
     if ( !outline || !shape )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1087,7 +1095,8 @@
 
     if ( !memory || !out  )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1157,7 +1166,8 @@
 
     if ( !memory || !out )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1238,7 +1248,8 @@
 
     if ( !shape || !shape->memory )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1322,7 +1333,8 @@
           break;
 
         default:
-          error = FT_THROW( Invalid_Argument );
+          //error = FT_THROW( Invalid_Argument );
+		  error = Sdf_Err_Invalid_Argument;
         }
 
         if ( error != FT_Err_Ok )
@@ -1909,13 +1921,15 @@
 
     if ( !line || !out )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
     if ( line->edge_type != SDF_EDGE_LINE )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -2129,13 +2143,15 @@
 
     if ( !conic || !out )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
     if ( conic->edge_type != SDF_EDGE_CONIC )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -2423,13 +2439,15 @@
 
     if ( !conic || !out )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
     if ( conic->edge_type != SDF_EDGE_CONIC )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -2737,13 +2755,15 @@
 
     if ( !cubic || !out )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
     if ( cubic->edge_type != SDF_EDGE_CUBIC )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -2919,7 +2939,8 @@
 
     if ( !edge || !out )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -2939,7 +2960,8 @@
       break;
 
     default:
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
     }
 
   Exit:
@@ -3264,20 +3286,23 @@
 
     if ( !shape || !bitmap )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
     if ( spread < MIN_SPREAD || spread > MAX_SPREAD )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
     memory = shape->memory;
     if ( !memory )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -3302,7 +3327,8 @@
       FT_TRACE0(( "             "
                   " (width, height provided [%d, %d])", width, rows ));
 
-      error = FT_THROW( Cannot_Render_Glyph );
+      //error = FT_THROW( Cannot_Render_Glyph );
+	  error = Sdf_Err_Cannot_Render_Glyph;
       goto Exit;
     }
 
@@ -3575,7 +3601,8 @@
     head         = NULL;
 
     if ( !shape || !bitmap || !shape->memory )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
 
     /* Disable `flip_sign` to avoid extra complication */
     /* during the combination phase.                   */
@@ -3738,7 +3765,8 @@
     if ( bitmaps )
     {
       if ( num_contours == 0 )
-        error = FT_THROW( Raster_Corrupted );
+        //error = FT_THROW( Raster_Corrupted );
+		error = Sdf_Err_Raster_Corrupted;
       else
       {
         for ( i = 0; i < num_contours; i++ )
@@ -3823,7 +3851,8 @@
     /* check for valid arguments */
     if ( !sdf_raster || !sdf_params )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -3832,7 +3861,8 @@
     /* check whether outline is valid */
     if ( !outline )
     {
-      error = FT_THROW( Invalid_Outline );
+      //error = FT_THROW( Invalid_Outline );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -3843,7 +3873,8 @@
     /* check whether the outline has valid fields */
     if ( !outline->contours || !outline->points )
     {
-      error = FT_THROW( Invalid_Outline );
+      //error = FT_THROW( Invalid_Outline );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -3863,7 +3894,8 @@
       FT_TRACE0(( "                  "
                   " this function and set the fields properly.\n" ));
 
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Sdf_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -3875,7 +3907,8 @@
       FT_TRACE0(( "                  "
                   " unable to find memory handle.\n" ));
 
-      error = FT_THROW( Invalid_Handle );
+      //error = FT_THROW( Invalid_Handle );
+	  error = Sdf_Err_Invalid_Handle;
       goto Exit;
     }
 

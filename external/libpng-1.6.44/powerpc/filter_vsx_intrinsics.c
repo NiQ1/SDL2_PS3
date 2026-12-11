@@ -766,3 +766,5 @@ void png_read_filter_row_paeth3_vsx(png_row_infop row_info, png_bytep row,
 #endif /* PNG_POWERPC_VSX_OPT > 0 */
 #endif /* PNG_POWERPC_VSX_IMPLEMENTATION == 1 (intrinsics) */
 #endif /* READ */
+
+void filter_vsx_intrinisics_dummy() {}

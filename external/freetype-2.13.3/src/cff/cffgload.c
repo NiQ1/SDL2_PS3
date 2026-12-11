@@ -232,11 +232,13 @@
         glyph_index = cff_charset_cid_to_gindex( &cff->charset,
                                                  glyph_index );
         if ( glyph_index == 0 )
-          return FT_THROW( Invalid_Argument );
+          //return FT_THROW( Invalid_Argument );
+		  return CFF_Err_Invalid_Argument;
       }
     }
     else if ( glyph_index >= cff->num_glyphs )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return CFF_Err_Invalid_Argument;
 
     if ( load_flags & FT_LOAD_NO_RECURSE )
       load_flags |= FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING;
@@ -352,7 +354,8 @@
 
     /* return immediately if we only want the embedded bitmaps */
     if ( load_flags & FT_LOAD_SBITS_ONLY )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return CFF_Err_Invalid_Argument;
 
 #ifdef FT_CONFIG_OPTION_SVG
     /* check for OT-SVG */
@@ -371,7 +374,8 @@
       if ( size && (size->root.metrics.x_ppem < 1 ||
                     size->root.metrics.y_ppem < 1 ) )
       {
-        error = FT_THROW( Invalid_Size_Handle );
+        //error = FT_THROW( Invalid_Size_Handle );
+		error = CFF_Err_Invalid_Size_Handle;
         return error;
       }
 
@@ -519,7 +523,8 @@
 
         /* Adobe's engine uses 16.16 numbers everywhere;              */
         /* as a consequence, glyphs larger than 2000ppem get rejected */
-        if ( FT_ERR_EQ( error, Glyph_Too_Big ) )
+        //if ( FT_ERR_EQ( error, Glyph_Too_Big ) )
+		if (error == CFF_Err_Glyph_Too_Big)
         {
           /* this time, we retry unhinted and scale up the glyph later on */
           /* (the engine uses and sets the hardcoded value 0x10000 / 64 = */

@@ -17,7 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#if !defined(_XBOX) && !defined(XBOX_360)
 #include <alloca.h>
+#endif
 #include <ogg/ogg.h>
 #include "vorbis/codec.h"
 #include "codebook.h"

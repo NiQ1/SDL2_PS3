@@ -135,7 +135,8 @@
          head[1] != 0x5A  ||
          head[2] != 0x68  )  /* only support bzip2 (huffman) */
     {
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = FT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -184,7 +185,8 @@
 
     if ( BZ2_bzDecompressInit( bzstream, 0, 0 ) != BZ_OK ||
          !bzstream->next_in                              )
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = FT_Err_Invalid_File_Format;
 
   Exit:
     return error;
@@ -260,7 +262,8 @@
       if ( size == 0 )
       {
         zip->limit = zip->cursor;
-        return FT_THROW( Invalid_Stream_Operation );
+        //return FT_THROW( Invalid_Stream_Operation );
+		return FT_Err_Invalid_Stream_Operation;
       }
     }
     else
@@ -272,7 +275,8 @@
       if ( size == 0 )
       {
         zip->limit = zip->cursor;
-        return FT_THROW( Invalid_Stream_Operation );
+        //return FT_THROW( Invalid_Stream_Operation );
+		return FT_Err_Invalid_Stream_Operation;
       }
 
       FT_MEM_COPY( zip->input, stream->base + stream->pos, size );
@@ -319,13 +323,15 @@
         {
           zip->limit = (FT_Byte*)bzstream->next_out;
           if ( zip->limit == zip->cursor )
-            error = FT_THROW( Invalid_Stream_Operation );
+            //error = FT_THROW( Invalid_Stream_Operation );
+			error = FT_Err_Invalid_Stream_Operation;
           break;
         }
         else
         {
           zip->limit = zip->cursor;
-          error      = FT_THROW( Invalid_Stream_Operation );
+          //error      = FT_THROW( Invalid_Stream_Operation );
+		  error = FT_Err_Invalid_Stream_Operation;
           break;
         }
       }
@@ -478,7 +484,8 @@
 
     if ( !stream || !source )
     {
-      error = FT_THROW( Invalid_Stream_Handle );
+      //error = FT_THROW( Invalid_Stream_Handle );
+		error = FT_Err_Invalid_Stream_Handle;
       goto Exit;
     }
 
@@ -526,7 +533,8 @@
     FT_UNUSED( stream );
     FT_UNUSED( source );
 
-    return FT_THROW( Unimplemented_Feature );
+    //return FT_THROW( Unimplemented_Feature );
+	return FT_Err_Unimplemented_Feature;
   }
 
 #endif /* !FT_CONFIG_OPTION_USE_BZIP2 */

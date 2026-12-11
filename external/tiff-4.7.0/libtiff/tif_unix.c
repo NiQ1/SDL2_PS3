@@ -267,7 +267,11 @@ TIFF *TIFFOpenExt(const char *name, const char *mode, TIFFOpenOptions *opts)
 }
 
 #ifdef _WIN32
+#if defined(_XBOX) || defined(XBOX_360)
+#include <xtl.h>
+#else
 #include <windows.h>
+#endif
 /*
  * Open a TIFF file with a Unicode filename, for read/writing.
  */
@@ -303,7 +307,7 @@ TIFF *TIFFOpenWExt(const wchar_t *name, const char *mode, TIFFOpenOptions *opts)
     mbsize = WideCharToMultiByte(CP_ACP, 0, name, -1, NULL, 0, NULL, NULL);
     if (mbsize > 0)
     {
-        mbname = _TIFFmalloc(mbsize);
+        mbname = (char*)_TIFFmalloc(mbsize);
         if (!mbname)
         {
             _TIFFErrorEarly(

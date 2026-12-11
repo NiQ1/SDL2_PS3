@@ -37,13 +37,18 @@ typedef unsigned char boolean;
 #define TEMP_DIRECTORY SYS_APP_HOME
 #endif
 
+#if defined(_XBOX) || defined(XBOX_360)
+#define NO_GETENV 1
+#define TEMP_DIRECTORY "Game:\\"
+#endif
+
 #ifdef JPEG_INTERNALS
 
 #undef RIGHT_SHIFT_IS_UNSIGNED
 #undef INLINE
 /* These are for configuring the JPEG memory manager. */
 #undef DEFAULT_MAX_MEM
-#ifdef __PS3__
+#if defined(__PS3__) || defined(_XBOX) || defined(XBOX_360)
 #define NO_MKTEMP 1
 #else
 #undef NO_MKTEMP

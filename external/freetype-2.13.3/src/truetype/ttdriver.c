@@ -107,7 +107,7 @@
 #endif
 
       default:
-        error = FT_ERR( Unimplemented_Feature );
+        error = TT_Err_Unimplemented_Feature; // FT_ERR( Unimplemented_Feature );
       }
 
       return error;
@@ -115,7 +115,8 @@
 
     FT_TRACE2(( "tt_property_set: missing property `%s'\n",
                 property_name ));
-    return FT_THROW( Missing_Property );
+    //return FT_THROW( Missing_Property );
+	return TT_Err_Missing_Property;
   }
 
 
@@ -142,7 +143,8 @@
 
     FT_TRACE2(( "tt_property_get: missing property `%s'\n",
                 property_name ));
-    return FT_THROW( Missing_Property );
+    //return FT_THROW( Missing_Property );
+	return TT_Err_Missing_Property;
   }
 
 
@@ -255,7 +257,8 @@
       /* no fast retrieval for blended MM fonts without VVAR table */
       if ( ( FT_IS_NAMED_INSTANCE( face ) || FT_IS_VARIATION( face ) ) &&
            !( ttface->variation_support & TT_FACE_FLAG_VAR_VADVANCE )  )
-        return FT_THROW( Unimplemented_Feature );
+        //return FT_THROW( Unimplemented_Feature );
+		return TT_Err_Unimplemented_Feature;
 #endif
 
       for ( nn = 0; nn < count; nn++ )
@@ -275,7 +278,8 @@
       /* no fast retrieval for blended MM fonts without HVAR table */
       if ( ( FT_IS_NAMED_INSTANCE( face ) || FT_IS_VARIATION( face ) ) &&
            !( ttface->variation_support & TT_FACE_FLAG_VAR_HADVANCE )  )
-        return FT_THROW( Unimplemented_Feature );
+        //return FT_THROW( Unimplemented_Feature );
+		return TT_Err_Unimplemented_Feature;
 #endif
 
       for ( nn = 0; nn < count; nn++ )
@@ -457,13 +461,16 @@
 
 
     if ( !slot )
-      return FT_THROW( Invalid_Slot_Handle );
+      //return FT_THROW( Invalid_Slot_Handle );
+	  return TT_Err_Invalid_Slot_Handle;
 
     if ( !size )
-      return FT_THROW( Invalid_Size_Handle );
+      //return FT_THROW( Invalid_Size_Handle );
+	  return TT_Err_Invalid_Size_Handle;
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return TT_Err_Invalid_Face_Handle;
 
 #ifdef FT_CONFIG_OPTION_INCREMENTAL
     if ( glyph_index >= (FT_UInt)face->num_glyphs &&
@@ -471,7 +478,8 @@
 #else
     if ( glyph_index >= (FT_UInt)face->num_glyphs )
 #endif
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return TT_Err_Invalid_Argument;
 
     if ( load_flags & FT_LOAD_NO_HINTING )
     {

@@ -71,10 +71,12 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !source || !target )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( source == target )
       return FT_Err_Ok;
@@ -170,7 +172,8 @@
       new_pitch = width + xpixels;
       break;
     default:
-      return FT_THROW( Invalid_Glyph_Format );
+      //return FT_THROW( Invalid_Glyph_Format );
+		return FT_Err_Invalid_Glyph_Format;
     }
 
     /* if no need to allocate memory */
@@ -293,14 +296,17 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !bitmap || !bitmap->buffer )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( ( ( FT_PIX_ROUND( xStrength ) >> 6 ) > FT_INT_MAX ) ||
          ( ( FT_PIX_ROUND( yStrength ) >> 6 ) > FT_INT_MAX ) )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     xstr = (FT_Int)FT_PIX_ROUND( xStrength ) >> 6;
     ystr = (FT_Int)FT_PIX_ROUND( yStrength ) >> 6;
@@ -308,7 +314,8 @@
     if ( xstr == 0 && ystr == 0 )
       return FT_Err_Ok;
     else if ( xstr < 0 || ystr < 0 )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     switch ( bitmap->pixel_mode )
     {
@@ -501,10 +508,12 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !source || !target )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     memory = library->memory;
 
@@ -547,7 +556,8 @@
       break;
 
     default:
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
     }
 
     s = source->buffer;
@@ -791,14 +801,16 @@
 
 
     if ( !library || !target || !source_ || !atarget_offset )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     memory = library->memory;
 
     if ( !( target->pixel_mode == FT_PIXEL_MODE_NONE     ||
             ( target->pixel_mode == FT_PIXEL_MODE_BGRA &&
               target->buffer                           ) ) )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( source_->pixel_mode == FT_PIXEL_MODE_NONE )
       return FT_Err_Ok;               /* nothing to do */
@@ -806,7 +818,8 @@
     /* pitches must have the same sign */
     if ( target->pixel_mode == FT_PIXEL_MODE_BGRA &&
          ( source_->pitch ^ target->pitch ) < 0   )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( !( source_->width && source_->rows ) )
       return FT_Err_Ok;               /* nothing to do */
@@ -823,7 +836,8 @@
     {
       FT_TRACE5((
         "FT_Bitmap_Blend: y coordinate overflow in source bitmap\n" ));
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
     }
     source_lly = source_offset.y - ( source_->rows << 6 );
 
@@ -831,7 +845,8 @@
     {
       FT_TRACE5((
         "FT_Bitmap_Blend: x coordinate overflow in source bitmap\n" ));
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
     }
     source_urx = source_llx + ( source_->width << 6 );
     source_ury = source_offset.y;
@@ -844,7 +859,8 @@
       {
         FT_TRACE5((
           "FT_Bitmap_Blend: y coordinate overflow in target bitmap\n" ));
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return FT_Err_Invalid_Argument;
       }
       target_lly = target_offset.y - ( target->rows << 6 );
 
@@ -852,7 +868,8 @@
       {
         FT_TRACE5((
           "FT_Bitmap_Blend: x coordinate overflow in target bitmap\n" ));
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return FT_Err_Invalid_Argument;
       }
       target_urx = target_llx + ( target->width << 6 );
       target_ury = target_offset.y;
@@ -926,7 +943,8 @@
       {
         FT_TRACE5(( "FT_Blend_Bitmap: target bitmap too large (%d x %d)\n",
                      final_width, final_rows ));
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return FT_Err_Invalid_Argument;
       }
 
       if ( FT_ALLOC( target->buffer, target->pitch * (int)target->rows ) )
@@ -954,7 +972,8 @@
       {
         FT_TRACE5(( "FT_Blend_Bitmap: target bitmap too large (%d x %d)\n",
                      final_width, final_rows ));
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return FT_Err_Invalid_Argument;
       }
 
       /* TODO: provide an in-buffer solution for large bitmaps */
@@ -1127,10 +1146,12 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !bitmap )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     memory = library->memory;
 

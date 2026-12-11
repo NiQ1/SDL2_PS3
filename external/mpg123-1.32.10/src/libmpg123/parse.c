@@ -782,6 +782,8 @@ static int guess_freeformat_framesize(mpg123_handle *fr, unsigned long oldhead, 
  */
 static int decode_header(mpg123_handle *fr, struct frame_header *fh, unsigned long newhead, int *freeformat_count)
 {
+	long fs = 0;
+
 #ifdef DEBUG /* Do not waste cycles checking the header twice all the time. */
 	if(!head_check(newhead))
 	{
@@ -882,7 +884,7 @@ static int decode_header(mpg123_handle *fr, struct frame_header *fh, unsigned lo
 			if(!fh->freeformat)
 			{
 				debug2("bitrate index: %i (%i)", fh->bitrate_index, tabsel_123[fh->lsf][1][fh->bitrate_index] );
-				long fs = (long) tabsel_123[fh->lsf][1][fh->bitrate_index] * 144000;
+				fs = (long) tabsel_123[fh->lsf][1][fh->bitrate_index] * 144000;
 				fs /= freqs[fh->sampling_frequency];
 				fs += fh->padding - 4;
 				fh->framesize = (int)fs;

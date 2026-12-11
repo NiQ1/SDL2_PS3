@@ -107,7 +107,7 @@
   {
     if ( stack->top == stack->buffer + stack->stackSize )
     {
-      CF2_SET_ERROR( stack->error, Stack_Overflow );
+      CF2_SET_ERROR( stack->error, CF2_Err_Stack_Overflow );
       return;     /* stack overflow */
     }
 
@@ -123,7 +123,7 @@
   {
     if ( stack->top == stack->buffer + stack->stackSize )
     {
-      CF2_SET_ERROR( stack->error, Stack_Overflow );
+      CF2_SET_ERROR( stack->error, CF2_Err_Stack_Overflow );
       return;     /* stack overflow */
     }
 
@@ -139,12 +139,12 @@
   {
     if ( stack->top == stack->buffer )
     {
-      CF2_SET_ERROR( stack->error, Stack_Underflow );
+      CF2_SET_ERROR( stack->error, CF2_Err_Stack_Underflow );
       return 0;   /* underflow */
     }
     if ( stack->top[-1].type != CF2_NumberInt )
     {
-      CF2_SET_ERROR( stack->error, Syntax_Error );
+      CF2_SET_ERROR( stack->error, CF2_Err_Syntax_Error );
       return 0;   /* type mismatch */
     }
 
@@ -161,7 +161,7 @@
   {
     if ( stack->top == stack->buffer )
     {
-      CF2_SET_ERROR( stack->error, Stack_Underflow );
+      CF2_SET_ERROR( stack->error, CF2_Err_Stack_Underflow );
       return cf2_intToFixed( 0 );    /* underflow */
     }
 
@@ -189,7 +189,7 @@
 
     if ( idx >= cf2_stack_count( stack ) )
     {
-      CF2_SET_ERROR( stack->error, Stack_Overflow );
+      CF2_SET_ERROR( stack->error, CF2_Err_Stack_Overflow );
       return cf2_intToFixed( 0 );    /* bounds error */
     }
 
@@ -213,7 +213,7 @@
   {
     if ( idx > cf2_stack_count( stack ) )
     {
-      CF2_SET_ERROR( stack->error, Stack_Overflow );
+      CF2_SET_ERROR( stack->error, CF2_Err_Stack_Overflow );
       return;
     }
 
@@ -229,7 +229,7 @@
   {
     if ( num > cf2_stack_count( stack ) )
     {
-      CF2_SET_ERROR( stack->error, Stack_Underflow );
+      CF2_SET_ERROR( stack->error, CF2_Err_Stack_Underflow );
       return;
     }
     stack->top -= num;
@@ -252,7 +252,7 @@
 
     if ( (CF2_UInt)count > cf2_stack_count( stack ) )
     {
-      CF2_SET_ERROR( stack->error, Stack_Overflow );
+      CF2_SET_ERROR( stack->error, CF2_Err_Stack_Overflow );
       return;
     }
 

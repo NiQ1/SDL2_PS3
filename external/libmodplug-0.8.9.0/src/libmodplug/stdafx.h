@@ -28,8 +28,8 @@
 #define MODPLUG_NO_FILESAVE
 /*#define NO_PACKING*/
 /*#define NO_FILTER */
-#define NO_MIDIFORMATS
-#define NO_WAVFORMAT
+/*#define NO_MIDIFORMATS*/
+/*#define NO_WAVFORMAT*/
 
 #ifdef _WIN32
 
@@ -39,9 +39,13 @@
 #endif
 
 #define WIN32_LEAN_AND_MEAN
+#if defined(_XBOX) || defined(XBOX_360)
+#include <xtl.h>
+#else
 #include <windows.h>
 #include <windowsx.h>
 #include <mmsystem.h>
+#endif
 #include <stdio.h>
 #include <malloc.h>
 #include <stdint.h>
@@ -103,15 +107,6 @@ typedef void VOID;
 #define WAVE_FORMAT_PCM 1
 
 #define  GHND   0
-#define GlobalFreePtr(p) free((void *)(p))
-inline int8_t * GlobalAllocPtr(unsigned int, size_t size)
-{
-  int8_t * p = (int8_t *) malloc(size);
-
-  if (p != NULL) memset(p, 0, size);
-  return p;
-}
-
 inline void ProcessPlugins(int n) {}
 
 #ifndef FALSE
@@ -124,10 +119,34 @@ inline void ProcessPlugins(int n) {}
 
 #endif /* _WIN32 */
 
+#if !defined(_WIN32) || defined(_XBOX) || defined(XBOX_360)
+#define GlobalFreePtr(p) free((void *)(p))
+inline int8_t * GlobalAllocPtr(unsigned int, size_t size)
+{
+  int8_t * p = (int8_t *) malloc(size);
+
+  if (p != NULL) memset(p, 0, size);
+  return p;
+}
+#ifndef WAVE_FORMAT_PCM
+#define WAVE_FORMAT_PCM 1
+#endif
+#endif
+
+#ifdef __PS3__
+#define HAVE_SINF
+#define srandom(_seed)  srand(_seed)
+#define random()        rand()
+#include <sys/time.h>
+#include <sys/timer.h>
+#include <sys/sys_time.h>
+#define sleep(ms) sys_timer_usleep(ms * 1000)
+#endif
+
 #if defined(_WIN32) || defined(__CYGWIN__)
 # if defined(MODPLUG_BUILD) && defined(DLL_EXPORT)	/* building libmodplug as a dll for windows */
 #   define MODPLUG_EXPORT __declspec(dllexport)
-# elif defined(MODPLUG_BUILD) || defined(MODPLUG_STATIC)	/* building or using static libmodplug for windows */
+# elif defined(MODPLUG_BUILD) || defined(MODPLUG_STATIC) || defined(_XBOX) || defined(XBOX_360)	/* building or using static libmodplug for windows */
 #   define MODPLUG_EXPORT
 # else
 #   define MODPLUG_EXPORT __declspec(dllimport)			/* using libmodplug dll for windows */

@@ -75,7 +75,8 @@
          head[4]  >= 0x80 ||
          head[8]  >= 0x80 ||
          head[12] >= 0x80 )
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return FT_Err_Unknown_File_Format;
 
     *rdata_pos = ( head[ 0] << 24 ) |
                  ( head[ 1] << 16 ) |
@@ -96,18 +97,21 @@
 
     /* the map must not be empty */
     if ( !map_pos )
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return FT_Err_Unknown_File_Format;
 
     /* check whether rdata and map overlap */
     if ( *rdata_pos < map_pos )
     {
       if ( *rdata_pos > map_pos - rdata_len )
-        return FT_THROW( Unknown_File_Format );
+        //return FT_THROW( Unknown_File_Format );
+		return FT_Err_Unknown_File_Format;
     }
     else
     {
       if ( map_pos > *rdata_pos - map_len )
-        return FT_THROW( Unknown_File_Format );
+        //return FT_THROW( Unknown_File_Format );
+		return FT_Err_Unknown_File_Format;
     }
 
     /* check whether end of rdata or map exceeds stream size */
@@ -119,7 +123,8 @@
 
          (FT_ULong)( rfork_offset + *rdata_pos + rdata_len ) > stream->size ||
          (FT_ULong)( rfork_offset + map_pos + map_len ) > stream->size      )
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return FT_Err_Unknown_File_Format;
 
     *rdata_pos += rfork_offset;
     map_pos    += rfork_offset;
@@ -144,7 +149,8 @@
         allmatch = 0;
     }
     if ( !allzeros && !allmatch )
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return FT_Err_Unknown_File_Format;
 
     /* If we have reached this point then it is probably a mac resource */
     /* file.  Now, does it contain any interesting resources?           */
@@ -156,7 +162,8 @@
     if ( FT_READ_SHORT( type_list ) )
       return error;
     if ( type_list < 0 )
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return FT_Err_Unknown_File_Format;
 
     error = FT_Stream_Seek( stream, (FT_ULong)( map_pos + type_list ) );
     if ( error )
@@ -220,7 +227,8 @@
     /*   (32768 - 28 - 2) / 8 = 4079                                       */
     /*                                                                     */
     if ( cnt > 4079 )
-      return FT_THROW( Invalid_Table );
+      //return FT_THROW( Invalid_Table );
+	  return FT_Err_Invalid_Table;
 
     for ( i = 0; i < cnt; i++ )
     {
@@ -245,7 +253,8 @@
         /* a zero count might be valid in the resource specification, */
         /* however, it is completely useless to us                    */
         if ( *count < 1 || *count > 2727 )
-          return FT_THROW( Invalid_Table );
+          //return FT_THROW( Invalid_Table );
+		  return FT_Err_Invalid_Table;
 
         error = FT_Stream_Seek( stream, (FT_ULong)rpos );
         if ( error )
@@ -273,7 +282,8 @@
            */
           if ( temp < 0 )
           {
-            error = FT_THROW( Invalid_Table );
+            //error = FT_THROW( Invalid_Table );
+			error = FT_Err_Invalid_Table;
             goto Exit;
           }
 
@@ -318,7 +328,8 @@
       }
     }
 
-    return FT_THROW( Cannot_Open_Resource );
+    //return FT_THROW( Cannot_Open_Resource );
+	return FT_Err_Cannot_Open_Resource;
   }
 
 
@@ -520,7 +531,8 @@
 
     *result_file_name = NULL;
     if ( NULL == stream )
-      return FT_THROW( Cannot_Open_Stream );
+      //return FT_THROW( Cannot_Open_Stream );
+	  return FT_Err_Cannot_Open_Stream;
 
     return raccess_guess_apple_generic( library, stream, base_file_name,
                                         magic, result_offset );
@@ -542,7 +554,8 @@
 
     *result_file_name = NULL;
     if ( NULL == stream )
-      return FT_THROW( Cannot_Open_Stream );
+      //return FT_THROW( Cannot_Open_Stream );
+	  return FT_Err_Cannot_Open_Stream;
 
     return raccess_guess_apple_generic( library, stream, base_file_name,
                                         magic, result_offset );
@@ -566,7 +579,8 @@
     memory  = library->memory;
     newpath = raccess_make_file_name( memory, base_file_name, "._" );
     if ( !newpath )
-      return FT_THROW( Out_Of_Memory );
+      //return FT_THROW( Out_Of_Memory );
+	  return FT_Err_Out_Of_Memory;
 
     error = raccess_guess_linux_double_from_file_name( library, newpath,
                                                        result_offset );
@@ -600,7 +614,8 @@
     memory = library->memory;
 
     if ( base_file_len + 6 > FT_INT_MAX )
-      return FT_THROW( Array_Too_Large );
+      //return FT_THROW( Array_Too_Large );
+	  return FT_Err_Array_Too_Large;
 
     if ( FT_QALLOC( newpath, base_file_len + 6 ) )
       return error;
@@ -636,7 +651,8 @@
     memory = library->memory;
 
     if ( base_file_len + 18 > FT_INT_MAX )
-      return FT_THROW( Array_Too_Large );
+      //return FT_THROW( Array_Too_Large );
+	  return FT_Err_Array_Too_Large;
 
     if ( FT_QALLOC( newpath, base_file_len + 18 ) )
       return error;
@@ -669,7 +685,8 @@
     newpath = raccess_make_file_name( memory, base_file_name,
                                       "resource.frk/" );
     if ( !newpath )
-      return FT_THROW( Out_Of_Memory );
+      //return FT_THROW( Out_Of_Memory );
+	  return FT_Err_Out_Of_Memory;
 
     *result_file_name = newpath;
     *result_offset    = 0;
@@ -695,7 +712,8 @@
 
     newpath = raccess_make_file_name( memory, base_file_name, ".resource/" );
     if ( !newpath )
-      return FT_THROW( Out_Of_Memory );
+      //return FT_THROW( Out_Of_Memory );
+	  return FT_Err_Out_Of_Memory;
 
     *result_file_name = newpath;
     *result_offset    = 0;
@@ -722,7 +740,8 @@
 
     newpath = raccess_make_file_name( memory, base_file_name, "%" );
     if ( !newpath )
-      return FT_THROW( Out_Of_Memory );
+      //return FT_THROW( Out_Of_Memory );
+	  return FT_Err_Out_Of_Memory;
 
     error = raccess_guess_linux_double_from_file_name( library, newpath,
                                                        result_offset );
@@ -754,7 +773,8 @@
     newpath = raccess_make_file_name( memory, base_file_name,
                                       ".AppleDouble/" );
     if ( !newpath )
-      return FT_THROW( Out_Of_Memory );
+      //return FT_THROW( Out_Of_Memory );
+	  return FT_Err_Out_Of_Memory;
 
     error = raccess_guess_linux_double_from_file_name( library, newpath,
                                                        result_offset );
@@ -793,7 +813,8 @@
     if ( FT_READ_LONG( magic_from_stream ) )
       return error;
     if ( magic_from_stream != magic )
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return FT_Err_Unknown_File_Format;
 
     if ( FT_READ_LONG( version_number ) )
       return error;
@@ -806,7 +827,8 @@
     if ( FT_READ_USHORT( n_of_entries ) )
       return error;
     if ( n_of_entries == 0 )
-      return FT_THROW( Unknown_File_Format );
+      //return FT_THROW( Unknown_File_Format );
+	  return FT_Err_Unknown_File_Format;
 
     for ( i = 0; i < n_of_entries; i++ )
     {
@@ -829,7 +851,8 @@
       }
     }
 
-    return FT_THROW( Unknown_File_Format );
+    //return FT_THROW( Unknown_File_Format );
+	return FT_Err_Unknown_File_Format;
   }
 
 
@@ -923,7 +946,8 @@
     {
       new_names[i] = NULL;
       offsets[i]   = 0;
-      errors[i]    = FT_ERR( Unimplemented_Feature );
+      //errors[i]    = FT_ERR( Unimplemented_Feature );
+	  errors[i] = FT_Err_Unimplemented_Feature;
     }
   }
 

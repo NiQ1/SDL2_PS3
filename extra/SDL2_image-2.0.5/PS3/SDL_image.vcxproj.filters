@@ -79,8 +79,5 @@
     <ClCompile Include="..\IMG_xxx.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\showimage.c">
-      <Filter>Source Files</Filter>
-    </ClCompile>
   </ItemGroup>
 </Project>

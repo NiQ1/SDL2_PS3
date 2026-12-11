@@ -91,6 +91,7 @@
     <ClInclude Include="..\celt\vq.h" />
     <ClInclude Include="..\celt\_kiss_fft_guts.h" />
     <ClInclude Include="..\config.h" />
+    <ClInclude Include="..\config_ps3.h" />
     <ClInclude Include="..\dnn\burg.h" />
     <ClInclude Include="..\dnn\common.h" />
     <ClInclude Include="..\dnn\dred_coding.h" />

@@ -49,7 +49,8 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     service = ft_pfr_check( face );
     if ( service )
@@ -85,7 +86,8 @@
       if ( ametrics_y_scale )
         *ametrics_y_scale = y_scale;
 
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = FT_Err_Unknown_File_Format;
     }
 
     return error;
@@ -105,10 +107,12 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !avector )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     service = ft_pfr_check( face );
     if ( service )
@@ -133,17 +137,20 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !aadvance )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     service = ft_pfr_check( face );
     if ( service )
       error = service->get_advance( face, gindex, aadvance );
     else
       /* XXX: TODO: PROVIDE ADVANCE-LOADING METHOD TO ALL FONT DRIVERS */
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
 
     return error;
   }

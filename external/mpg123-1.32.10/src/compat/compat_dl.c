@@ -108,3 +108,5 @@ void INT123_compat_dlclose(void *handle)
 }
 
 #endif /* USE_MODULES */
+
+void copmat_dl_dummy() {}

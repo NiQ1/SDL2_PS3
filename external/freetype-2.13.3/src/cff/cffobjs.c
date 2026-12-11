@@ -492,7 +492,8 @@
     if ( !sfnt )
     {
       FT_ERROR(( "cff_face_init: cannot access `sfnt' module\n" ));
-      error = FT_THROW( Missing_Module );
+      //error = FT_THROW( Missing_Module );
+	  error = CFF_Err_Missing_Module;
       goto Exit;
     }
 
@@ -506,7 +507,8 @@
     if ( !psaux )
     {
       FT_ERROR(( "cff_face_init: cannot access `psaux' module\n" ));
-      error = FT_THROW( Missing_Module );
+      //error = FT_THROW( Missing_Module );
+	  error = CFF_Err_Missing_Module;
       goto Exit;
     }
     face->psaux = psaux;
@@ -527,7 +529,8 @@
       if ( face->format_tag != TTAG_OTTO )  /* `OTTO'; OpenType/CFF font */
       {
         FT_TRACE2(( "  not an OpenType/CFF font\n" ));
-        error = FT_THROW( Unknown_File_Format );
+        //error = FT_THROW( Unknown_File_Format );
+		error = CFF_Err_Unknown_File_Format;
         goto Exit;
       }
 
@@ -567,7 +570,8 @@
         face->is_cff2 = cff2;
       }
 
-      if ( FT_ERR_EQ( error, Table_Missing ) )
+      //if ( FT_ERR_EQ( error, Table_Missing ) )
+	  if (error == CFF_Err_Table_Missing)
         error = face->goto_table( face, TTAG_CFF, stream, 0 );
 
       if ( error )
@@ -634,7 +638,8 @@
                    " cannot open CFF & CEF fonts\n" ));
         FT_ERROR(( "              "
                    " without the `psnames' module\n" ));
-        error = FT_THROW( Missing_Module );
+        //error = FT_THROW( Missing_Module );
+		error = CFF_Err_Missing_Module;
         goto Exit;
       }
 
@@ -1044,9 +1049,12 @@
 
         error = FT_CMap_New( &cff_cmap_unicode_class_rec, NULL,
                              &cmaprec, NULL );
+        //if ( error                                      &&
+        //     FT_ERR_NEQ( error, No_Unicode_Glyph_Name ) &&
+        //     FT_ERR_NEQ( error, Unimplemented_Feature ) )
         if ( error                                      &&
-             FT_ERR_NEQ( error, No_Unicode_Glyph_Name ) &&
-             FT_ERR_NEQ( error, Unimplemented_Feature ) )
+             error != CFF_Err_No_Unicode_Glyph_Name     &&
+             error != CFF_Err_Unimplemented_Feature )
           goto Exit;
         error = FT_Err_Ok;
 

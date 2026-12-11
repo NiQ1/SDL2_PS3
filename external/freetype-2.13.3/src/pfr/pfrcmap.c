@@ -47,7 +47,8 @@
       {
         if ( pfrcmap->chars[n - 1].char_code >= pfrcmap->chars[n].char_code )
         {
-          error = FT_THROW( Invalid_Table );
+          //error = FT_THROW( Invalid_Table );
+		  error = PFR_Err_Invalid_Table;
           goto Exit;
         }
       }

@@ -95,7 +95,7 @@
       gxv_mort_coverage_validate( (FT_UShort)( ( coverage >> 16 ) | coverage ),
                                   gxvalid );
       if ( type > 5 )
-        FT_INVALID_FORMAT;
+        GXV_INVALID_FORMAT;
 
       func = fmt_funcs_table[type];
       if ( !func )
@@ -144,7 +144,7 @@
     p += gxvalid->subtable_length;
 
     if ( nSubtables >= 0x10000L )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
     gxv_morx_subtables_validate( p, table + chainLength,
                                  (FT_UShort)nSubtables, gxvalid );
@@ -182,7 +182,7 @@
     nChains = FT_NEXT_ULONG( p );
 
     if ( version != 0x00020000UL )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     for ( i = 0; i < nChains; i++ )
     {

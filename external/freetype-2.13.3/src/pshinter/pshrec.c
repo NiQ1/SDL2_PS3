@@ -900,7 +900,8 @@
       else
       {
         FT_ERROR(( "ps_hints_t1stem3: called with invalid hint type\n" ));
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = PSH_Err_Invalid_Argument;
         goto Fail;
       }
     }
@@ -942,7 +943,8 @@
       else
       {
         /* invalid hint type */
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = PSH_Err_Invalid_Argument;
         goto Fail;
       }
     }

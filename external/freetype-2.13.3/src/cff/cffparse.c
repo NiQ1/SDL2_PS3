@@ -729,7 +729,8 @@
       return FT_Err_Ok;
     }
     else
-      return FT_THROW( Stack_Underflow );
+      //return FT_THROW( Stack_Underflow );
+	  return CFF_Err_Stack_Underflow;
 
   Unlikely:
     /* Return default matrix in case of unlikely values. */
@@ -755,7 +756,8 @@
     FT_Error         error;
 
 
-    error = FT_ERR( Stack_Underflow );
+    //error = FT_ERR( Stack_Underflow );
+	error = CFF_Err_Stack_Underflow;
 
     if ( parser->top >= parser->stack + 4 )
     {
@@ -784,7 +786,8 @@
     FT_Error         error;
 
 
-    error = FT_ERR( Stack_Underflow );
+    //error = FT_ERR( Stack_Underflow );
+	error = CFF_Err_Stack_Underflow;
 
     if ( parser->top >= parser->stack + 2 )
     {
@@ -795,7 +798,8 @@
       if ( tmp < 0 )
       {
         FT_ERROR(( "cff_parse_private_dict: Invalid dictionary size\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Fail;
       }
       dict->private_size = (FT_ULong)tmp;
@@ -804,7 +808,8 @@
       if ( tmp < 0 )
       {
         FT_ERROR(( "cff_parse_private_dict: Invalid dictionary offset\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
         goto Fail;
       }
       dict->private_offset = (FT_ULong)tmp;
@@ -840,7 +845,8 @@
                   " handling first master design only)\n" ));
 #endif
 
-    error = FT_ERR( Stack_Underflow );
+    //error = FT_ERR( Stack_Underflow );
+	error = CFF_Err_Stack_Underflow;
 
     /* currently, we handle only the first argument */
     if ( parser->top >= parser->stack + 5 )
@@ -852,7 +858,8 @@
       {
         FT_ERROR(( "cff_parse_multiple_master:"
                    " Invalid number of designs\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CFF_Err_Invalid_File_Format;
       }
       else
       {
@@ -878,7 +885,8 @@
     FT_Error         error;
 
 
-    error = FT_ERR( Stack_Underflow );
+    //error = FT_ERR( Stack_Underflow );
+	error = CFF_Err_Stack_Underflow;
 
     if ( parser->top >= parser->stack + 3 )
     {
@@ -914,7 +922,8 @@
 
     if ( !priv || !priv->subfont )
     {
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CFF_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -923,7 +932,8 @@
     if ( blend->usedBV )
     {
       FT_ERROR(( " cff_parse_vsindex: vsindex not allowed after blend\n" ));
-      error = FT_THROW( Syntax_Error );
+      //error = FT_THROW( Syntax_Error );
+	  error = CFF_Err_Syntax_Error;
       goto Exit;
     }
 
@@ -951,7 +961,8 @@
 
     if ( !priv || !priv->subfont )
     {
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CFF_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -975,7 +986,8 @@
     if ( numBlends > parser->stackSize )
     {
       FT_ERROR(( "cff_parse_blend: Invalid number of blends\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CFF_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1004,7 +1016,8 @@
 
     if ( !dict )
     {
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CFF_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1534,15 +1547,18 @@
     return error;
 
   Stack_Overflow:
-    error = FT_THROW( Invalid_Argument );
+    //error = FT_THROW( Invalid_Argument );
+	error = CFF_Err_Invalid_Argument;
     goto Exit;
 
   Stack_Underflow:
-    error = FT_THROW( Invalid_Argument );
+    //error = FT_THROW( Invalid_Argument );
+	error = CFF_Err_Invalid_Argument;
     goto Exit;
 
   Syntax_Error:
-    error = FT_THROW( Invalid_Argument );
+    //error = FT_THROW( Invalid_Argument );
+	error = CFF_Err_Invalid_Argument;
     goto Exit;
   }
 

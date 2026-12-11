@@ -154,10 +154,12 @@
     /* can't build Unicode map for CID-keyed font */
     /* because we don't know glyph names.         */
     if ( !charset->sids )
-      return FT_THROW( No_Unicode_Glyph_Name );
+      //return FT_THROW( No_Unicode_Glyph_Name );
+	  return CFF_Err_No_Unicode_Glyph_Name;
 
     if ( !psnames->unicodes_init )
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return CFF_Err_Unimplemented_Feature;
 
     return psnames->unicodes_init( memory,
                                    unicodes,

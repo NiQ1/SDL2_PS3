@@ -68,10 +68,12 @@
 
 
     if ( !outline )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return FT_Err_Invalid_Outline;
 
     if ( !func_interface )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     shift = func_interface->shift;
     delta = func_interface->delta;
@@ -289,7 +291,8 @@
     return FT_Err_Ok;
 
   Invalid_Outline:
-    error = FT_THROW( Invalid_Outline );
+    //error = FT_THROW( Invalid_Outline );
+	error = FT_Err_Invalid_Outline;
     /* fall through */
 
   Exit:
@@ -311,21 +314,25 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     memory = library->memory;
 
     if ( !anoutline || !memory )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     *anoutline = null_outline;
 
     if ( numContours < 0                  ||
          (FT_UInt)numContours > numPoints )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( numPoints > FT_OUTLINE_POINTS_MAX )
-      return FT_THROW( Array_Too_Large );
+      //return FT_THROW( Array_Too_Large );
+	  return FT_Err_Array_Too_Large;
 
     if ( FT_NEW_ARRAY( anoutline->points,   numPoints   ) ||
          FT_NEW_ARRAY( anoutline->tags,     numPoints   ) ||
@@ -389,7 +396,8 @@
     }
 
   Bad:
-    return FT_THROW( Invalid_Outline );
+    //return FT_THROW( Invalid_Outline );
+	return FT_Err_Invalid_Outline;
   }
 
 
@@ -403,11 +411,13 @@
 
 
     if ( !source || !target )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return FT_Err_Invalid_Outline;
 
     if ( source->n_points   != target->n_points   ||
          source->n_contours != target->n_contours )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( source == target )
       return FT_Err_Ok;
@@ -442,15 +452,18 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !outline )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return FT_Err_Invalid_Outline;
 
     memory = library->memory;
 
     if ( !memory )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( outline->flags & FT_OUTLINE_OWNER )
     {
@@ -614,18 +627,22 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !outline )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return FT_Err_Invalid_Outline;
 
     if ( !params )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     FT_Outline_Get_CBox( outline, &cbox );
     if ( cbox.xMin < -0x1000000L || cbox.yMin < -0x1000000L ||
          cbox.xMax >  0x1000000L || cbox.yMax >  0x1000000L )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return FT_Err_Invalid_Outline;
 
     renderer = library->cur_renderer;
     node     = library->renderers.head;
@@ -642,11 +659,13 @@
       params->clip_box.yMax = ( cbox.yMax + 63 ) >> 6;
     }
 
-    error = FT_ERR( Cannot_Render_Glyph );
+    //error = FT_ERR( Cannot_Render_Glyph );
+	error = FT_Err_Cannot_Render_Glyph;
     while ( renderer )
     {
       error = renderer->raster_render( renderer->raster, params );
-      if ( !error || FT_ERR_NEQ( error, Cannot_Render_Glyph ) )
+      //if ( !error || FT_ERR_NEQ( error, Cannot_Render_Glyph ) )
+	  if (!error || error != FT_Err_Cannot_Render_Glyph)
         break;
 
       /* FT_Err_Cannot_Render_Glyph is returned if the render mode   */
@@ -674,7 +693,8 @@
 
 
     if ( !abitmap )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     /* other checks are delayed to `FT_Outline_Render' */
 
@@ -924,7 +944,8 @@
 
 
     if ( !outline )
-      return FT_THROW( Invalid_Outline );
+      //return FT_THROW( Invalid_Outline );
+	  return FT_Err_Invalid_Outline;
 
     xstrength /= 2;
     ystrength /= 2;
@@ -935,7 +956,8 @@
     if ( orientation == FT_ORIENTATION_NONE )
     {
       if ( outline->n_contours )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return FT_Err_Invalid_Argument;
       else
         return FT_Err_Ok;
     }

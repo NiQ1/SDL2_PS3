@@ -93,7 +93,11 @@ typedef void *tdata_t;      /* image data ref */
 
 #if defined(USE_WIN32_FILEIO)
 #define VC_EXTRALEAN
+#if defined(_XBOX) || defined(XBOX_360)
+#include <xtl.h>
+#else
 #include <windows.h>
+#endif
 #ifdef _WIN32
 DECLARE_HANDLE(thandle_t); /* Win32 file handle */
 #else

@@ -399,7 +399,8 @@
     FT_UNUSED( library );
     FT_UNUSED( weights );
 
-    return FT_THROW( Unimplemented_Feature );
+    //return FT_THROW( Unimplemented_Feature );
+	return FT_Err_Unimplemented_Feature;
   }
 
 
@@ -410,7 +411,8 @@
     FT_UNUSED( library );
     FT_UNUSED( filter );
 
-    return FT_THROW( Unimplemented_Feature );
+    //return FT_THROW( Unimplemented_Feature );
+	return FT_Err_Unimplemented_Feature;
   }
 
 
@@ -421,10 +423,12 @@
                              FT_Vector   sub[3] )
   {
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     if ( !sub )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     ft_memcpy( library->lcd_geometry, sub, 3 * sizeof( FT_Vector ) );
 

@@ -219,7 +219,8 @@
          FT_STREAM_READ_FIELDS( winfnt_header_fields, header ) )
     {
       FT_TRACE2(( "  not a Windows FNT file\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = FNT_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -228,7 +229,8 @@
          header->version != 0x300 )
     {
       FT_TRACE2(( "  not a Windows FNT file\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = FNT_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -238,7 +240,8 @@
     if ( header->file_size < size )
     {
       FT_TRACE2(( "  not a Windows FNT file\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = FNT_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -256,7 +259,8 @@
     if ( header->file_type & 1 )
     {
       FT_TRACE2(( "[can't handle vector FNT fonts]\n" ));
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = FNT_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -289,11 +293,13 @@
     if ( FT_STREAM_SEEK( 0 )                                      ||
          FT_STREAM_READ_FIELDS( winmz_header_fields, &mz_header ) )
     {
-      error = FT_ERR( Unknown_File_Format );
+      //error = FT_ERR( Unknown_File_Format );
+	  error = FNT_Err_Unknown_File_Format;
       goto Exit;
     }
 
-    error = FT_ERR( Unknown_File_Format );
+    //error = FT_ERR( Unknown_File_Format );
+	error = FNT_Err_Unknown_File_Format;
     if ( mz_header.magic == WINFNT_MZ_MAGIC )
     {
       /* yes, now look for an NE header in the file */
@@ -306,7 +312,8 @@
            FT_STREAM_READ_FIELDS( winne_header_fields, &ne_header ) )
         goto Exit;
 
-      error = FT_ERR( Unknown_File_Format );
+      //error = FT_ERR( Unknown_File_Format );
+	  error = FNT_Err_Unknown_File_Format;
       if ( ne_header.magic == WINFNT_NE_MAGIC )
       {
         /* good, now look into the resource table for each FNT resource */
@@ -336,7 +343,8 @@
         if ( size_shift > 16 )
         {
           FT_TRACE2(( "invalid alignment shift count for resource data\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = FNT_Err_Invalid_File_Format;
           goto Exit1;
         }
 
@@ -372,7 +380,8 @@
         if ( !font_count || !font_offset )
         {
           FT_TRACE2(( "this file doesn't contain any FNT resources\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = FNT_Err_Invalid_File_Format;
           goto Exit;
         }
 
@@ -381,7 +390,8 @@
         if ( font_count * 118UL > stream->size )
         {
           FT_TRACE2(( "invalid number of faces\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = FNT_Err_Invalid_File_Format;
           goto Exit;
         }
 
@@ -392,7 +402,8 @@
 
         if ( face_index >= font_count )
         {
-          error = FT_THROW( Invalid_Argument );
+          //error = FT_THROW( Invalid_Argument );
+		  error = FNT_Err_Invalid_Argument;
           goto Exit;
         }
 
@@ -446,7 +457,8 @@
              pe32_header.magic32 != 0x10B                                    )
         {
           FT_TRACE2(( "this file has an invalid PE header\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = FNT_Err_Invalid_File_Format;
           goto Exit;
         }
 
@@ -469,7 +481,8 @@
         }
 
         FT_TRACE2(( "this file doesn't contain any resources\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = FNT_Err_Invalid_File_Format;
         goto Exit;
 
       Found_rsrc_section:
@@ -491,7 +504,8 @@
 
           if ( !( dir_entry1.offset & 0x80000000UL ) /* DataIsDirectory */ )
           {
-            error = FT_THROW( Invalid_File_Format );
+            //error = FT_THROW( Invalid_File_Format );
+			error = FNT_Err_Invalid_File_Format;
             goto Exit;
           }
 
@@ -515,7 +529,8 @@
 
             if ( !( dir_entry2.offset & 0x80000000UL ) /* DataIsDirectory */ )
             {
-              error = FT_THROW( Invalid_File_Format );
+              //error = FT_THROW( Invalid_File_Format );
+			  error = FNT_Err_Invalid_File_Format;
               goto Exit;
             }
 
@@ -539,7 +554,8 @@
 
               if ( dir_entry2.offset & 0x80000000UL /* DataIsDirectory */ )
               {
-                error = FT_THROW( Invalid_File_Format );
+                //error = FT_THROW( Invalid_File_Format );
+				error = FNT_Err_Invalid_File_Format;
                 goto Exit;
               }
 
@@ -590,13 +606,15 @@
       if ( !face->root.num_faces )
       {
         FT_TRACE2(( "this file doesn't contain any RT_FONT resources\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = FNT_Err_Invalid_File_Format;
         goto Exit;
       }
 
       if ( face_index >= face->root.num_faces )
       {
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = FNT_Err_Invalid_Argument;
         goto Exit;
       }
     }
@@ -748,7 +766,8 @@
     if ( !error && face_instance_index < 0 )
       goto Exit;
 
-    if ( FT_ERR_EQ( error, Unknown_File_Format ) )
+    //if ( FT_ERR_EQ( error, Unknown_File_Format ) )
+    if ( error == FNT_Err_Unknown_File_Format )
     {
       /* this didn't work; try to load a single FNT font */
       FNT_Font  font;
@@ -770,7 +789,8 @@
           goto Exit;
 
         if ( face_index > 0 )
-          error = FT_THROW( Invalid_Argument );
+          //error = FT_THROW( Invalid_Argument );
+		  error = FNT_Err_Invalid_Argument;
       }
     }
 
@@ -781,7 +801,8 @@
     if ( !face->font->header.pixel_height )
     {
       FT_TRACE2(( "invalid pixel height\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = FNT_Err_Invalid_File_Format;
       goto Fail;
     }
 
@@ -884,7 +905,8 @@
       if ( font->header.last_char < font->header.first_char )
       {
         FT_TRACE2(( "invalid number of glyphs\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = FNT_Err_Invalid_File_Format;
         goto Fail;
       }
 
@@ -895,7 +917,8 @@
       if ( font->header.face_name_offset >= font->header.file_size )
       {
         FT_TRACE2(( "invalid family name offset\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = FNT_Err_Invalid_File_Format;
         goto Fail;
       }
       family_size = font->header.file_size - font->header.face_name_offset;
@@ -969,7 +992,7 @@
     FNT_Face          face    = (FNT_Face)size->face;
     FT_WinFNT_Header  header  = &face->font->header;
     FT_Bitmap_Size*   bsize   = size->face->available_sizes;
-    FT_Error          error   = FT_ERR( Invalid_Pixel_Size );
+    FT_Error          error   = FNT_Err_Invalid_Pixel_Size; // FT_ERR( Invalid_Pixel_Size );
     FT_Long           height;
 
 
@@ -989,7 +1012,8 @@
       break;
 
     default:
-      error = FT_THROW( Unimplemented_Feature );
+      //error = FT_THROW( Unimplemented_Feature );
+	  error = FNT_Err_Unimplemented_Feature;
       break;
     }
 
@@ -1018,7 +1042,8 @@
 
     if ( !face )
     {
-      error = FT_THROW( Invalid_Face_Handle );
+      //error = FT_THROW( Invalid_Face_Handle );
+	  error = FNT_Err_Invalid_Face_Handle;
       goto Exit;
     }
 
@@ -1027,7 +1052,8 @@
     if ( !font                                                   ||
          glyph_index >= (FT_UInt)( FT_FACE( face )->num_glyphs ) )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FNT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -1047,7 +1073,8 @@
     if ( offset >= font->header.file_size - 2 - ( new_format ? 4 : 2 ) )
     {
       FT_TRACE2(( "invalid FNT offset\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = FNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1064,7 +1091,8 @@
     if ( offset >= font->header.file_size )
     {
       FT_TRACE2(( "invalid FNT offset\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = FNT_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -1104,7 +1132,8 @@
            offset + pitch * bitmap->rows > font->header.file_size )
       {
         FT_TRACE2(( "invalid bitmap width\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = FNT_Err_Invalid_File_Format;
         goto Exit;
       }
 

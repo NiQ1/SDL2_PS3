@@ -33,17 +33,20 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !afont_info )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     FT_FACE_FIND_SERVICE( face, service, POSTSCRIPT_INFO );
 
     if ( service && service->ps_get_font_info )
       error = service->ps_get_font_info( face, afont_info );
     else
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
 
     return error;
   }
@@ -81,17 +84,20 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !afont_private )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     FT_FACE_FIND_SERVICE( face, service, POSTSCRIPT_INFO );
 
     if ( service && service->ps_get_font_private )
       error = service->ps_get_font_private( face, afont_private );
     else
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
 
     return error;
   }

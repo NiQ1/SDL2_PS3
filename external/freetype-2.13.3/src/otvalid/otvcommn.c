@@ -75,7 +75,7 @@
 
           gid = FT_NEXT_USHORT( p );
           if ( gid >= otvalid->glyph_count )
-            FT_INVALID_GLYPH_ID;
+            OTV_INVALID_GLYPH_ID;
         }
 
         total = GlyphCount;
@@ -102,13 +102,13 @@
           StartCoverageIndex = FT_NEXT_USHORT( p );
 
           if ( Start > End || StartCoverageIndex != total )
-            FT_INVALID_DATA;
+            OTV_INVALID_DATA;
 
           if ( End >= otvalid->glyph_count )
-            FT_INVALID_GLYPH_ID;
+            OTV_INVALID_GLYPH_ID;
 
           if ( n > 0 && Start <= last )
-            FT_INVALID_DATA;
+            OTV_INVALID_DATA;
 
           total += End - Start + 1;
           last   = End;
@@ -117,14 +117,14 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     /* Generally, a coverage table offset has an associated count field.  */
     /* The number of glyphs in the table should match this field.  If     */
     /* there is no associated count, a value of -1 tells us not to check. */
     if ( expected_count != -1 && (FT_UInt)expected_count != total )
-      FT_INVALID_DATA;
+      OTV_INVALID_DATA;
 
     OTV_EXIT;
   }
@@ -253,7 +253,7 @@
         OTV_LIMIT_CHECK( GlyphCount * 2 );    /* ClassValueArray */
 
         if ( StartGlyph + GlyphCount - 1 >= otvalid->glyph_count )
-          FT_INVALID_GLYPH_ID;
+          OTV_INVALID_GLYPH_ID;
       }
       break;
 
@@ -277,10 +277,10 @@
           p    += 2;                        /* skip Class */
 
           if ( Start > End || ( n > 0 && Start <= last ) )
-            FT_INVALID_DATA;
+            OTV_INVALID_DATA;
 
           if ( End >= otvalid->glyph_count )
-            FT_INVALID_GLYPH_ID;
+            OTV_INVALID_GLYPH_ID;
 
           last = End;
         }
@@ -288,7 +288,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     /* no need to check glyph indices used as input to class definition   */
@@ -328,10 +328,10 @@
     else
     {
       if ( DeltaFormat < 1 || DeltaFormat > 3 )
-        FT_INVALID_FORMAT;
+        OTV_INVALID_FORMAT;
 
       if ( EndSize < StartSize )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
 
       count = EndSize - StartSize + 1;
       OTV_LIMIT_CHECK( ( 1 << DeltaFormat ) * count / 8 );  /* DeltaValue */
@@ -371,7 +371,7 @@
     OTV_TRACE(( " (type %d)\n", LookupType ));
 
     if ( LookupType == 0 || LookupType > otvalid->type_count )
-      FT_INVALID_DATA;
+      OTV_INVALID_DATA;
 
     validate = otvalid->type_funcs[LookupType - 1];
 
@@ -457,7 +457,7 @@
     /* LookupListIndex */
     for ( ; LookupCount > 0; LookupCount-- )
       if ( FT_NEXT_USHORT( p ) >= otvalid->lookup_count )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
 
     OTV_EXIT;
   }
@@ -536,14 +536,14 @@
     OTV_TRACE(( " (FeatureCount = %d)\n",    FeatureCount    ));
 
     if ( ReqFeatureIndex != 0xFFFFU && ReqFeatureIndex >= otvalid->extra1 )
-      FT_INVALID_DATA;
+      OTV_INVALID_DATA;
 
     OTV_LIMIT_CHECK( FeatureCount * 2 );
 
     /* FeatureIndex */
     for ( ; FeatureCount > 0; FeatureCount-- )
       if ( FT_NEXT_USHORT( p ) >= otvalid->extra1 )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
 
     OTV_EXIT;
   }
@@ -739,7 +739,7 @@
     {
       for ( ; Count > 0; Count-- )
         if ( FT_NEXT_USHORT( p ) >= otvalid->extra1 )
-          FT_INVALID_DATA;
+          OTV_INVALID_DATA;
     }
 
     OTV_EXIT;
@@ -769,7 +769,7 @@
     OTV_TRACE(( " (Count2 = %d)\n", Count2 ));
 
     if ( Count1 == 0 )
-      FT_INVALID_DATA;
+      OTV_INVALID_DATA;
 
     OTV_LIMIT_CHECK( ( Count1 - 1 ) * 2 + Count2 * 4 );
     p += ( Count1 - 1 ) * 2;
@@ -777,10 +777,10 @@
     for ( ; Count2 > 0; Count2-- )
     {
       if ( FT_NEXT_USHORT( p ) >= Count1 )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
 
       if ( FT_NEXT_USHORT( p ) >= otvalid->extra1 )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
     }
 
     OTV_EXIT;
@@ -813,7 +813,7 @@
 
     InputCount = FT_NEXT_USHORT( p );
     if ( InputCount == 0 )
-      FT_INVALID_DATA;
+      OTV_INVALID_DATA;
 
     OTV_TRACE(( " (InputCount = %d)\n", InputCount ));
 
@@ -836,10 +836,10 @@
     for ( ; Count > 0; Count-- )
     {
       if ( FT_NEXT_USHORT( p ) >= InputCount )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
 
       if ( FT_NEXT_USHORT( p ) >= otvalid->extra1 )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
     }
 
     OTV_EXIT;
@@ -921,10 +921,10 @@
     for ( ; Count > 0; Count-- )
     {
       if ( FT_NEXT_USHORT( p ) >= GlyphCount )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
 
       if ( FT_NEXT_USHORT( p ) >= otvalid->lookup_count )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
     }
 
     OTV_EXIT;
@@ -1036,10 +1036,10 @@
     for ( ; count2 > 0; count2-- )
     {
       if ( FT_NEXT_USHORT( p ) >= InputGlyphCount )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
 
       if ( FT_NEXT_USHORT( p ) >= otvalid->lookup_count )
-        FT_INVALID_DATA;
+        OTV_INVALID_DATA;
     }
 
     OTV_EXIT;

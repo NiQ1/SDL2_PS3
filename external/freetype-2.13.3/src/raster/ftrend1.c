@@ -63,7 +63,8 @@
 
     if ( slot->format != render->glyph_format )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Raster_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -111,7 +112,8 @@
     /* check glyph image format */
     if ( slot->format != render->glyph_format )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Raster_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -119,7 +121,8 @@
     if ( mode != FT_RENDER_MODE_MONO )
     {
       /* raster1 is only capable of producing monochrome bitmaps */
-      return FT_THROW( Cannot_Render_Glyph );
+      //return FT_THROW( Cannot_Render_Glyph );
+	  return Raster_Err_Cannot_Render_Glyph;
     }
 
     /* release old bitmap buffer */
@@ -131,7 +134,8 @@
 
     if ( ft_glyphslot_preset_bitmap( slot, mode, origin ) )
     {
-      error = FT_THROW( Raster_Overflow );
+      //error = FT_THROW( Raster_Overflow );
+	  error = Raster_Err_Raster_Overflow;
       goto Exit;
     }
 

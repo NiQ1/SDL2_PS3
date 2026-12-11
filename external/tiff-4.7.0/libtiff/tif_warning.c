@@ -80,10 +80,11 @@ void TIFFWarningExt(thandle_t fd, const char *module, const char *fmt, ...)
 void TIFFWarningExtR(TIFF *tif, const char *module, const char *fmt, ...)
 {
     va_list ap;
+	int stop = 0;
     if (tif && tif->tif_warnhandler)
     {
         va_start(ap, fmt);
-        int stop = (*tif->tif_warnhandler)(tif, tif->tif_warnhandler_user_data,
+        stop = (*tif->tif_warnhandler)(tif, tif->tif_warnhandler_user_data,
                                            module, fmt, ap);
         va_end(ap);
         if (stop)

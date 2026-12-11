@@ -44,9 +44,11 @@
     *aservice = NULL;
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
-    error = FT_ERR( Invalid_Argument );
+    //error = FT_ERR( Invalid_Argument );
+	error = FT_Err_Invalid_Argument;
 
     if ( FT_HAS_MULTIPLE_MASTERS( face ) )
     {
@@ -72,9 +74,11 @@
     *aservice = NULL;
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
-    error = FT_ERR( Invalid_Argument );
+    //error = FT_ERR( Invalid_Argument );
+	error = FT_Err_Invalid_Argument;
 
     if ( FT_HAS_MULTIPLE_MASTERS( face ) )
     {
@@ -103,12 +107,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( !amaster )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     error = ft_face_get_mm_service( face, &service );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service->get_mm )
         error = service->get_mm( face, amaster );
     }
@@ -130,12 +136,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( !amaster )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     error = ft_face_get_mm_service( face, &service );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service->get_mm_var )
         error = service->get_mm_var( face, amaster );
     }
@@ -154,7 +162,8 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     memory = library->memory;
     FT_FREE( amaster );
@@ -177,12 +186,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( num_coords && !coords )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+
 
     error = ft_face_get_mm_service( face, &service );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service->set_mm_design )
         error = service->set_mm_design( face, num_coords, coords );
 
@@ -220,12 +231,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( len && !weightvector )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     error = ft_face_get_mm_service( face, &service );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service->set_mm_weightvector )
         error = service->set_mm_weightvector( face, len, weightvector );
 
@@ -261,12 +274,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( len && !weightvector )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     error = ft_face_get_mm_service( face, &service );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service->get_mm_weightvector )
         error = service->get_mm_weightvector( face, len, weightvector );
     }
@@ -290,12 +305,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( num_coords && !coords )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     error = ft_face_get_mm_service( face, &service_mm );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service_mm->set_var_design )
         error = service_mm->set_var_design( face, num_coords, coords );
 
@@ -361,12 +378,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( !coords )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     error = ft_face_get_mm_service( face, &service );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service->get_var_design )
         error = service->get_var_design( face, num_coords, coords );
     }
@@ -390,12 +409,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( num_coords && !coords )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     error = ft_face_get_mm_service( face, &service_mm );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service_mm->set_mm_blend )
         error = service_mm->set_mm_blend( face, num_coords, coords );
 
@@ -465,12 +486,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( num_coords && !coords )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     error = ft_face_get_mm_service( face, &service_mm );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service_mm->set_mm_blend )
         error = service_mm->set_mm_blend( face, num_coords, coords );
 
@@ -536,12 +559,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( !coords )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     error = ft_face_get_mm_service( face, &service );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service->get_mm_blend )
         error = service->get_mm_blend( face, num_coords, coords );
     }
@@ -567,12 +592,14 @@
     /* check of `face' delayed to `ft_face_get_mm_service' */
 
     if ( !coords )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     error = ft_face_get_mm_service( face, &service );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service->get_mm_blend )
         error = service->get_mm_blend( face, num_coords, coords );
     }
@@ -592,10 +619,12 @@
 
 
     if ( !master || !flags )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( axis_index >= master->num_axis )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     /* the axis flags array immediately follows the data of `master' */
     axis_flags = (FT_UShort*)&( master[1] );
@@ -622,7 +651,8 @@
     error = ft_face_get_mm_service( face, &service_mm );
     if ( !error )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = FT_Err_Invalid_Argument;
       if ( service_mm->set_named_instance )
         error = service_mm->set_named_instance( face, instance_index );
 

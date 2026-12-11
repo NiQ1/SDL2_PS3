@@ -121,7 +121,8 @@
       error = FT_Err_Ok;
 
       if ( ft_memcmp( stream->cursor, header_string, header_length ) != 0 )
-        error = FT_THROW( Unknown_File_Format );
+        //error = FT_THROW( Unknown_File_Format );
+		error = T1_Err_Unknown_File_Format;
 
       FT_FRAME_EXIT();
     }
@@ -157,7 +158,8 @@
     error = check_type1_format( stream, "%!PS-AdobeFont", 14 );
     if ( error )
     {
-      if ( FT_ERR_NEQ( error, Unknown_File_Format ) )
+      //if ( FT_ERR_NEQ( error, Unknown_File_Format ) )
+      if ( error != T1_Err_Unknown_File_Format )
         goto Exit;
 
       error = check_type1_format( stream, "%!FontType", 10 );
@@ -298,7 +300,8 @@
       {
         FT_ERROR(( "T1_Get_Private_Dict:"
                    " invalid private dictionary section\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T1_Err_Invalid_File_Format;
         goto Fail;
       }
 
@@ -365,7 +368,8 @@
       }
 
       FT_ERROR(( "T1_Get_Private_Dict: could not find `eexec' keyword\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T1_Err_Invalid_File_Format;
       goto Exit;
 
       /* now determine where to write the _encrypted_ binary private  */
@@ -404,7 +408,8 @@
       {
         FT_ERROR(( "T1_Get_Private_Dict:"
                    " `eexec' not properly terminated\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = T1_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -464,7 +469,8 @@
     {
       FT_ERROR(( "T1_Get_Private_Dict:"
                  " invalid private dictionary section\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = T1_Err_Invalid_File_Format;
       goto Fail;
     }
 

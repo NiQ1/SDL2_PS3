@@ -528,7 +528,8 @@
     return error;
 
   Too_Short:
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = PFR_Err_Invalid_Table;
     FT_ERROR(( "pfr_load_bitmap_metrics: invalid glyph data\n" ));
     goto Exit;
   }
@@ -615,7 +616,8 @@
       }
 
       /* couldn't find it */
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return PFR_Err_Invalid_Argument;
     }
 
   Found_Strike:
@@ -651,7 +653,8 @@
       if ( gps_size == 0 )
       {
         /* could not find a bitmap program string for this glyph */
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = PFR_Err_Invalid_Argument;
         goto Exit;
       }
     }
@@ -716,24 +719,29 @@
       {
       case 0:
         if ( ( (FT_ULong)xsize * ysize + 7 ) / 8 > gps_size )
-          error = FT_THROW( Invalid_Table );
+          //error = FT_THROW( Invalid_Table );
+		  error = PFR_Err_Invalid_Table;
         break;
       case 1:
         if ( (FT_ULong)xsize * ysize > 15 * gps_size )
-          error = FT_THROW( Invalid_Table );
+          //error = FT_THROW( Invalid_Table );
+		  error = PFR_Err_Invalid_Table;
         break;
       case 2:
         if ( (FT_ULong)xsize * ysize > 255 * ( ( gps_size + 1 ) / 2 ) )
-          error = FT_THROW( Invalid_Table );
+          //error = FT_THROW( Invalid_Table );
+		  error = PFR_Err_Invalid_Table;
         break;
       default:
         FT_ERROR(( "pfr_slot_load_bitmap: invalid image type\n" ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = PFR_Err_Invalid_Table;
       }
 
       if ( error )
       {
-        if ( FT_ERR_EQ( error, Invalid_Table ) )
+        //if ( FT_ERR_EQ( error, Invalid_Table ) )
+		if (error == PFR_Err_Invalid_Table)
           FT_ERROR(( "pfr_slot_load_bitmap: invalid bitmap dimensions\n" ));
         goto Exit1;
       }
@@ -752,7 +760,8 @@
         FT_TRACE1(( "pfr_slot_load_bitmap:"
                     " huge bitmap glyph %ldx%ld over FT_GlyphSlot\n",
                      xpos, ypos ));
-        error = FT_THROW( Invalid_Pixel_Size );
+        //error = FT_THROW( Invalid_Pixel_Size );
+		error = PFR_Err_Invalid_Pixel_Size;
       }
 
       if ( !error )

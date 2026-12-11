@@ -129,7 +129,8 @@
     p = start + 99;
     if ( p + 2 > limit )
     {
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = T1_Err_Unknown_File_Format;
       goto Exit;
     }
     width_table_length = FT_PEEK_USHORT_LE( p );
@@ -149,7 +150,8 @@
 
     if ( p + 2 > limit )
     {
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = T1_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -157,7 +159,8 @@
     p += 2;
     if ( p + 4 * fi->NumKernPair > limit )
     {
-      error = FT_THROW( Unknown_File_Format );
+      //error = FT_THROW( Unknown_File_Format );
+	  error = T1_Err_Unknown_File_Format;
       goto Exit;
     }
 
@@ -233,7 +236,7 @@
     FT_Memory      memory  = stream->memory;
     AFM_ParserRec  parser;
     AFM_FontInfo   fi      = NULL;
-    FT_Error       error   = FT_ERR( Unknown_File_Format );
+    FT_Error       error   = T1_Err_Unknown_File_Format; // FT_ERR( Unknown_File_Format );
     T1_Face        face    = (T1_Face)t1_face;
     T1_Font        t1_font = &face->type1;
 
@@ -274,7 +277,8 @@
       }
     }
 
-    if ( FT_ERR_EQ( error, Unknown_File_Format ) )
+    //if ( FT_ERR_EQ( error, Unknown_File_Format ) )
+    if (error == T1_Err_Unknown_File_Format)
     {
       FT_Byte*  start = stream->cursor;
 
@@ -376,7 +380,8 @@
 
 
     if ( !fi )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return T1_Err_Invalid_Argument;
 
     for ( i = 0; i < fi->NumTrackKern; i++ )
     {

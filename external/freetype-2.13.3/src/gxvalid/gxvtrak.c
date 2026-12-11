@@ -251,18 +251,18 @@
 
     /* Version 1.0 (always:1996) */
     if ( version != 0x00010000UL )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     /* format 0 (always:1996) */
     if ( format != 0x0000 )
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     GXV_32BIT_ALIGNMENT_VALIDATE( horizOffset );
     GXV_32BIT_ALIGNMENT_VALIDATE( vertOffset );
 
     /* Reserved Fixed Value (always) */
     if ( reserved != 0x0000 )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
     /* validate trackData */
     if ( 0 < horizOffset )

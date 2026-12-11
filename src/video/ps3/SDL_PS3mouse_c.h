@@ -19,7 +19,7 @@
     Sam Lantinga
     slouken@libsdl.org
 */
-#include "SDL_config.h"
+#include "../../SDL_internal.h"
 
 #include "SDL_PS3video.h"
 

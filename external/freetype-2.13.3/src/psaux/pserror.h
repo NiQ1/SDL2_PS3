@@ -107,8 +107,10 @@ FT_BEGIN_HEADER
    * if not, it will set it to `e'.
    *
   */
+//#define CF2_SET_ERROR( error, e )              \
+//          cf2_setError( error, FT_THROW( e ) )
 #define CF2_SET_ERROR( error, e )              \
-          cf2_setError( error, FT_THROW( e ) )
+          cf2_setError( error, e )
 
 
 FT_END_HEADER

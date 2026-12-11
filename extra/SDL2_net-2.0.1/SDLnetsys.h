@@ -32,7 +32,17 @@
 #endif
 
 /* Include system network headers */
-#if defined(__WIN32__) || defined(WIN32)
+#if defined(XBOX_360) || (defined(_XBOX_VER) && defined(_M_PPC))
+/* Xbox 360: Winsock through the XDK's XNet stack */
+#define SDLNET_XBOX360 1
+#define __USE_W32_SOCKETS
+#ifndef WIN32
+#define WIN32 /* selects the Winsock code paths below and in SDLnetTCP.c */
+#endif
+#include <xtl.h>
+#include <winsockx.h>
+typedef int socklen_t;
+#elif defined(__WIN32__) || defined(WIN32)
 #define __USE_W32_SOCKETS
 #ifdef _WIN64
 #include <winsock2.h>

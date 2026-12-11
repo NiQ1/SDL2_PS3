@@ -2809,3 +2809,5 @@ static void OJPEGLibjpegJpegSourceMgrTermSource(jpeg_decompress_struct *cinfo)
 }
 
 #endif
+
+void tif_ojpeg_dummy() {}

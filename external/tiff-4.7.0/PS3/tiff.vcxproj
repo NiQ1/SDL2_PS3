@@ -68,6 +68,7 @@
     <ClInclude Include="..\libtiff\tiffiop.h" />
     <ClInclude Include="..\libtiff\tiffvers.h" />
     <ClInclude Include="..\libtiff\tif_config.h" />
+    <ClInclude Include="..\libtiff\tif_config.ps3.h" />
     <ClInclude Include="..\libtiff\tif_dir.h" />
     <ClInclude Include="..\libtiff\tif_fax3.h" />
     <ClInclude Include="..\libtiff\tif_hash_set.h" />

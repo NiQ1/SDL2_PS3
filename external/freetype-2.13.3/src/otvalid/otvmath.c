@@ -303,7 +303,7 @@
 
       gid = FT_NEXT_USHORT( p );
       if ( gid >= otvalid->glyph_count )
-        FT_INVALID_GLYPH_ID;
+        OTV_INVALID_GLYPH_ID;
       p += 2*4;             /* skip the Start, End, Full, and Flags fields */
     }
 
@@ -339,7 +339,7 @@
 
       gid = FT_NEXT_USHORT( p );
       if ( gid >= otvalid->glyph_count )
-        FT_INVALID_GLYPH_ID;
+        OTV_INVALID_GLYPH_ID;
       p += 2;                          /* skip the size */
     }
 
@@ -431,7 +431,7 @@
     OTV_LIMIT_CHECK( 10 );
 
     if ( FT_NEXT_ULONG( p ) != 0x10000UL )      /* Version */
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
 
     MathConstants = FT_NEXT_USHORT( p );
     MathGlyphInfo = FT_NEXT_USHORT( p );

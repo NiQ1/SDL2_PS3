@@ -61,6 +61,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="..\config.h" />
+    <ClInclude Include="..\config_ps3.h" />
     <ClInclude Include="..\include\opusfile.h" />
     <ClInclude Include="..\src\internal.h" />
     <ClInclude Include="..\src\winerrno.h" />

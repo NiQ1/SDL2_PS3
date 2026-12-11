@@ -215,7 +215,8 @@
     if ( !memory )
     {
       FT_ERROR(( "FT_Init_FreeType: cannot find memory manager\n" ));
-      return FT_THROW( Unimplemented_Feature );
+      //return FT_THROW( Unimplemented_Feature );
+	  return FT_Err_Unimplemented_Feature;
     }
 
     /* build a library out of it, then fill it with the set of */
@@ -242,7 +243,8 @@
 
 
     if ( !library )
-      return FT_THROW( Invalid_Library_Handle );
+      //return FT_THROW( Invalid_Library_Handle );
+	  return FT_Err_Invalid_Library_Handle;
 
     memory = library->memory;
 

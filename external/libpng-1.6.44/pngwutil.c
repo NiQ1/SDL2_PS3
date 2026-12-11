@@ -2779,3 +2779,5 @@ png_write_filtered_row(png_structrp png_ptr, png_bytep filtered_row,
 #endif /* WRITE_FLUSH */
 }
 #endif /* WRITE */
+
+void pngwutil_dummy() {}

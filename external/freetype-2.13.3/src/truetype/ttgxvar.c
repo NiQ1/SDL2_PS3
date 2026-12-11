@@ -504,7 +504,8 @@
     {
       FT_TRACE2(( "tt_var_load_item_variation_store: bad store format %d\n",
                   format ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -517,7 +518,8 @@
     if ( !data_count )
     {
       FT_TRACE2(( "tt_var_load_item_variation_store: missing varData\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -546,7 +548,8 @@
                   " number of axes in item variation store\n" ));
       FT_TRACE2(( "                                 "
                   " and `fvar' table are different\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
     itemStore->axisCount = axis_count;
@@ -556,7 +559,8 @@
     {
       FT_TRACE2(( "tt_var_load_item_variation_store:"
                   " too many variation region tables\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -628,7 +632,8 @@
         FT_TRACE2(( "bad short count %d or region count %d\n",
                     word_delta_count,
                     region_idx_count ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = TT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -637,7 +642,8 @@
         FT_TRACE2(( "inconsistent regionCount %d in varData[%d]\n",
                     region_idx_count,
                     i ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = TT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -657,7 +663,8 @@
         {
           FT_TRACE2(( "bad region index %d\n",
                       varData->regionIndices[j] ));
-          error = FT_THROW( Invalid_Table );
+          //error = FT_THROW( Invalid_Table );
+		  error = TT_Err_Invalid_Table;
           goto Exit;
         }
       }
@@ -673,7 +680,8 @@
                            per_region_size * item_count ) )
       {
         FT_TRACE2(( "deltaSet read failed." ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = TT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -726,14 +734,16 @@
     else
     {
       FT_TRACE2(( "bad map format %d\n", format ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
     if ( entryFormat & 0xC0 )
     {
       FT_TRACE2(( "bad entry format %d\n", format ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -747,7 +757,8 @@
     {
       FT_TRACE1(( "tt_var_load_delta_set_index_mapping:"
                   " invalid number of delta-set index mappings\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -792,7 +803,8 @@
         FT_TRACE2(( "outerIndex[%ld] == %d out of range\n",
                     i,
                     outerIndex ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = TT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -805,7 +817,8 @@
         FT_TRACE2(( "innerIndex[%ld] == %d out of range\n",
                     i,
                     innerIndex ));
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = TT_Err_Invalid_Table;
           goto Exit;
       }
 
@@ -893,7 +906,8 @@
     if ( majorVersion != 1 )
     {
       FT_TRACE2(( "bad table version %d\n", majorVersion ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -1433,7 +1447,8 @@
            value->innerIndex >= itemStore->varData[value->outerIndex]
                                                   .itemCount          )
       {
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = TT_Err_Invalid_Table;
         break;
       }
     }
@@ -1685,7 +1700,8 @@
     if ( gvar_head.version != 0x00010000L )
     {
       FT_TRACE1(( "bad table version\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -1694,7 +1710,8 @@
       FT_TRACE1(( "ft_var_load_gvar:"
                   " number of axes in `gvar' and `cvar'\n" ));
       FT_TRACE1(( "                  table are different\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -1704,7 +1721,8 @@
     {
       FT_TRACE1(( "ft_var_load_gvar:"
                   " invalid number of global coordinates\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -1717,7 +1735,8 @@
     if (offsets_len > table_len )
     {
       FT_TRACE1(( "ft_var_load_gvar: invalid number of glyphs\n" ));
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -2371,7 +2390,8 @@
       /* structs.                                                     */
       if ( num_instances < fvar_head.instanceCount )
       {
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = TT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -2796,7 +2816,8 @@
         FT_TRACE1(( "TT_Set_MM_Blend: normalized design coordinate %.5f\n",
                     (double)coords[i] / 65536 ));
         FT_TRACE1(( "                 is out of range [-1;1]\n" ));
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = TT_Err_Invalid_Argument;
         goto Exit;
       }
     }
@@ -3335,7 +3356,8 @@
     /* `instance_index' starts with value 1, thus `>' */
     if ( instance_index > num_instances )
     {
-      error = FT_ERR( Invalid_Argument );
+      //error = FT_ERR( Invalid_Argument );
+	  error = TT_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -3572,7 +3594,8 @@
       FT_TRACE2(( "tt_face_vary_cvt:"
                   " invalid CVT variation array header\n" ));
 
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto FExit;
     }
 
@@ -3629,7 +3652,8 @@
         FT_TRACE2(( "tt_face_vary_cvt:"
                     " invalid tuple index\n" ));
 
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = TT_Err_Invalid_Table;
         goto Exit;
       }
 
@@ -4068,7 +4092,8 @@
 
 
     if ( !face->doblend || !blend )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return TT_Err_Invalid_Argument;
 
     for ( i = 0; i < n_points; i++ )
     {
@@ -4106,7 +4131,8 @@
       FT_TRACE2(( "TT_Vary_Apply_Glyph_Deltas:"
                   " invalid glyph variation array header\n" ));
 
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = TT_Err_Invalid_Table;
       goto FExit;
     }
 
@@ -4173,7 +4199,8 @@
         FT_TRACE2(( "TT_Vary_Apply_Glyph_Deltas:"
                     " invalid tuple index\n" ));
 
-        error = FT_THROW( Invalid_Table );
+        //error = FT_THROW( Invalid_Table );
+		error = TT_Err_Invalid_Table;
         goto Exit;
       }
 

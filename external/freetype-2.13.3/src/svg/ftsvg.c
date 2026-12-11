@@ -80,7 +80,8 @@
     if ( svg_renderer->hooks_set == FALSE )
     {
       FT_TRACE1(( "Hooks are NOT set.  Can't render OT-SVG glyphs\n" ));
-      return FT_THROW( Missing_SVG_Hooks );
+      //return FT_THROW( Missing_SVG_Hooks );
+	  return FT_Err_Missing_SVG_Hooks;
     }
 
     if ( svg_renderer->loaded == FALSE )
@@ -117,12 +118,14 @@
     FT_UNUSED( origin );
 
     if ( mode != FT_RENDER_MODE_NORMAL )
-      return FT_THROW( Bad_Argument );
+      //return FT_THROW( Bad_Argument );
+	  return FT_Err_Bad_Argument;
 
     if ( svg_renderer->hooks_set == FALSE )
     {
       FT_TRACE1(( "Hooks are NOT set.  Can't render OT-SVG glyphs\n" ));
-      return FT_THROW( Missing_SVG_Hooks );
+      //return FT_THROW( Missing_SVG_Hooks );
+	  return FT_Err_Missing_SVG_Hooks;
     }
 
     if ( svg_renderer->loaded == FALSE )
@@ -174,7 +177,8 @@
 
       if ( value_is_string == TRUE )
       {
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = FT_Err_Invalid_Argument;
         goto Exit;
       }
 
@@ -190,7 +194,8 @@
         FT_TRACE0(( "                    "
                     " at least one function pointer is NULL\n" ));
 
-        error = FT_THROW( Invalid_Argument );
+        //error = FT_THROW( Invalid_Argument );
+		error = FT_Err_Invalid_Argument;
         goto Exit;
       }
 
@@ -198,7 +203,8 @@
       renderer->hooks_set = TRUE;
     }
     else
-      error = FT_THROW( Missing_Property );
+      //error = FT_THROW( Missing_Property );
+	  error = FT_Err_Missing_Property;
 
   Exit:
     return error;
@@ -222,7 +228,8 @@
       *hooks = renderer->hooks;
     }
     else
-      error = FT_THROW( Missing_Property );
+      //error = FT_THROW( Missing_Property );
+	  error = FT_Err_Missing_Property;
 
     return error;
   }

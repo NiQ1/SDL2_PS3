@@ -112,7 +112,7 @@
     if ( bitCount > CF2_MAX_HINTS )
     {
       /* total of h and v stems must be <= 96 */
-      CF2_SET_ERROR( hintmask->error, Invalid_Glyph_Format );
+      CF2_SET_ERROR( hintmask->error, CF2_Err_Invalid_Glyph_Format );
       return 0;
     }
 
@@ -608,7 +608,8 @@
 
     if ( !opStack )
     {
-      lastError = FT_THROW( Out_Of_Memory );
+      //lastError = FT_THROW( Out_Of_Memory );
+	  lastError = CF2_Err_Out_Of_Memory;
       goto exit;
     }
 
@@ -701,7 +702,8 @@
       instructionLimit--;
       if ( instructionLimit == 0 )
       {
-        lastError = FT_THROW( Invalid_Glyph_Format );
+        //lastError = FT_THROW( Invalid_Glyph_Format );
+		lastError = CF2_Err_Invalid_Glyph_Format;
         goto exit;
       }
 
@@ -723,7 +725,8 @@
         if ( font->blend.usedBV )
         {
           /* vsindex not allowed after blend */
-          lastError = FT_THROW( Invalid_Glyph_Format );
+          //lastError = FT_THROW( Invalid_Glyph_Format );
+		  lastError = CF2_Err_Invalid_Glyph_Format;
           goto exit;
         }
 
@@ -749,7 +752,8 @@
           /* do we have a `blend' op in a non-variant font? */
           if ( !font->blend.font )
           {
-            lastError = FT_THROW( Invalid_Glyph_Format );
+            //lastError = FT_THROW( Invalid_Glyph_Format );
+			lastError = CF2_Err_Invalid_Glyph_Format;
             goto exit;
           }
 
@@ -771,7 +775,8 @@
           numBlends = (FT_UInt)cf2_stack_popInt( opStack );
           if ( numBlends > stackSize )
           {
-            lastError = FT_THROW( Invalid_Glyph_Format );
+            //lastError = FT_THROW( Invalid_Glyph_Format );
+			lastError = CF2_Err_Invalid_Glyph_Format;
             goto exit;
           }
 
@@ -989,7 +994,8 @@
                (  font->isT1 && charstringIndex > T1_MAX_SUBRS_CALLS ) )
           {
             /* max subr plus one for charstring */
-            lastError = FT_THROW( Invalid_Glyph_Format );
+            //lastError = FT_THROW( Invalid_Glyph_Format );
+			lastError = CF2_Err_Invalid_Glyph_Format;
             goto exit;                      /* overflow of stack */
           }
 
@@ -1025,7 +1031,8 @@
                                              subrNum,
                                              charstring ) )
             {
-              lastError = FT_THROW( Invalid_Glyph_Format );
+              //lastError = FT_THROW( Invalid_Glyph_Format );
+			  lastError = CF2_Err_Invalid_Glyph_Format;
               goto exit;  /* subroutine lookup or stream error */
             }
             break;
@@ -1040,7 +1047,8 @@
                                             subrNum,
                                             charstring ) )
             {
-              lastError = FT_THROW( Invalid_Glyph_Format );
+              //lastError = FT_THROW( Invalid_Glyph_Format );
+			  lastError = CF2_Err_Invalid_Glyph_Format;
               goto exit;  /* subroutine lookup or stream error */
             }
           }
@@ -1055,7 +1063,8 @@
         if ( charstringIndex < 1 )
         {
           /* Note: cannot return from top charstring */
-          lastError = FT_THROW( Invalid_Glyph_Format );
+          //lastError = FT_THROW( Invalid_Glyph_Format );
+		  lastError = CF2_Err_Invalid_Glyph_Format;
           goto exit;                      /* underflow of stack */
         }
 
@@ -1326,14 +1335,16 @@
                     if ( doingSeac )
                     {
                       FT_ERROR(( " nested seac\n" ));
-                      lastError = FT_THROW( Invalid_Glyph_Format );
+                      //lastError = FT_THROW( Invalid_Glyph_Format );
+					  lastError = CF2_Err_Invalid_Glyph_Format;
                       goto exit;      /* nested seac */
                     }
 
                     if ( decoder->builder.metrics_only )
                     {
                       FT_ERROR(( " unexpected seac\n" ));
-                      lastError = FT_THROW( Invalid_Glyph_Format );
+                      //lastError = FT_THROW( Invalid_Glyph_Format );
+					  lastError = CF2_Err_Invalid_Glyph_Format;
                       goto exit;      /* unexpected seac */
                     }
 
@@ -1350,7 +1361,8 @@
                         FT_ERROR(( "cf2_interpT2CharString:\n" ));
                         FT_ERROR(( "  (Type 1 seac) glyph names table"
                                    " not available in this font\n" ));
-                        lastError = FT_THROW( Invalid_Glyph_Format );
+                        //lastError = FT_THROW( Invalid_Glyph_Format );
+						lastError = CF2_Err_Invalid_Glyph_Format;
                         goto exit;
                       }
 
@@ -1378,7 +1390,8 @@
                       FT_ERROR(( "cf2_interpT2CharString:\n" ));
                       FT_ERROR(( "  (Type 1 seac) invalid"
                                  " seac character code arguments\n" ));
-                      lastError = FT_THROW( Invalid_Glyph_Format );
+                      //lastError = FT_THROW( Invalid_Glyph_Format );
+					  lastError = CF2_Err_Invalid_Glyph_Format;
                       goto exit;
                     }
 
@@ -1681,7 +1694,8 @@
                     {
                       FT_ERROR(( "cf2_interpT2CharString (Type 1 mode):"
                                  " stack underflow\n" ));
-                      lastError = FT_THROW( Invalid_Glyph_Format );
+                      //lastError = FT_THROW( Invalid_Glyph_Format );
+					  lastError = CF2_Err_Invalid_Glyph_Format;
                       goto exit;
                     }
 
@@ -1720,7 +1734,8 @@
                       {
                         FT_ERROR(( "cf2_interpT2CharString (Type 1 mode):"
                                    " unexpected flex end\n" ));
-                        lastError = FT_THROW( Invalid_Glyph_Format );
+                        //lastError = FT_THROW( Invalid_Glyph_Format );
+						lastError = CF2_Err_Invalid_Glyph_Format;
                         goto exit;
                       }
 
@@ -1761,7 +1776,8 @@
                         {
                           FT_ERROR(( "cf2_interpT2CharString (Type 1 mode):"
                                      " missing flex start\n" ));
-                          lastError = FT_THROW( Invalid_Glyph_Format );
+                          //lastError = FT_THROW( Invalid_Glyph_Format );
+						  lastError = CF2_Err_Invalid_Glyph_Format;
                           goto exit;
                         }
 
@@ -1780,7 +1796,8 @@
                           if ( ps_builder_check_points( &decoder->builder,
                                                         1 ) )
                           {
-                            lastError = FT_THROW( Invalid_Glyph_Format );
+                            //lastError = FT_THROW( Invalid_Glyph_Format );
+							lastError = CF2_Err_Invalid_Glyph_Format;
                             goto exit;
                           }
 
@@ -1844,7 +1861,8 @@
                           FT_ERROR((
                             "cf2_interpT2CharString:"
                             " unexpected multiple masters operator\n" ));
-                          lastError = FT_THROW( Invalid_Glyph_Format );
+                          //lastError = FT_THROW( Invalid_Glyph_Format );
+						  lastError = CF2_Err_Invalid_Glyph_Format;
                           goto exit;
                         }
 
@@ -1856,7 +1874,8 @@
                           FT_ERROR((
                             "cf2_interpT2CharString:"
                             " incorrect number of multiple masters arguments\n" ));
-                          lastError = FT_THROW( Invalid_Glyph_Format );
+                          //lastError = FT_THROW( Invalid_Glyph_Format );
+						  lastError = CF2_Err_Invalid_Glyph_Format;
                           goto exit;
                         }
 
@@ -2149,7 +2168,8 @@
                       FT_ERROR(( "cf2_interpT2CharString (Type 1 mode):"
                                  " invalid othersubr [%d %d]\n",
                                  arg_cnt, subr_no ));
-                      lastError = FT_THROW( Invalid_Glyph_Format );
+                      //lastError = FT_THROW( Invalid_Glyph_Format );
+					  lastError = CF2_Err_Invalid_Glyph_Format;
                       goto exit;
                     }
                   }
@@ -2173,7 +2193,8 @@
                     {
                       FT_ERROR(( "cf2_interpT2CharString (Type 1 mode):"
                                  " no more operands for othersubr\n" ));
-                      lastError = FT_THROW( Invalid_Glyph_Format );
+                      //lastError = FT_THROW( Invalid_Glyph_Format );
+					  lastError = CF2_Err_Invalid_Glyph_Format;
                       goto exit;
                     }
 
@@ -2524,7 +2545,8 @@
 
           if ( doingSeac )
           {
-            lastError = FT_THROW( Invalid_Glyph_Format );
+            //lastError = FT_THROW( Invalid_Glyph_Format );
+			lastError = CF2_Err_Invalid_Glyph_Format;
             goto exit;      /* nested seac */
           }
 

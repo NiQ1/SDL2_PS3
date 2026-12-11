@@ -31,7 +31,15 @@
 #ifndef TIFF_HASH_SET_H_INCLUDED
 #define TIFF_HASH_SET_H_INCLUDED
 
+#if defined(_XBOX) || defined(XBOX_360)
+#ifndef __cplusplus
+#define bool int
+#define true 1
+#define false 0
+#endif
+#else
 #include <stdbool.h>
+#endif
 
 /**
  * \file tif_hash_set.h

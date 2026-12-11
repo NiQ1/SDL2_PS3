@@ -79,7 +79,8 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return AF_Err_Invalid_Face_Handle;
 
     globals = (AF_FaceGlobals)face->autohint.data;
     if ( !globals )
@@ -123,7 +124,8 @@
 
 #ifdef FT_CONFIG_OPTION_ENVIRONMENT_PROPERTIES
       if ( value_is_string )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return AF_Err_Invalid_Argument;
 #endif
 
       fallback_script = (AF_Script*)value;
@@ -148,7 +150,8 @@
       {
         FT_TRACE2(( "af_property_set: Invalid value %d for property `%s'\n",
                     *fallback_script, property_name ));
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return AF_Err_Invalid_Argument;
       }
 
       return error;
@@ -160,7 +163,8 @@
 
 #ifdef FT_CONFIG_OPTION_ENVIRONMENT_PROPERTIES
       if ( value_is_string )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return AF_Err_Invalid_Argument;
 #endif
 
       default_script = (AF_Script*)value;
@@ -177,7 +181,8 @@
 
 #ifdef FT_CONFIG_OPTION_ENVIRONMENT_PROPERTIES
       if ( value_is_string )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return AF_Err_Invalid_Argument;
 #endif
 
       prop = (FT_Prop_IncreaseXHeight*)value;
@@ -209,14 +214,16 @@
         {
           dp[i] = (FT_Int)ft_strtol( s, &ep, 10 );
           if ( *ep != ',' || s == ep )
-            return FT_THROW( Invalid_Argument );
+            //return FT_THROW( Invalid_Argument );
+			return AF_Err_Invalid_Argument;
 
           s = ep + 1;
         }
 
         dp[7] = (FT_Int)ft_strtol( s, &ep, 10 );
         if ( !( *ep == '\0' || *ep == ' ' ) || s == ep )
-          return FT_THROW( Invalid_Argument );
+          //return FT_THROW( Invalid_Argument );
+		  return AF_Err_Invalid_Argument;
 
         darken_params = dp;
       }
@@ -237,7 +244,8 @@
            y1 < 0   || y2 < 0   || y3 < 0   || y4 < 0   ||
            x1 > x2  || x2 > x3  || x3 > x4              ||
            y1 > 500 || y2 > 500 || y3 > 500 || y4 > 500 )
-        return FT_THROW( Invalid_Argument );
+        //return FT_THROW( Invalid_Argument );
+		return AF_Err_Invalid_Argument;
 
       module->darken_params[0] = x1;
       module->darken_params[1] = y1;
@@ -278,7 +286,8 @@
 
     FT_TRACE2(( "af_property_set: missing property `%s'\n",
                 property_name ));
-    return FT_THROW( Missing_Property );
+    //return FT_THROW( Missing_Property );
+	return AF_Err_Missing_Property;
   }
 
 
@@ -365,7 +374,8 @@
 
     FT_TRACE2(( "af_property_get: missing property `%s'\n",
                 property_name ));
-    return FT_THROW( Missing_Property );
+    //return FT_THROW( Missing_Property );
+	return AF_Err_Missing_Property;
   }
 
 

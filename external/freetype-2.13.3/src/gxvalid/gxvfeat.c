@@ -92,7 +92,7 @@
     {
       GXV_TRACE(( "feature number %d is out of range %lu\n",
                   feature, gxv_feat_registry_length ));
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
       goto Exit;
     }
 
@@ -100,7 +100,7 @@
     {
       GXV_TRACE(( "feature number %d is in defined range but doesn't exist\n",
                   feature ));
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
       goto Exit;
     }
 
@@ -109,7 +109,7 @@
       /* Don't use here. Apple is reserved. */
       GXV_TRACE(( "feature number %d is reserved by Apple\n", feature ));
       if ( gxvalid->root->level >= FT_VALIDATE_TIGHT )
-        FT_INVALID_DATA;
+        GXV_INVALID_DATA;
     }
 
     if ( nSettings != gxv_feat_registry[feature].nSettings )
@@ -118,7 +118,7 @@
                   feature, nSettings,
                   gxv_feat_registry[feature].nSettings ));
       if ( gxvalid->root->level >= FT_VALIDATE_TIGHT )
-        FT_INVALID_DATA;
+        GXV_INVALID_DATA;
     }
 
     if ( exclusive != gxv_feat_registry[feature].exclusive )
@@ -126,7 +126,7 @@
       GXV_TRACE(( "exclusive flag %d differs from predefined value\n",
                   exclusive ));
       if ( gxvalid->root->level >= FT_VALIDATE_TIGHT )
-        FT_INVALID_DATA;
+        GXV_INVALID_DATA;
     }
 
   Exit:
@@ -177,7 +177,7 @@
 
     /* If we have exclusive setting, the setting should be odd. */
     if ( exclusive && ( setting & 1 ) == 0 )
-      FT_INVALID_DATA;
+      GXV_INVALID_DATA;
 
     gxv_feat_name_index_validate( p, limit, gxvalid );
 
@@ -218,10 +218,10 @@
     featureFlags = FT_NEXT_USHORT( p );
 
     if ( settingTable < reserved_size )
-      FT_INVALID_OFFSET;
+      GXV_INVALID_OFFSET;
 
     if ( ( featureFlags & GXV_FEAT_MASK_UNUSED ) == 0 )
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
 
     exclusive = FT_BOOL( featureFlags & GXV_FEAT_MASK_EXCLUSIVE_SETTINGS );
     if ( exclusive )
@@ -237,7 +237,7 @@
 
       /* If exclusive, check whether default setting is in the range. */
       if ( !( dynamic_default < nSettings ) )
-        FT_INVALID_FORMAT;
+        GXV_INVALID_FORMAT;
     }
 
     gxv_feat_registry_validate( feature, nSettings, exclusive, gxvalid );
@@ -250,7 +250,7 @@
       gxv_feat_setting_validate( p, limit, exclusive, gxvalid );
 
       if ( (FT_Int)GXV_FEAT_DATA( setting ) <= last_setting )
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_FORMAT );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_FORMAT );
 
       last_setting = (FT_Int)GXV_FEAT_DATA( setting );
       /* setting + nameIndex */
@@ -303,7 +303,7 @@
     feat->reserved_size += 4 + 2 + 2 + 4;
 
     if ( FT_NEXT_ULONG( p ) != 0x00010000UL ) /* Version */
-      FT_INVALID_FORMAT;
+      GXV_INVALID_FORMAT;
 
     featureNameCount = FT_NEXT_USHORT( p );
     GXV_TRACE(( " (featureNameCount = %d)\n", featureNameCount ));
@@ -313,10 +313,10 @@
     else
     {
       if ( FT_NEXT_USHORT( p ) != 0 )
-        FT_INVALID_DATA;
+        GXV_INVALID_DATA;
 
       if ( FT_NEXT_ULONG( p )  != 0 )
-        FT_INVALID_DATA;
+        GXV_INVALID_DATA;
     }
 
     feat->reserved_size += featureNameCount * ( 2 + 2 + 4 + 2 + 2 );
@@ -326,7 +326,7 @@
       gxv_feat_name_validate( p, limit, gxvalid );
 
       if ( (FT_Int)GXV_FEAT_DATA( feature ) <= last_feature )
-        GXV_SET_ERR_IF_PARANOID( FT_INVALID_FORMAT );
+        GXV_SET_ERR_IF_PARANOID( GXV_INVALID_FORMAT );
 
       last_feature = GXV_FEAT_DATA( feature );
       p += 2 + 2 + 4 + 2 + 2;

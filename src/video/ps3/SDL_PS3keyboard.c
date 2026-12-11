@@ -19,7 +19,10 @@
     Sam Lantinga
     slouken@libsdl.org
 */
-#include "SDL_config.h"
+#include "../../SDL_internal.h"
+
+#ifdef SDL_VIDEO_DRIVER_PS3
+
 #include "SDL_events.h"
 #include "../../events/SDL_keyboard_c.h"
 
@@ -32,17 +35,17 @@
 /*! \brief Keyboard Modifier Key State. */
 typedef struct KbMkey {
 	union {
-		u32 mkeys;
+		Uint32 mkeys;
 		struct {
-		u32 reserved	: 24;	/*!< \brief Reserved MSB */
-		u32 r_win		: 1;	/*!< \brief Modifier Key Right WIN 0:OFF 1:ON Bit7 */
-		u32 r_alt		: 1;	/*!< \brief Modifier Key Right ALT 0:OFF 1:ON Bit6 */
-		u32 r_shift		: 1;	/*!< \brief Modifier Key Right SHIFT 0:OFF 1:ON Bit5 */		
-		u32 r_ctrl		: 1;	/*!< \brief Modifier Key Right CTRL 0:OFF 1:ON Bit4 */
-		u32 l_win		: 1;	/*!< \brief Modifier Key Left WIN 0:OFF 1:ON Bit3 */
-		u32 l_alt		: 1;	/*!< \brief Modifier Key Left ALT 0:OFF 1:ON Bit2 */
-		u32 l_shift		: 1;	/*!< \brief Modifier Key Left SHIFT 0:OFF 1:ON Bit1 */
-		u32 l_ctrl		: 1;	/*!< \brief Modifier Key Left CTRL 0:OFF 1:ON Bit0 LSB */
+		Uint32 reserved	: 24;	/*!< \brief Reserved MSB */
+		Uint32 r_win		: 1;	/*!< \brief Modifier Key Right WIN 0:OFF 1:ON Bit7 */
+		Uint32 r_alt		: 1;	/*!< \brief Modifier Key Right ALT 0:OFF 1:ON Bit6 */
+		Uint32 r_shift		: 1;	/*!< \brief Modifier Key Right SHIFT 0:OFF 1:ON Bit5 */		
+		Uint32 r_ctrl		: 1;	/*!< \brief Modifier Key Right CTRL 0:OFF 1:ON Bit4 */
+		Uint32 l_win		: 1;	/*!< \brief Modifier Key Left WIN 0:OFF 1:ON Bit3 */
+		Uint32 l_alt		: 1;	/*!< \brief Modifier Key Left ALT 0:OFF 1:ON Bit2 */
+		Uint32 l_shift		: 1;	/*!< \brief Modifier Key Left SHIFT 0:OFF 1:ON Bit1 */
+		Uint32 l_ctrl		: 1;	/*!< \brief Modifier Key Left CTRL 0:OFF 1:ON Bit0 LSB */
 		/* For Macintosh Keyboard ALT & WIN correspond respectively to OPTION & APPLE keys */
 		}_KbMkeyS;
 	}_KbMkeyU;
@@ -51,19 +54,19 @@ typedef struct KbMkey {
 /*! \brief Keyboard Led State. */
 typedef struct KbLed {
 	union {
-		u32 leds;
+		Uint32 leds;
 		struct {
-		u32 reserved	: 27;	/*!< \brief Reserved MSB */
-		u32 kana		: 1;	/*!< \brief LED Kana 0:OFF 1:ON Bit4 */
-		u32 compose		: 1;	/*!< \brief LED Compose 0:OFF 1:ON Bit3 */
-		u32 scroll_lock	: 1;	/*!< \brief LED Scroll Lock 0:OFF 1:ON Bit2 */
-		u32 caps_lock	: 1;	/*!< \brief LED Caps Lock 0:OFF 1:ON Bit1 */
-		u32 num_lock	: 1;	/*!< \brief LED Num Lock 0:OFF 1:ON Bit0 LSB */
+		Uint32 reserved	: 27;	/*!< \brief Reserved MSB */
+		Uint32 kana		: 1;	/*!< \brief LED Kana 0:OFF 1:ON Bit4 */
+		Uint32 compose		: 1;	/*!< \brief LED Compose 0:OFF 1:ON Bit3 */
+		Uint32 scroll_lock	: 1;	/*!< \brief LED Scroll Lock 0:OFF 1:ON Bit2 */
+		Uint32 caps_lock	: 1;	/*!< \brief LED Caps Lock 0:OFF 1:ON Bit1 */
+		Uint32 num_lock	: 1;	/*!< \brief LED Num Lock 0:OFF 1:ON Bit0 LSB */
 		}_KbLedS;
 	}_KbLedU;
 } KbLed;
 
-static void unicodeToUtf8(Uint16 w, char *utf8buf)
+static void PS3_UnicodeToUtf8(Uint16 w, char *utf8buf)
 {
     unsigned char *utf8s = (unsigned char *) utf8buf;
 
@@ -100,7 +103,7 @@ static void updateKeymap(_THIS)
 
     cellKbGetConfiguration(0, &kbConfig);
 
-    data->_keyboardMapping = kbConfig.arrange;
+    data->keyboard_mapping = kbConfig.arrange;
 
     kbMkey._KbMkeyU.mkeys = 0;
     kbLed._KbLedU.leds = 1; // Num lock
@@ -116,7 +119,7 @@ static void updateKeymap(_THIS)
             continue;
         }
 
-		unicode = cellKbCnvRawCode(data->_keyboardMapping, kbMkey._KbMkeyU.mkeys, kbLed._KbLedU.leds, scancode);
+		unicode = cellKbCnvRawCode(data->keyboard_mapping, kbMkey._KbMkeyU.mkeys, kbLed._KbLedU.leds, scancode);
 
         // Ignore Keypad flag
         unicode &= ~CELL_KB_KEYPAD;
@@ -126,7 +129,7 @@ static void updateKeymap(_THIS)
             keymap[scancode] = unicode;
         }
     }
-    SDL_SetKeymap(0, keymap, SDL_NUM_SCANCODES);
+    SDL_SetKeymap(0, keymap, SDL_NUM_SCANCODES, SDL_FALSE);
 }
 
 static void checkKeyboardConnected(_THIS)
@@ -137,9 +140,9 @@ static void checkKeyboardConnected(_THIS)
     CellKbInfo kbInfo;
     cellKbGetInfo(&kbInfo);
 
-    if (kbInfo.status[0] == 1 && !data->_keyboardConnected) // Connected
+    if (kbInfo.status[0] == 1 && !data->keyboard_connected) // Connected
     {
-        data->_keyboardConnected = true;
+        data->keyboard_connected = SDL_TRUE;
 
         // Old events in the queue are discarded
         cellKbClearBuf(0);
@@ -150,15 +153,15 @@ static void checkKeyboardConnected(_THIS)
 
         updateKeymap(_this);
     }
-    else if (kbInfo.status[0] != 1 && data->_keyboardConnected) // Disconnected
+    else if (kbInfo.status[0] != 1 && data->keyboard_connected) // Disconnected
     {
-        data->_keyboardConnected = false;
+        data->keyboard_connected = SDL_FALSE;
 
         SDL_ResetKeyboard();
     }
 }
 
-static void updateModifierKey(bool oldState, bool newState, SDL_Scancode scancode)
+static void updateModifierKey(SDL_bool oldState, SDL_bool newState, SDL_Scancode scancode)
 {
     if (!oldState ^ !newState) {
         SDL_SendKeyboardKey(newState ? SDL_PRESSED : SDL_RELEASED, scancode);
@@ -169,14 +172,14 @@ static void updateModifiers(_THIS, const CellKbData *Keys)
 {
     SDL_Keymod modstate = SDL_GetModState();
 
-    updateModifierKey(modstate & KMOD_LSHIFT, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.l_shift, SDL_SCANCODE_LSHIFT);
-    updateModifierKey(modstate & KMOD_RSHIFT, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.r_shift, SDL_SCANCODE_RSHIFT);
-    updateModifierKey(modstate & KMOD_LCTRL, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.l_ctrl, SDL_SCANCODE_LCTRL);
-    updateModifierKey(modstate & KMOD_RCTRL, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.r_ctrl, SDL_SCANCODE_RCTRL);
-    updateModifierKey(modstate & KMOD_LALT, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.l_alt, SDL_SCANCODE_LALT);
-    updateModifierKey(modstate & KMOD_RALT, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.r_alt, SDL_SCANCODE_RALT);
-    updateModifierKey(modstate & KMOD_LGUI, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.l_win, SDL_SCANCODE_LGUI);
-    updateModifierKey(modstate & KMOD_RGUI, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.r_win, SDL_SCANCODE_RGUI);
+    updateModifierKey((modstate & KMOD_LSHIFT) ? SDL_TRUE : SDL_FALSE, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.l_shift ? SDL_TRUE : SDL_FALSE, SDL_SCANCODE_LSHIFT);
+    updateModifierKey((modstate & KMOD_RSHIFT) ? SDL_TRUE : SDL_FALSE, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.r_shift ? SDL_TRUE : SDL_FALSE, SDL_SCANCODE_RSHIFT);
+    updateModifierKey((modstate & KMOD_LCTRL) ? SDL_TRUE : SDL_FALSE, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.l_ctrl ? SDL_TRUE : SDL_FALSE, SDL_SCANCODE_LCTRL);
+    updateModifierKey((modstate & KMOD_RCTRL) ? SDL_TRUE : SDL_FALSE, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.r_ctrl ? SDL_TRUE : SDL_FALSE, SDL_SCANCODE_RCTRL);
+    updateModifierKey((modstate & KMOD_LALT) ? SDL_TRUE : SDL_FALSE, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.l_alt ? SDL_TRUE : SDL_FALSE, SDL_SCANCODE_LALT);
+    updateModifierKey((modstate & KMOD_RALT) ? SDL_TRUE : SDL_FALSE, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.r_alt ? SDL_TRUE : SDL_FALSE, SDL_SCANCODE_RALT);
+    updateModifierKey((modstate & KMOD_LGUI) ? SDL_TRUE : SDL_FALSE, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.l_win ? SDL_TRUE : SDL_FALSE, SDL_SCANCODE_LGUI);
+    updateModifierKey((modstate & KMOD_RGUI) ? SDL_TRUE : SDL_FALSE, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.r_win ? SDL_TRUE : SDL_FALSE, SDL_SCANCODE_RGUI);
 }
 
 static void updateKeys(_THIS, const CellKbData *Keys)
@@ -195,9 +198,15 @@ static void updateKeys(_THIS, const CellKbData *Keys)
         newkeystate[scancode] = SDL_RELEASED;
     }
 
-    for (x = 0; x < Keys->len; x++) {
-        if (Keys->keycode[0] != 0)
-            newkeystate[Keys->keycode[x]] = SDL_PRESSED;
+    /* A first keycode of 0 means that all the keys were released */
+    if (Keys->keycode[0] != 0) {
+        for (x = 0; x < Keys->len && x < CELL_KB_MAX_KEYCODES; x++) {
+            /* In raw mode the key codes are USB HID usages, which match SDL scancodes */
+            const Uint16 code = Keys->keycode[x] & ~CELL_KB_RAWDAT;
+            if (code > 0 && code < SDL_NUM_SCANCODES) {
+                newkeystate[code] = SDL_PRESSED;
+            }
+        }
     }
 
     for (scancode = 0; scancode < SDL_NUM_SCANCODES; ++scancode) {
@@ -210,7 +219,7 @@ static void updateKeys(_THIS, const CellKbData *Keys)
             // Send the text corresponding to the keypress
             if (newkeystate[scancode] == SDL_PRESSED) {
                 // Convert scancode
-                unicode = cellKbCnvRawCode(data->_keyboardMapping, Keys->mkey, Keys->led, scancode);
+                unicode = cellKbCnvRawCode(data->keyboard_mapping, Keys->mkey, Keys->led, scancode);
 
                 // Ignore Keypad flag
                 unicode &= ~CELL_KB_KEYPAD;
@@ -220,7 +229,7 @@ static void updateKeys(_THIS, const CellKbData *Keys)
                     char utf8[SDL_TEXTINPUTEVENT_TEXT_SIZE];
 
                     // Convert from Unicode to UTF-8
-                    unicodeToUtf8(unicode, utf8);
+                    PS3_UnicodeToUtf8(unicode, utf8);
                     SDL_SendKeyboardText(utf8);
                 }
             }
@@ -236,7 +245,7 @@ PS3_PumpKeyboard(_THIS)
 
     checkKeyboardConnected(_this);
 
-    if (data->_keyboardConnected) {
+    if (data->keyboard_connected) {
         CellKbData Keys;
 
         // Read data from the keyboard buffer
@@ -256,7 +265,7 @@ PS3_InitKeyboard(_THIS)
     // Init the PS3 Keyboard
     cellKbInit(1);
 
-    data->_keyboardConnected = false;
+    data->keyboard_connected = SDL_FALSE;
 }
 
 void
@@ -264,5 +273,7 @@ PS3_QuitKeyboard(_THIS)
 {
     cellKbEnd();
 }
+
+#endif /* SDL_VIDEO_DRIVER_PS3 */
 
 /* vi: set ts=4 sw=4 expandtab: */

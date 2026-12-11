@@ -45,7 +45,7 @@
                     FT_UInt       idx,
                     FT_SfntName  *aname )
   {
-    FT_Error  error = FT_ERR( Invalid_Argument );
+    FT_Error  error = FT_Err_Invalid_Argument; // FT_ERR( Invalid_Argument );
 
 
     if ( aname && face && FT_IS_SFNT( face ) )
@@ -96,7 +96,7 @@
                        FT_UInt          langID,
                        FT_SfntLangTag  *alangTag )
   {
-    FT_Error  error = FT_ERR( Invalid_Argument );
+    FT_Error  error = FT_Err_Invalid_Argument; // FT_ERR( Invalid_Argument );
 
 
     if ( alangTag && face && FT_IS_SFNT( face ) )
@@ -105,7 +105,8 @@
 
 
       if ( ttface->name_table.format != 1 )
-        return FT_THROW( Invalid_Table );
+        //return FT_THROW( Invalid_Table );
+		return FT_Err_Invalid_Table;
 
       if ( langID > 0x8000U                                        &&
            langID - 0x8000U < ttface->name_table.numLangTagRecords )
@@ -175,7 +176,8 @@
     FT_UNUSED( langID );
     FT_UNUSED( alangTag );
 
-    return FT_THROW( Unimplemented_Feature );
+    //return FT_THROW( Unimplemented_Feature );
+	return FT_Err_Unimplemented_Feature;
   }
 
 

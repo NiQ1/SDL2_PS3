@@ -49,7 +49,8 @@
 
     if ( slot->format != render->glyph_format )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Smooth_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -391,7 +392,8 @@
     /* Reject outlines that are too wide for 16-bit FT_Span.       */
     /* Other limits are applied upstream with the same error code. */
     if ( bitmap->width * SCALE > 0x7FFF )
-      return FT_THROW( Raster_Overflow );
+      //return FT_THROW( Raster_Overflow );
+	  return Smooth_Err_Raster_Overflow;
 
     /* Set up direct rendering to average oversampled spans. */
     params.source     = outline;
@@ -451,7 +453,8 @@
     /* check glyph image format */
     if ( slot->format != render->glyph_format )
     {
-      error = FT_THROW( Invalid_Argument );
+      //error = FT_THROW( Invalid_Argument );
+	  error = Smooth_Err_Invalid_Argument;
       goto Exit;
     }
 
@@ -461,7 +464,8 @@
          mode != FT_RENDER_MODE_LCD    &&
          mode != FT_RENDER_MODE_LCD_V  )
     {
-      error = FT_THROW( Cannot_Render_Glyph );
+      //error = FT_THROW( Cannot_Render_Glyph );
+	  error = Smooth_Err_Cannot_Render_Glyph;
       goto Exit;
     }
 
@@ -474,7 +478,8 @@
 
     if ( ft_glyphslot_preset_bitmap( slot, mode, origin ) )
     {
-      error = FT_THROW( Raster_Overflow );
+      //error = FT_THROW( Raster_Overflow );
+	  error = Smooth_Err_Raster_Overflow;
       goto Exit;
     }
 

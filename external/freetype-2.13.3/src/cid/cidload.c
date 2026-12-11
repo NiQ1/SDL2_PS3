@@ -117,7 +117,8 @@
         {
           FT_ERROR(( "cid_load_keyword: invalid use of `%s'\n",
                      keyword->ident ));
-          error = FT_THROW( Syntax_Error );
+          //error = FT_THROW( Syntax_Error );
+		  error = CID_Err_Syntax_Error;
           goto Exit;
         }
 
@@ -223,7 +224,8 @@
       if ( !FT_Matrix_Check( matrix ) )
       {
         FT_ERROR(( "t1_parse_font_matrix: invalid font matrix\n" ));
-        parser->root.error = FT_THROW( Invalid_File_Format );
+        //parser->root.error = FT_THROW( Invalid_File_Format );
+		parser->root.error = CID_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -497,7 +499,8 @@
       if ( !face->cid.num_dicts )
       {
         FT_ERROR(( "cid_parse_dict: No font dictionary found\n" ));
-        return FT_THROW( Invalid_File_Format );
+        //return FT_THROW( Invalid_File_Format );
+		return CID_Err_Invalid_File_Format;
       }
     }
 
@@ -544,7 +547,8 @@
 
         if ( new_max <= max_offsets )
         {
-          error = FT_THROW( Syntax_Error );
+          //error = FT_THROW( Syntax_Error );
+		  error = CID_Err_Syntax_Error;
           goto Fail;
         }
 
@@ -570,14 +574,16 @@
         if ( offsets[count - 1] > offsets[count] )
         {
           FT_ERROR(( "cid_read_subrs: offsets are not ordered\n" ));
-          error = FT_THROW( Invalid_File_Format );
+          //error = FT_THROW( Invalid_File_Format );
+		  error = CID_Err_Invalid_File_Format;
           goto Fail;
         }
 
       if ( offsets[num_subrs] > stream->size - cid->data_offset )
       {
         FT_ERROR(( "cid_read_subrs: too large `subrs' offsets\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CID_Err_Invalid_File_Format;
         goto Fail;
       }
 
@@ -698,7 +704,8 @@
 
         if ( size == 0 )
         {
-          error = FT_THROW( Syntax_Error );
+          //error = FT_THROW( Syntax_Error );
+		  error = CID_Err_Syntax_Error;
           goto Exit;
         }
 
@@ -731,7 +738,8 @@
       }
       else
       {
-        error = FT_THROW( Syntax_Error );
+        //error = FT_THROW( Syntax_Error );
+		error = CID_Err_Syntax_Error;
         goto Exit;
       }
 
@@ -832,7 +840,8 @@
     {
       FT_ERROR(( "cid_face_open:"
                  " Invalid `GDBytes' value\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CID_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -843,7 +852,8 @@
                  " Values of `FDBytes' or `GDBytes' larger than 4\n" ));
       FT_ERROR(( "               "
                  " are not supported\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CID_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -852,7 +862,8 @@
     if ( cid->cidmap_offset > binary_length )
     {
       FT_ERROR(( "cid_face_open: Invalid `CIDMapOffset' value\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CID_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -862,7 +873,8 @@
            binary_length - cid->cidmap_offset                 )
     {
       FT_ERROR(( "cid_face_open: Invalid `CIDCount' value\n" ));
-      error = FT_THROW( Invalid_File_Format );
+      //error = FT_THROW( Invalid_File_Format );
+	  error = CID_Err_Invalid_File_Format;
       goto Exit;
     }
 
@@ -894,7 +906,8 @@
       if ( dict->num_subrs && dict->sd_bytes == 0 )
       {
         FT_ERROR(( "cid_face_open: Invalid `SDBytes' value\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CID_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -903,14 +916,16 @@
         FT_ERROR(( "cid_face_open:"
                    " Values of `SDBytes' larger than 4"
                    " are not supported\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CID_Err_Invalid_File_Format;
         goto Exit;
       }
 
       if ( dict->subrmap_offset > binary_length )
       {
         FT_ERROR(( "cid_face_open: Invalid `SubrMapOffset' value\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CID_Err_Invalid_File_Format;
         goto Exit;
       }
 
@@ -920,7 +935,8 @@
              binary_length - dict->subrmap_offset )
       {
         FT_ERROR(( "cid_face_open: Invalid `SubrCount' value\n" ));
-        error = FT_THROW( Invalid_File_Format );
+        //error = FT_THROW( Invalid_File_Format );
+		error = CID_Err_Invalid_File_Format;
         goto Exit;
       }
     }

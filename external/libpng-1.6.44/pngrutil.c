@@ -4678,3 +4678,5 @@ defined(PNG_USER_TRANSFORM_PTR_SUPPORTED)
    png_ptr->flags |= PNG_FLAG_ROW_INIT;
 }
 #endif /* READ */
+
+void pngrutil_dummy() {}

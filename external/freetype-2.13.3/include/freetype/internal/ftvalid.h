@@ -128,28 +128,58 @@ FT_BEGIN_HEADER
   /* holds a pointer to the current validator object.                  */
   /*                                                                   */
 #define FT_INVALID( _error )  FT_INVALID_( _error )
+//#define FT_INVALID_( _error ) \
+//          ft_validator_error( valid, FT_THROW( _error ) )
 #define FT_INVALID_( _error ) \
-          ft_validator_error( valid, FT_THROW( _error ) )
+          ft_validator_error( valid, _error )
 
   /* called when a broken table is detected */
 #define FT_INVALID_TOO_SHORT \
           FT_INVALID( Invalid_Table )
+#define GXV_INVALID_TOO_SHORT \
+          FT_INVALID( GXV_Err_Invalid_Table )
+#define OTV_INVALID_TOO_SHORT \
+          FT_INVALID( OTV_Err_Invalid_Table )
+#define SFNT_INVALID_TOO_SHORT \
+          FT_INVALID( SFNT_Err_Invalid_Table )
 
   /* called when an invalid offset is detected */
 #define FT_INVALID_OFFSET \
           FT_INVALID( Invalid_Offset )
+#define GXV_INVALID_OFFSET \
+          FT_INVALID( GXV_Err_Invalid_Offset )
+#define OTV_INVALID_OFFSET \
+          FT_INVALID( OTV_Err_Invalid_Offset )
+#define SFNT_INVALID_OFFSET \
+          FT_INVALID( SFNT_Err_Invalid_Offset )
 
   /* called when an invalid format/value is detected */
 #define FT_INVALID_FORMAT \
           FT_INVALID( Invalid_Table )
+#define GXV_INVALID_FORMAT \
+          FT_INVALID( GXV_Err_Invalid_Table )
+#define OTV_INVALID_FORMAT \
+          FT_INVALID( OTV_Err_Invalid_Table )
 
   /* called when an invalid glyph index is detected */
 #define FT_INVALID_GLYPH_ID \
           FT_INVALID( Invalid_Glyph_Index )
+#define GXV_INVALID_GLYPH_ID \
+          FT_INVALID( GXV_Err_Invalid_Glyph_Index )
+#define OTV_INVALID_GLYPH_ID \
+          FT_INVALID( OTV_Err_Invalid_Glyph_Index )
+#define SFNT_INVALID_GLYPH_ID \
+          FT_INVALID( SFNT_Err_Invalid_Glyph_Index )
 
   /* called when an invalid field value is detected */
 #define FT_INVALID_DATA \
           FT_INVALID( Invalid_Table )
+#define GXV_INVALID_DATA \
+          FT_INVALID( GXV_Err_Invalid_Table )
+#define OTV_INVALID_DATA \
+          FT_INVALID( OTV_Err_Invalid_Table )
+#define SFNT_INVALID_DATA \
+          FT_INVALID( SFNT_Err_Invalid_Table )
 
 
 FT_END_HEADER

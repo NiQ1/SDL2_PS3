@@ -61,3 +61,5 @@ int TIFFReInitJPEG_12(TIFF *tif, const JPEGOtherSettings *otherSettings,
 }
 
 #endif /* defined(JPEG_DUAL_MODE_8_12) */
+
+void tif_jpeg_12_dummy() {}

@@ -191,7 +191,7 @@
 #endif
 
     if ( format >= 0x100 )
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
 
     for ( count = 4; count > 0; count-- )
     {
@@ -290,7 +290,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -407,7 +407,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -560,7 +560,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -633,7 +633,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -677,7 +677,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -718,7 +718,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -759,7 +759,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -818,7 +818,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -879,7 +879,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -925,7 +925,7 @@
         ExtensionOffset     = FT_NEXT_ULONG( p );
 
         if ( ExtensionLookupType == 0 || ExtensionLookupType >= 9 )
-          FT_INVALID_DATA;
+          OTV_INVALID_DATA;
 
         validate = otvalid->type_funcs[ExtensionLookupType - 1];
         validate( table + ExtensionOffset, otvalid );
@@ -933,7 +933,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     OTV_EXIT;
@@ -1001,7 +1001,7 @@
     OTV_LIMIT_CHECK( 4 );
 
     if ( FT_NEXT_USHORT( p ) != 1 )  /* majorVersion */
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
 
     version = FT_NEXT_USHORT( p );   /* minorVersion */
 
@@ -1018,7 +1018,7 @@
       break;
 
     default:
-      FT_INVALID_FORMAT;
+      OTV_INVALID_FORMAT;
     }
 
     ScriptList  = FT_NEXT_USHORT( p );

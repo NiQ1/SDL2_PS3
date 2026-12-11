@@ -35,9 +35,11 @@
                        FT_Palette_Data  *apalette_data )
   {
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
     if ( !apalette_data)
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return FT_Err_Invalid_Argument;
 
     if ( FT_IS_SFNT( face ) )
       *apalette_data = ( (TT_Face)face )->palette_data;
@@ -62,7 +64,8 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !FT_IS_SFNT( face ) )
     {
@@ -98,7 +101,8 @@
 
 
     if ( !face )
-      return FT_THROW( Invalid_Face_Handle );
+      //return FT_THROW( Invalid_Face_Handle );
+	  return FT_Err_Invalid_Face_Handle;
 
     if ( !FT_IS_SFNT( face ) )
       return FT_Err_Ok;

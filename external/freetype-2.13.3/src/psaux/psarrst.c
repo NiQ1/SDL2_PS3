@@ -117,7 +117,7 @@
         if ( arrstack->count > numElements )
         {
           /* we truncated the list! */
-          CF2_SET_ERROR( arrstack->error, Stack_Overflow );
+          CF2_SET_ERROR( arrstack->error, CF2_Err_Stack_Overflow );
           arrstack->count = numElements;
           return FALSE;
         }
@@ -128,7 +128,7 @@
 
   exit:
     /* if there's not already an error, store this one */
-    CF2_SET_ERROR( arrstack->error, Out_Of_Memory );
+    CF2_SET_ERROR( arrstack->error, CF2_Err_Out_Of_Memory );
 
     return FALSE;
   }
@@ -194,7 +194,7 @@
     if ( idx >= arrstack->count )
     {
       /* overflow */
-      CF2_SET_ERROR( arrstack->error, Stack_Overflow );
+      CF2_SET_ERROR( arrstack->error, CF2_Err_Stack_Overflow );
       idx = 0;    /* choose safe default */
     }
 

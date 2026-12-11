@@ -95,7 +95,7 @@
     }
     else
     {
-      CF2_SET_ERROR( buf->error, Invalid_Stream_Operation );
+      CF2_SET_ERROR( buf->error, CF2_Err_Invalid_Stream_Operation );
       return 0;
     }
   }

@@ -73,7 +73,8 @@
          length < 8                             ||
          FT_FRAME_EXTRACT( length, bdf->table ) )
     {
-      error = FT_THROW( Invalid_Table );
+      //error = FT_THROW( Invalid_Table );
+	  error = SFNT_Err_Invalid_Table;
       goto Exit;
     }
 
@@ -130,7 +131,8 @@
   BadTable:
     FT_FRAME_RELEASE( bdf->table );
     FT_ZERO( bdf );
-    error = FT_THROW( Invalid_Table );
+    //error = FT_THROW( Invalid_Table );
+	error = SFNT_Err_Invalid_Table;
     goto Exit;
   }
 
@@ -163,7 +165,8 @@
     p      = bdf->table + 8;
     strike = p + 4 * count;
 
-    error = FT_ERR( Invalid_Argument );
+    //error = FT_ERR( Invalid_Argument );
+	error = SFNT_Err_Invalid_Argument;
 
     if ( !size || !property_name )
       goto Exit;

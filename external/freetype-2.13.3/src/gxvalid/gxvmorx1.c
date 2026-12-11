@@ -141,7 +141,7 @@
     if ( 0 < reserved )
     {
       GXV_TRACE(( " non-zero bits found in reserved range\n" ));
-      GXV_SET_ERR_IF_PARANOID( FT_INVALID_DATA );
+      GXV_SET_ERR_IF_PARANOID( GXV_INVALID_DATA );
     }
 
     GXV_TRACE(( "markIndex = %d, currentIndex = %d\n",
@@ -167,7 +167,7 @@
     GXV_TRACE(( "morx subtable type1 subst.: %d -> %d\n", glyph, value_p->u ));
 
     if ( value_p->u > gxvalid->face->num_glyphs )
-      FT_INVALID_GLYPH_ID;
+      GXV_INVALID_GLYPH_ID;
   }
 
 

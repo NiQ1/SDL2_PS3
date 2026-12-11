@@ -158,7 +158,8 @@
 
       if ( old_max >= big_max )
       {
-        error = FT_THROW( Out_Of_Memory );
+        //error = FT_THROW( Out_Of_Memory );
+		error = AF_Err_Out_Of_Memory;
         goto Exit;
       }
 
@@ -223,7 +224,8 @@
 
       if ( old_max >= big_max )
       {
-        error = FT_THROW( Out_Of_Memory );
+        //error = FT_THROW( Out_Of_Memory );
+        error = AF_Err_Out_Of_Memory;
         goto Exit;
       }
 
@@ -642,14 +644,16 @@
 
 
     if ( !offset )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return AF_Err_Invalid_Argument;
 
     dim = ( dimension == 0 ) ? AF_DIMENSION_HORZ : AF_DIMENSION_VERT;
 
     axis = &hints->axis[dim];
 
     if ( idx >= axis->num_segments )
-      return FT_THROW( Invalid_Argument );
+      //return FT_THROW( Invalid_Argument );
+	  return AF_Err_Invalid_Argument;
 
     seg      = &axis->segments[idx];
     *offset  = ( dim == AF_DIMENSION_HORZ ) ? seg->first->fx
