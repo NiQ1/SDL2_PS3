@@ -83,6 +83,9 @@
 /* Cell SDK: sockets select() is socketselect() */
 #include <sys/select.h>
 #define select socketselect
+/* for starting the network stack in SDLNet_Init() */
+#include <cell/sysmodule.h>
+#include <netex/net.h>
 #endif
 
 #if defined(__OS2__) && !(defined(__INNOTEK_LIBC__) || defined(__KLIBC__))

@@ -22,7 +22,7 @@
 #include "SDLnetsys.h"
 #include "SDL_net.h"
 
-#if defined(__WIN32__) || defined(__WINRT__) || defined(__OS2__) || defined(__PS3__)
+#if defined(__WIN32__) || defined(__WINRT__) || defined(__OS2__) || defined(__PS3__) || defined(__XBOX360__)
 #define srandom srand
 #define random  rand
 #endif

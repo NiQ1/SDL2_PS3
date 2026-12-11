@@ -63,6 +63,12 @@ const SDLNet_version *SDLNet_Linked_Version(void)
 */
 static int SDLNet_started = 0;
 
+#ifdef __PS3__
+/* What SDLNet_Init() started, so SDLNet_Quit() only undoes that */
+static SDL_bool SDLNet_ps3_loaded_module = SDL_FALSE;
+static SDL_bool SDLNet_ps3_started_network = SDL_FALSE;
+#endif
+
 #if !defined(__USE_W32_SOCKETS) && !defined(__PS3__)
 #include <signal.h>
 #endif
@@ -145,8 +151,24 @@ int  SDLNet_Init(void)
             return(-1);
         }
 #elif defined(__PS3__)
-        /* No signals on the PS3. The application loads CELL_SYSMODULE_NET
-           and calls sys_net_initialize_network() itself. */
+        /* Load the network module and start the network stack, unless the
+           application already did. No signals on the PS3. */
+        if ( cellSysmoduleIsLoaded(CELL_SYSMODULE_NET) != CELL_SYSMODULE_LOADED ) {
+            if ( cellSysmoduleLoadModule(CELL_SYSMODULE_NET) != CELL_OK ) {
+                SDLNet_SetError("Couldn't load the network module");
+                return(-1);
+            }
+            SDLNet_ps3_loaded_module = SDL_TRUE;
+        }
+        if ( sys_net_initialize_network() == 0 ) {
+            SDLNet_ps3_started_network = SDL_TRUE;
+        } else if ( SDLNet_ps3_loaded_module ) {
+            /* We loaded the module, so nobody else started the network */
+            cellSysmoduleUnloadModule(CELL_SYSMODULE_NET);
+            SDLNet_ps3_loaded_module = SDL_FALSE;
+            SDLNet_SetError("Couldn't initialize the network");
+            return(-1);
+        } /* else the application already started the network */
 #else
         /* SIGPIPE is generated when a remote socket is closed */
         void (*handler)(int);
@@ -179,7 +201,14 @@ void SDLNet_Quit(void)
 #elif defined(__OS2__) && !defined(__EMX__)
         /* -- nothing */
 #elif defined(__PS3__)
-        /* -- nothing */
+        if ( SDLNet_ps3_started_network ) {
+            sys_net_finalize_network();
+            SDLNet_ps3_started_network = SDL_FALSE;
+        }
+        if ( SDLNet_ps3_loaded_module ) {
+            cellSysmoduleUnloadModule(CELL_SYSMODULE_NET);
+            SDLNet_ps3_loaded_module = SDL_FALSE;
+        }
 #else
         /* Restore the SIGPIPE handler */
         void (*handler)(int);

@@ -39,8 +39,9 @@ The other libraries, in this order (PS3_Debug/PS3_Release next to the .sln):
   SDL_image.a SDL_mixer.a SDL_ttf.a SDL_net.a opusfile.a libopus.a
   libvorbis.a libogg.a libflac.a mpg123.a libmodplug.a freetype.a tiff.a
   libpng.a jpeg-9f.a zlib.a, then SDL.a and the Cell SDK libraries above.
-SDL_net also needs libnet_stub.a. It doesn't start the network itself: load
-CELL_SYSMODULE_NET and call sys_net_initialize_network() before SDLNet_Init().
+SDL_net also needs libnet_stub.a. SDLNet_Init() loads CELL_SYSMODULE_NET and
+starts the network stack unless the application already did, and
+SDLNet_Quit() only shuts down what SDLNet_Init() started.
 PS3/testsdl (testlibs.c) links and initializes all of them.
 
 
