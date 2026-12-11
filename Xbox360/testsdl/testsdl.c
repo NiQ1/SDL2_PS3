@@ -18,6 +18,8 @@
 
 #include "SDL.h"
 
+extern void TestSatelliteLibraries(void); /* testlibs.c */
+
 #define TEST_SECONDS 60
 
 typedef struct
@@ -198,6 +200,8 @@ void __cdecl main(void)
     }
     SDL_Log("Preferred language: %s", locale_name);
     SDL_free(locales);
+
+    TestSatelliteLibraries();
 
     window = SDL_CreateWindow("testsdl", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 1280, 720, 0);
     if (!window) {

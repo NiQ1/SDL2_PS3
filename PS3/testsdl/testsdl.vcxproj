@@ -37,24 +37,25 @@
     <ClCompile>
       <PreprocessorDefinitions>_DEBUG;__CELL_ASSERT__;%(PreprocessorDefinitions);</PreprocessorDefinitions>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalIncludeDirectories>../../include/;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>../../include/;../../extra/SDL2_image-2.8.12/include;../../extra/SDL2_mixer-2.8.2/include;../../extra/SDL2_ttf-2.24.0;../../extra/SDL2_net-2.4.0/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>$(SolutionDir)PS3_$(Configuration)\SDL.a;$(SCE_PS3_ROOT)\target\ppu\lib\libpthread.a;$(SCE_PS3_ROOT)\target\ppu\lib\libgcm_cmd.a;$(SCE_PS3_ROOT)\target\ppu\lib\libgcm_sys_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysutil_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysmodule_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libio_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libaudio_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libm.a;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(SolutionDir)PS3_$(Configuration)\SDL_image.a;$(SolutionDir)PS3_$(Configuration)\SDL_mixer.a;$(SolutionDir)PS3_$(Configuration)\SDL_ttf.a;$(SolutionDir)PS3_$(Configuration)\SDL_net.a;$(SolutionDir)PS3_$(Configuration)\opusfile.a;$(SolutionDir)PS3_$(Configuration)\libopus.a;$(SolutionDir)PS3_$(Configuration)\libvorbis.a;$(SolutionDir)PS3_$(Configuration)\libogg.a;$(SolutionDir)PS3_$(Configuration)\libflac.a;$(SolutionDir)PS3_$(Configuration)\mpg123.a;$(SolutionDir)PS3_$(Configuration)\libmodplug.a;$(SolutionDir)PS3_$(Configuration)\freetype.a;$(SolutionDir)PS3_$(Configuration)\tiff.a;$(SolutionDir)PS3_$(Configuration)\libpng.a;$(SolutionDir)PS3_$(Configuration)\jpeg-9f.a;$(SolutionDir)PS3_$(Configuration)\zlib.a;$(SolutionDir)PS3_$(Configuration)\SDL.a;$(SCE_PS3_ROOT)\target\ppu\lib\libpthread.a;$(SCE_PS3_ROOT)\target\ppu\lib\libgcm_cmd.a;$(SCE_PS3_ROOT)\target\ppu\lib\libgcm_sys_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysutil_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysmodule_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libio_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libaudio_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libm.a;$(SCE_PS3_ROOT)\target\ppu\lib\libnet_stub.a;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">
     <ClCompile>
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions);</PreprocessorDefinitions>
       <OptimizationLevel>Level2</OptimizationLevel>
-      <AdditionalIncludeDirectories>../../include/;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>../../include/;../../extra/SDL2_image-2.8.12/include;../../extra/SDL2_mixer-2.8.2/include;../../extra/SDL2_ttf-2.24.0;../../extra/SDL2_net-2.4.0/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>$(SolutionDir)PS3_$(Configuration)\SDL.a;$(SCE_PS3_ROOT)\target\ppu\lib\libpthread.a;$(SCE_PS3_ROOT)\target\ppu\lib\libgcm_cmd.a;$(SCE_PS3_ROOT)\target\ppu\lib\libgcm_sys_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysutil_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysmodule_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libio_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libaudio_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libm.a;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(SolutionDir)PS3_$(Configuration)\SDL_image.a;$(SolutionDir)PS3_$(Configuration)\SDL_mixer.a;$(SolutionDir)PS3_$(Configuration)\SDL_ttf.a;$(SolutionDir)PS3_$(Configuration)\SDL_net.a;$(SolutionDir)PS3_$(Configuration)\opusfile.a;$(SolutionDir)PS3_$(Configuration)\libopus.a;$(SolutionDir)PS3_$(Configuration)\libvorbis.a;$(SolutionDir)PS3_$(Configuration)\libogg.a;$(SolutionDir)PS3_$(Configuration)\libflac.a;$(SolutionDir)PS3_$(Configuration)\mpg123.a;$(SolutionDir)PS3_$(Configuration)\libmodplug.a;$(SolutionDir)PS3_$(Configuration)\freetype.a;$(SolutionDir)PS3_$(Configuration)\tiff.a;$(SolutionDir)PS3_$(Configuration)\libpng.a;$(SolutionDir)PS3_$(Configuration)\jpeg-9f.a;$(SolutionDir)PS3_$(Configuration)\zlib.a;$(SolutionDir)PS3_$(Configuration)\SDL.a;$(SCE_PS3_ROOT)\target\ppu\lib\libpthread.a;$(SCE_PS3_ROOT)\target\ppu\lib\libgcm_cmd.a;$(SCE_PS3_ROOT)\target\ppu\lib\libgcm_sys_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysutil_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysmodule_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libio_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libaudio_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libm.a;$(SCE_PS3_ROOT)\target\ppu\lib\libnet_stub.a;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="testsdl.c" />
+    <ClCompile Include="testlibs.c" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SDL\SDL.vcxproj">

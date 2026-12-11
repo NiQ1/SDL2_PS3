@@ -2,7 +2,8 @@ SDL2_PS3
 -----------
 
 SDL 2.32.10 for the PlayStation 3 (official Cell SDK) and the Xbox 360
-(XDK). See README.Xbox360 for the Xbox 360 side.
+(XDK), with SDL2_image 2.8.12, SDL2_mixer 2.8.2, SDL2_ttf 2.24.0 and
+SDL2_net 2.4.0. See README.Xbox360 for the Xbox 360 side.
 
 Based on SDL2_PSL1GHT by sergiou87, https://github.com/sergiou87/SDL2_PSL1GHT
 Itself based on SDL_PSL1GHT by zeldin, https://github.com/zeldin/SDL_PSL1GHT
@@ -34,9 +35,13 @@ Linking an application:
 SDL.a plus these Cell SDK libraries:
   libpthread.a libgcm_cmd.a libgcm_sys_stub.a libsysutil_stub.a
   libsysmodule_stub.a libio_stub.a libaudio_stub.a libm.a
-SDL_image, SDL_mixer, SDL_net and SDL_ttf need their own .a files and the
-dependency libraries they were built with (zlib, libpng, jpeg, tiff, freetype,
-ogg, vorbis, opus, opusfile, mpg123, flac, modplug).
+The other libraries, in this order (PS3_Debug/PS3_Release next to the .sln):
+  SDL_image.a SDL_mixer.a SDL_ttf.a SDL_net.a opusfile.a libopus.a
+  libvorbis.a libogg.a libflac.a mpg123.a libmodplug.a freetype.a tiff.a
+  libpng.a jpeg-9f.a zlib.a, then SDL.a and the Cell SDK libraries above.
+SDL_net also needs libnet_stub.a. It doesn't start the network itself: load
+CELL_SYSMODULE_NET and call sys_net_initialize_network() before SDLNet_Init().
+PS3/testsdl (testlibs.c) links and initializes all of them.
 
 
 Implementation notes:
@@ -66,16 +71,20 @@ Notes:
 
 - This is work in progress! It compiles and links, but hasn't been tested
   on hardware since the update to SDL 2.32.
-- For SDL2_image, webp is not supported, *might* be supported in the future
-  All other image formats are supported.
+- SDL2_image: BMP, GIF, JPG (jpeg-9f), LBM, PCX, PNG (libpng), PNM, QOI, SVG,
+  TGA, TIF (libtiff), XCF, XPM and XV, plus IMG_SavePNG/IMG_SaveJPG.
+  WebP, AVIF and JPEG XL are not supported.
 - For SDL2_mixer:
   * FluidSynth is not supported (too complicated and probably too heavy for the PS3)
     Timidity is supported for MIDI playback. The patches are looked up in
-    /app_home/timidity (timidity.cfg), or set TIMIDITY_CFG.
+    /app_home/timidity/timidity.cfg; TIMIDITY_CFG or Mix_SetTimidityCfg()
+    override it.
   * MAD is not supported due to it being GPL-licensed, which would put this entire
     work under the GPL.
 	mpg123 can be used for MP3 playback.
   * Mikmod is not supported. Modplug can be used instead to play MOD files.
   * Native MIDI is not supported (no support in the PS3 hardware).
-  AIFF, VOC, FLAC, MOD, MP3, MIDI, OGG Vorbis, OGG Opus, WAV are all supported
-  by at least one engine.
+  * The decoders are libvorbis (OGG), opusfile (Opus), libFLAC (FLAC),
+    mpg123 (MP3), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
+    built in. They are selected with MUSIC_* defines in the project files.
+- SDL2_ttf is built without HarfBuzz.

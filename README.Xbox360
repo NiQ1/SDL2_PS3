@@ -1,8 +1,9 @@
 SDL2 for the Xbox 360
 ---------------------
 
-SDL 2.32.10 for the Xbox 360 (XDK). Uses SDLx360 (the SDL 1.2 port) as a
-reference. See README.PS3 for the PlayStation 3 side and LICENSE.TXT for the
+SDL 2.32.10 for the Xbox 360 (XDK), with SDL2_image 2.8.12, SDL2_mixer
+2.8.2, SDL2_ttf 2.24.0 and SDL2_net 2.4.0. Uses SDLx360 (the SDL 1.2 port) as
+a reference. See README.PS3 for the PlayStation 3 side and LICENSE.TXT for the
 licenses covering this work.
 
 
@@ -22,8 +23,11 @@ Linking an application:
 
 SDL.lib plus xapilib.lib, d3d9.lib, xgraphics.lib, xboxkrnl.lib, xaudio2.lib
 and xmcore.lib (the "d" variants for debug builds). SDL_net also needs
-xnet.lib. SDL_image, SDL_mixer, SDL_net and SDL_ttf need their own libraries
-and the dependency libraries they were built with.
+xnet.lib. The other libraries: SDL_image, SDL_mixer, SDL_ttf, SDL_net,
+opusfile, libopus, libvorbis, libogg, libflac, mpg123, libmodplug, freetype,
+tiff, libpng, jpeg-9f and zlib. Each project writes its .lib to a
+<Configuration> folder next to its .vcxproj; Xbox360/testsdl (testlibs.c)
+shows the library paths and links and initializes all of them.
 
 Applications provide their own main() (SDL doesn't redefine it on the
 Xbox 360), and include SDL.h with ../include in the include path.
@@ -57,8 +61,10 @@ Implementation notes:
 - Keyboard: USB keyboards and the chatpad, including text input events.
 - SDL_net uses XNet. It bypasses Xbox Live security, which only works on
   development kits.
-- SDL_mixer looks for the Timidity patches in game:\timidity (timidity.cfg),
-  or set TIMIDITY_CFG.
+- SDL_image supports the same formats as on the PS3 (see README.PS3);
+  SDL_mixer uses the same decoders and looks for the Timidity patches in
+  game:\timidity\timidity.cfg (TIMIDITY_CFG or Mix_SetTimidityCfg()
+  override it). SDL_ttf is built without HarfBuzz.
 
 
 Not supported:
