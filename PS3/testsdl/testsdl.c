@@ -14,6 +14,8 @@
 */
 #include "SDL.h"
 
+extern void TestSatelliteLibraries(void); /* testlibs.c */
+
 #include <math.h>
 
 #define TONE_FREQUENCY 440.0
@@ -104,6 +106,8 @@ int main(int argc, char *argv[])
         return 1;
     }
     SDL_Log("SDL %d.%d.%d on %s", SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL, SDL_GetPlatform());
+
+    TestSatelliteLibraries();
 
     window = SDL_CreateWindow("testsdl", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720, 0);
     if (!window) {

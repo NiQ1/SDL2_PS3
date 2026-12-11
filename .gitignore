@@ -218,14 +218,6 @@ external/tiff-4.7.0/PS3/PS3_Debug/
 external/tiff-4.7.0/PS3/PS3_Release/
 external/zlib-1.3.1/PS3/PS3_Debug/
 external/zlib-1.3.1/PS3/PS3_Release/
-extra/SDL2_image-2.0.5/PS3/PS3_Debug/
-extra/SDL2_image-2.0.5/PS3/PS3_Release/
-extra/SDL2_mixer-2.0.4/PS3/PS3_Debug/
-extra/SDL2_mixer-2.0.4/PS3/PS3_Release/
-extra/SDL2_net-2.0.1/PS3/PS3_Debug/
-extra/SDL2_net-2.0.1/PS3/PS3_Release/
-extra/SDL2_ttf-2.0.13/PS3/PS3_Debug/
-extra/SDL2_ttf-2.0.13/PS3/PS3_Release/
 
 # For Xbox 360
 Xbox360/*.sdf
@@ -257,3 +249,7 @@ Xbox360/testsdl/*.vcxproj.user
 PS3/PS3_Debug/
 PS3/PS3_Release/
 *.self
+extra/**/PS3/PS3_Debug/
+extra/**/PS3/PS3_Release/
+external/**/PS3/PS3_Debug/
+external/**/PS3/PS3_Release/
