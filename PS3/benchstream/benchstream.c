@@ -141,6 +141,25 @@ static void RunMethod(SDL_Renderer *renderer, SDL_Surface *surface, SDL_Surface 
     }
 }
 
+/* Frames per second presenting cleared frames, with vsync on or off */
+static void RunVSync(SDL_Renderer *renderer, int vsync)
+{
+    Uint64 start;
+    int frame;
+
+    if (SDL_RenderSetVSync(renderer, vsync) < 0) {
+        SDL_Log("BENCH SDL_RenderSetVSync(%d) failed: %s", vsync, SDL_GetError());
+        return;
+    }
+    start = Now();
+    for (frame = 0; frame < FRAMES; ++frame) {
+        SDL_SetRenderDrawColor(renderer, 0, frame & 0xFF, 0, 255);
+        SDL_RenderClear(renderer);
+        SDL_RenderPresent(renderer);
+    }
+    SDL_Log("BENCH clear and present, vsync %-3s      %5.1f fps", vsync ? "on" : "off", FRAMES * 1000.0 / Ms(Now() - start));
+}
+
 int main(int argc, char *argv[])
 {
     SDL_Window *window;
@@ -175,6 +194,9 @@ int main(int argc, char *argv[])
     RunMethod(renderer, surface, sprite, METHOD_CREATE_EACH_FRAME);
     RunMethod(renderer, surface, sprite, METHOD_UPDATE_TEXTURE);
     RunMethod(renderer, surface, sprite, METHOD_LOCK_TEXTURE);
+    RunVSync(renderer, 1);
+    RunVSync(renderer, 0);
+    RunVSync(renderer, 1);
     SDL_Log("BENCH done");
 
     SDL_FreeSurface(sprite);
