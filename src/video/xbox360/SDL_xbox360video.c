@@ -81,6 +81,8 @@ static int XBOX360_VideoInit(_THIS)
         return -1;
     }
 
+    SDL_AddDisplayMode(&_this->displays[0], &mode);
+
     /* Listen for the guide button UI so focus changes can be reported */
     data->notify_listener = XNotifyCreateListener(XNOTIFY_SYSTEM);
 

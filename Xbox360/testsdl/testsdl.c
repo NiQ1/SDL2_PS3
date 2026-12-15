@@ -165,8 +165,6 @@ static void DrawFrame(SDL_Renderer *renderer, SDL_Texture *checker, SDL_Texture 
     verts[1].tex_coord = verts[0].tex_coord;
     verts[2].tex_coord = verts[0].tex_coord;
     SDL_RenderGeometry(renderer, NULL, verts, 3, NULL, 0);
-
-    SDL_RenderPresent(renderer);
 }
 
 void __cdecl main(void)
@@ -295,6 +293,8 @@ void __cdecl main(void)
             SDL_RenderReadPixels(renderer, &r, SDL_PIXELFORMAT_ARGB8888, &pixel, sizeof(pixel));
             SDL_Log("Pixel at 0,0: 0x%.8x", pixel);
         }
+
+        SDL_RenderPresent(renderer);
     }
 
     SDL_Log("%u frames in %u ms", frames, SDL_GetTicks() - start);
