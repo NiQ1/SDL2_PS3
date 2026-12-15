@@ -22,27 +22,25 @@
 
 #if SDL_VIDEO_RENDER_PS3
 
-/* PS3 RSX renderer.
+/* PS3 RSX render driver.
 
-   Drawing happens in a back buffer in main memory, which is mapped into the
-   RSX's IO address space. Textures live in the same kind of memory. Plain
-   texture copies (no blending, no color/alpha modulation) are done by the RSX
-   with a scaled image transfer; everything else is drawn by the CPU with SDL's
-   software routines. Before the CPU touches memory the RSX may be using, it
-   waits for the transfers the RSX still has queued, so the drawing order is
-   preserved.
+   Everything is drawn by the RSX with the shaders in shaders/SDL_ps3_shaders.cg,
+   like the OpenGL ES 2 renderer: points, lines and triangles, with fill
+   rectangles and copies turned into triangles by SDL. Consecutive draws with
+   the same state are merged into one.
 
-   The CPU reads RSX local memory very slowly, and blending and most software
-   copies read the destination, so nothing the CPU draws to lives there. On
-   present, the RSX copies the back buffer to one of the two display buffers
-   in local memory and flips to it on vertical sync.
-
-   Presenting doesn't wait for the RSX. It writes a fence after the frame's
-   transfers, and the next frame waits for it only when the CPU needs memory
-   the RSX may still be using, so the CPU and the RSX work in parallel. Present
-   waits for the previous flip, so the CPU stays at most a frame ahead.
-
-   Smaller windows are centered on the screen. */
+   - The back buffer is one of the two display buffers in RSX local memory,
+     and presenting flips to it. Smaller windows are centered on the screen.
+   - Textures live in RSX local memory, and can be render targets.
+   - Vertices and texture updates go through a streaming buffer in main memory
+     mapped for the RSX. Texture updates are copied into the texture by the
+     RSX, in order with the drawing, so the CPU never waits for the RSX to stop
+     using a texture. Locked textures have a staging buffer in main memory.
+   - The RSX writes a fence value into a label after each batch of commands;
+     memory it may still be using (streaming buffer space, destroyed textures)
+     is reused once it passed the fence that follows the last use.
+   - The CPU reads RSX local memory very slowly, so reading pixels makes the
+     RSX copy them to main memory first. */
 
 #include "SDL_hints.h"
 #include "../SDL_sysrender.h"
@@ -51,28 +49,48 @@
 #include "../../video/ps3/SDL_PS3_mm.h"
 #include "../../video/ps3/SDL_PS3video.h"
 
-#include "../software/SDL_draw.h"
-#include "../software/SDL_blendfillrect.h"
-#include "../software/SDL_blendline.h"
-#include "../software/SDL_blendpoint.h"
-#include "../software/SDL_drawline.h"
-#include "../software/SDL_drawpoint.h"
-#include "../software/SDL_triangle.h"
-
 #include <cell/gcm.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <sys/timer.h>
 
-#define PS3_NUM_SCREENS 2
+#include "SDL_shaders_ps3_compiled.h"
 
-/* Limits of the RSX scaled image transfer */
-#define PS3_TRANSFER_MAX_W 2046
-#define PS3_TRANSFER_MAX_H 2047
+#define PS3_NUM_SCREENS      2
+#define PS3_MAX_TEXTURE_SIZE 4096
 
 /* Main memory is mapped for the RSX in 1 MB pages, so it's set aside in pools */
 #define PS3_IO_PAGE_SIZE  (1024 * 1024)
 #define PS3_POOL_SIZE     (16 * 1024 * 1024)
 #define PS3_POOL_OVERHEAD 4096 /* heap bookkeeping */
+
+/* Streaming buffer for vertices and texture updates */
+#define PS3_STREAM_SIZE      (8 * 1024 * 1024)
+#define PS3_STREAM_ALIGN     128
+#define PS3_STREAM_MAX_MARKS 64
+
+/* RSX labels the renderer uses; 0-63 belong to the system */
+#define PS3_LABEL_FENCE   200
+#define PS3_LABEL_BARRIER 201
+
+/* Texture memory alignment and pitch alignment the RSX needs */
+#define PS3_TEXTURE_ALIGN 128
+#define PS3_PITCH_ALIGN   64
+
+typedef enum
+{
+    PS3_SHADER_SOLID,
+    PS3_SHADER_TEXTURE,
+    PS3_NUM_SHADERS
+} PS3_Shader;
+
+/* Every queued vertex has this layout, so the vertex buffer is one array */
+typedef struct
+{
+    float x, y;
+    SDL_Color color;
+    float u, v;
+} PS3_Vertex;
 
 typedef struct PS3_MemoryPool
 {
@@ -82,105 +100,143 @@ typedef struct PS3_MemoryPool
     struct PS3_MemoryPool *next;
 } PS3_MemoryPool;
 
-/* Memory to free once the RSX is done with it */
+/* Memory to free once the RSX passed a fence */
 typedef struct PS3_PendingFree
 {
     void *ptr;
-    SDL_bool fenced; /* the RSX is done with it once it passes the last present's fence */
+    SDL_bool local; /* RSX local memory, or a main memory pool */
+    Uint32 fence;
     struct PS3_PendingFree *next;
 } PS3_PendingFree;
 
+/* The streaming buffer before 'end' is free once the RSX passed 'fence' */
 typedef struct
 {
-    CellGcmContextData *context; /* to keep track of the RSX command buffer */
+    Uint64 end;
+    Uint32 fence;
+} PS3_StreamMark;
+
+typedef struct
+{
+    void *pixels;   /* in RSX local memory */
+    Uint32 offset;  /* RSX offset of the pixels */
+    Uint32 pitch;
+    CellGcmTexture gcm;
+    void *staging;  /* main memory buffer for locking, allocated on first lock */
+    Uint32 staging_offset;
+    Uint32 staging_fence; /* the RSX is done reading the staging buffer after this fence */
+    SDL_Rect locked_rect;
+} PS3_TextureData;
+
+typedef struct
+{
+    SDL_Texture *target;
+    SDL_bool surface_dirty;
+    SDL_Rect viewport;
+    SDL_bool viewport_dirty;
+    SDL_bool cliprect_enabled;
+    SDL_Rect cliprect;
+    SDL_bool scissor_dirty;
+    SDL_bool scissor_empty;
+    SDL_bool blend_valid;
+    SDL_BlendMode blend;
+    int shader;               /* -1 when unknown */
+    SDL_Texture *texture;     /* bound texture */
+    SDL_ScaleMode scale_mode; /* filtering of the bound texture */
+} PS3_DrawState;
+
+typedef struct
+{
+    CellGcmContextData *context;
+
     void *screen_pixels[PS3_NUM_SCREENS]; /* display buffers, in RSX local memory */
     Uint32 screen_offsets[PS3_NUM_SCREENS];
     Uint32 screen_pitch;
+    int screen_w, screen_h;
     int current_screen;
     SDL_bool first_flip;
-    SDL_Surface *backbuffer; /* in main memory mapped for the RSX */
-    Uint32 backbuffer_offset;
+    SDL_Rect output; /* area of the screen the window covers */
+
+    CGprogram vertex_program;
+    void *vertex_ucode;
+    CGparameter transform_param;
+    Uint8 position_index, color_index, texcoord_index;
+    CGprogram fragment_programs[PS3_NUM_SHADERS];
+    void *fragment_ucode[PS3_NUM_SHADERS]; /* in RSX local memory */
+    Uint32 fragment_offsets[PS3_NUM_SHADERS];
+
     PS3_MemoryPool *pools;
     PS3_PendingFree *pending_free;
-    SDL_Surface *target;   /* render target texture surface, or NULL for the back buffer */
-    Uint32 target_offset;
-    SDL_bool gpu_pending;  /* the RSX may still be executing transfers */
-    SDL_bool only_fence_pending; /* nothing was sent to the RSX since the last present's fence */
-    Uint32 finish_ref;     /* last reference value sent to the RSX */
-    Uint32 last_fence;     /* reference value written after the last present's transfers */
-    SDL_Rect output;       /* area of the screen the window covers */
+
+    Uint8 *stream;
+    Uint32 stream_offset;
+    Uint64 stream_head; /* total bytes allocated */
+    Uint64 stream_tail; /* everything before this is free */
+    PS3_StreamMark stream_marks[PS3_STREAM_MAX_MARKS];
+    int stream_first_mark, stream_num_marks;
+
+    Uint32 vertices_offset; /* RSX offset of the current batch's vertices */
+    SDL_bool vertices_valid;  /* the vertex arrays point at them */
+
+    volatile Uint32 *fence_label;
+    Uint32 fence_emitted; /* last fence value sent to the RSX */
+    Uint32 barrier_value;
+    SDL_bool need_barrier;      /* the RSX must finish writing before the next draw reads */
+    SDL_bool drawn_since_barrier;
+
+    PS3_DrawState drawstate;
 } PS3_RenderData;
 
-typedef struct
+static void PS3_ResetState(PS3_RenderData *data);
+
+/* Fences */
+
+static SDL_bool PS3_FencePassed(PS3_RenderData *data, Uint32 fence)
 {
-    SDL_Surface *surface; /* pixels are in main memory mapped for the RSX */
-    Uint32 offset;        /* RSX offset of the pixels */
-} PS3_TextureData;
+    return ((Sint32)(*data->fence_label - fence) >= 0) ? SDL_TRUE : SDL_FALSE;
+}
 
-typedef struct GeometryFillData
+static void PS3_PushStreamMark(PS3_RenderData *data, Uint32 fence);
+
+/* Sends a fence; the RSX writes it once it has finished everything before it */
+static Uint32 PS3_EmitFence(PS3_RenderData *data)
 {
-    SDL_Point dst;
-    SDL_Color color;
-} GeometryFillData;
+    const Uint32 fence = ++data->fence_emitted;
 
-typedef struct GeometryCopyData
+    cellGcmSetWriteBackEndLabel(data->context, PS3_LABEL_FENCE, fence);
+    PS3_PushStreamMark(data, fence);
+    return fence;
+}
+
+static void PS3_WaitFence(PS3_RenderData *data, Uint32 fence)
 {
-    SDL_Point src;
-    SDL_Point dst;
-    SDL_Color color;
-} GeometryCopyData;
-
-typedef struct
-{
-    const SDL_Rect *viewport;
-    const SDL_Rect *cliprect;
-    SDL_bool surface_cliprect_dirty;
-} PS3_DrawStateCache;
-
-static void PS3_FreeIOMemory(PS3_RenderData *data, void *ptr);
-
-/* Frees the pending memory the RSX is done with: everything, or only what
-   was pending at the last present once the RSX passed its fence */
-static void PS3_FreePendingMemory(PS3_RenderData *data, SDL_bool all)
-{
-    PS3_PendingFree **link = &data->pending_free;
-
-    while (*link) {
-        PS3_PendingFree *entry = *link;
-        if (all || entry->fenced) {
-            *link = entry->next;
-            PS3_FreeIOMemory(data, entry->ptr);
-            SDL_free(entry);
-        } else {
-            link = &entry->next;
+    if ((Sint32)(fence - data->fence_emitted) > 0) {
+        fence = PS3_EmitFence(data);
+    }
+    if (!PS3_FencePassed(data, fence)) {
+        cellGcmFlush(data->context);
+        while (!PS3_FencePassed(data, fence)) {
+            sys_timer_usleep(30);
         }
     }
 }
 
-static SDL_bool PS3_FenceReached(PS3_RenderData *data)
+/* The fence that will follow the commands queued so far */
+static Uint32 PS3_NextFence(PS3_RenderData *data)
 {
-    CellGcmControl volatile *ctrl = cellGcmGetControlRegister();
-
-    return (data->last_fence != 0 && ctrl->ref == data->last_fence) ? SDL_TRUE : SDL_FALSE;
+    return data->fence_emitted + 1;
 }
 
-/* Wait until the RSX has executed everything sent so far, except for flips */
-static void PS3_SyncGPU(PS3_RenderData *data)
+/* Makes the RSX finish what it's drawing before going on */
+static void PS3_Barrier(PS3_RenderData *data)
 {
-    if (data->gpu_pending) {
-        if (data->only_fence_pending) {
-            /* Don't wait for the flip that follows the fence */
-            while (!PS3_FenceReached(data)) {
-                sys_timer_usleep(30);
-            }
-        } else {
-            rsxFinish(data->context, ++data->finish_ref);
-        }
-        data->gpu_pending = SDL_FALSE;
-        data->only_fence_pending = SDL_FALSE;
-    }
-    PS3_FreePendingMemory(data, SDL_TRUE);
+    ++data->barrier_value;
+    cellGcmSetWriteBackEndLabel(data->context, PS3_LABEL_BARRIER, data->barrier_value);
+    cellGcmSetWaitLabel(data->context, PS3_LABEL_BARRIER, data->barrier_value);
+    data->drawn_since_barrier = SDL_FALSE;
 }
+
+/* Main memory the RSX can access */
 
 static PS3_MemoryPool *PS3_CreatePool(Uint32 min_size)
 {
@@ -209,14 +265,13 @@ static PS3_MemoryPool *PS3_CreatePool(Uint32 min_size)
     return pool;
 }
 
-/* Allocates main memory the RSX can access, with the 64 byte alignment it needs */
 static void *PS3_AllocIOMemory(PS3_RenderData *data, Uint32 size)
 {
     PS3_MemoryPool *pool;
     void *ptr;
 
     for (pool = data->pools; pool; pool = pool->next) {
-        ptr = heapAllocateAligned(&pool->heap, size, 64);
+        ptr = heapAllocateAligned(&pool->heap, size, PS3_TEXTURE_ALIGN);
         if (ptr) {
             return ptr;
         }
@@ -228,7 +283,7 @@ static void *PS3_AllocIOMemory(PS3_RenderData *data, Uint32 size)
     }
     pool->next = data->pools;
     data->pools = pool;
-    return heapAllocateAligned(&pool->heap, size, 64);
+    return heapAllocateAligned(&pool->heap, size, PS3_TEXTURE_ALIGN);
 }
 
 static void PS3_FreeIOMemory(PS3_RenderData *data, void *ptr)
@@ -243,25 +298,6 @@ static void PS3_FreeIOMemory(PS3_RenderData *data, void *ptr)
     }
 }
 
-/* Frees memory the RSX may still be reading once it's done, without waiting for it */
-static void PS3_FreeIOMemoryLater(PS3_RenderData *data, void *ptr)
-{
-    PS3_PendingFree *entry;
-
-    if (data->gpu_pending) {
-        entry = (PS3_PendingFree *)SDL_malloc(sizeof(*entry));
-        if (entry) {
-            entry->ptr = ptr;
-            entry->fenced = SDL_FALSE;
-            entry->next = data->pending_free;
-            data->pending_free = entry;
-            return;
-        }
-        PS3_SyncGPU(data);
-    }
-    PS3_FreeIOMemory(data, ptr);
-}
-
 static void PS3_DestroyPools(PS3_RenderData *data)
 {
     while (data->pools) {
@@ -273,30 +309,156 @@ static void PS3_DestroyPools(PS3_RenderData *data)
     }
 }
 
-static SDL_Surface *PS3_ActivateRenderer(SDL_Renderer *renderer)
+static void PS3_FreeMemoryNow(PS3_RenderData *data, void *ptr, SDL_bool local)
 {
-    PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
-
-    if (data->target) {
-        return data->target;
+    if (local) {
+        rsxFree(ptr);
+    } else {
+        PS3_FreeIOMemory(data, ptr);
     }
-    return data->backbuffer;
 }
+
+/* Frees memory once the RSX is done with the commands queued so far */
+static void PS3_FreeMemoryLater(PS3_RenderData *data, void *ptr, SDL_bool local)
+{
+    PS3_PendingFree *entry = (PS3_PendingFree *)SDL_malloc(sizeof(*entry));
+
+    if (!entry) {
+        PS3_WaitFence(data, PS3_NextFence(data));
+        PS3_FreeMemoryNow(data, ptr, local);
+        return;
+    }
+    entry->ptr = ptr;
+    entry->local = local;
+    entry->fence = PS3_NextFence(data);
+    entry->next = data->pending_free;
+    data->pending_free = entry;
+}
+
+static void PS3_FreePendingMemory(PS3_RenderData *data, SDL_bool all)
+{
+    PS3_PendingFree **link = &data->pending_free;
+
+    while (*link) {
+        PS3_PendingFree *entry = *link;
+        if (all || PS3_FencePassed(data, entry->fence)) {
+            *link = entry->next;
+            PS3_FreeMemoryNow(data, entry->ptr, entry->local);
+            SDL_free(entry);
+        } else {
+            link = &entry->next;
+        }
+    }
+}
+
+/* Streaming buffer */
+
+static void PS3_PushStreamMark(PS3_RenderData *data, Uint32 fence)
+{
+    PS3_StreamMark *mark;
+
+    if (data->stream_num_marks > 0) {
+        mark = &data->stream_marks[(data->stream_first_mark + data->stream_num_marks - 1) % PS3_STREAM_MAX_MARKS];
+        if (mark->end == data->stream_head) {
+            mark->fence = fence; /* nothing new since the last mark */
+            return;
+        }
+    } else if (data->stream_tail == data->stream_head) {
+        return; /* nothing in use */
+    }
+
+    if (data->stream_num_marks == PS3_STREAM_MAX_MARKS) {
+        /* Make room by waiting for the oldest mark */
+        mark = &data->stream_marks[data->stream_first_mark];
+        while (!PS3_FencePassed(data, mark->fence)) {
+            cellGcmFlush(data->context);
+            sys_timer_usleep(30);
+        }
+        data->stream_tail = mark->end;
+        data->stream_first_mark = (data->stream_first_mark + 1) % PS3_STREAM_MAX_MARKS;
+        --data->stream_num_marks;
+    }
+
+    mark = &data->stream_marks[(data->stream_first_mark + data->stream_num_marks) % PS3_STREAM_MAX_MARKS];
+    mark->end = data->stream_head;
+    mark->fence = fence;
+    ++data->stream_num_marks;
+}
+
+static void PS3_ReclaimStream(PS3_RenderData *data, SDL_bool wait)
+{
+    while (data->stream_num_marks > 0) {
+        PS3_StreamMark *mark = &data->stream_marks[data->stream_first_mark];
+        if (!PS3_FencePassed(data, mark->fence)) {
+            if (!wait) {
+                break;
+            }
+            PS3_WaitFence(data, mark->fence);
+            wait = SDL_FALSE; /* one mark at a time */
+        }
+        data->stream_tail = mark->end;
+        data->stream_first_mark = (data->stream_first_mark + 1) % PS3_STREAM_MAX_MARKS;
+        --data->stream_num_marks;
+    }
+}
+
+/* Allocates streaming buffer space the RSX reads with the commands queued next */
+static void *PS3_AllocStream(PS3_RenderData *data, Uint32 size, Uint32 *offset)
+{
+    Uint64 pos;
+
+    size = (size + PS3_STREAM_ALIGN - 1) & ~(PS3_STREAM_ALIGN - 1);
+    if (size > PS3_STREAM_SIZE) {
+        return NULL;
+    }
+
+    for (;;) {
+        pos = data->stream_head;
+        if ((pos % PS3_STREAM_SIZE) + size > PS3_STREAM_SIZE) {
+            pos += PS3_STREAM_SIZE - (pos % PS3_STREAM_SIZE); /* don't wrap inside an allocation */
+        }
+        if (pos + size - data->stream_tail <= PS3_STREAM_SIZE) {
+            break;
+        }
+        PS3_ReclaimStream(data, SDL_FALSE);
+        if (pos + size - data->stream_tail <= PS3_STREAM_SIZE) {
+            break;
+        }
+        if (data->stream_num_marks == 0) {
+            /* Everything in use belongs to commands queued since the last fence */
+            PS3_EmitFence(data);
+        }
+        PS3_ReclaimStream(data, SDL_TRUE);
+    }
+
+    data->stream_head = pos + size;
+    *offset = data->stream_offset + (Uint32)(pos % PS3_STREAM_SIZE);
+    return data->stream + (pos % PS3_STREAM_SIZE);
+}
+
+/* Frees what the RSX is done with, without waiting */
+static void PS3_ReclaimMemory(PS3_RenderData *data)
+{
+    PS3_ReclaimStream(data, SDL_FALSE);
+    PS3_FreePendingMemory(data, SDL_FALSE);
+}
+
+/* Window and output area */
 
 static void PS3_UpdateOutputArea(SDL_Renderer *renderer)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
-    const int screen_w = data->backbuffer->w;
-    const int screen_h = data->backbuffer->h;
-    int w = screen_w, h = screen_h;
+    int w = data->screen_w, h = data->screen_h;
 
     if (renderer->window) {
         SDL_GetWindowSizeInPixels(renderer->window, &w, &h);
     }
-    data->output.w = SDL_clamp(w, 1, screen_w);
-    data->output.h = SDL_clamp(h, 1, screen_h);
-    data->output.x = (screen_w - data->output.w) / 2;
-    data->output.y = (screen_h - data->output.h) / 2;
+    data->output.w = SDL_clamp(w, 1, data->screen_w);
+    data->output.h = SDL_clamp(h, 1, data->screen_h);
+    data->output.x = (data->screen_w - data->output.w) / 2;
+    data->output.y = (data->screen_h - data->output.h) / 2;
+    data->drawstate.viewport_dirty = SDL_TRUE;
+    data->drawstate.scissor_dirty = SDL_TRUE;
 }
 
 static void PS3_WindowEvent(SDL_Renderer *renderer, const SDL_WindowEvent *event)
@@ -319,31 +481,76 @@ static int PS3_GetOutputSize(SDL_Renderer *renderer, int *w, int *h)
     return 0;
 }
 
-static SDL_bool PS3_SupportsBlendMode(SDL_Renderer *renderer, SDL_BlendMode blendMode)
+/* Blend modes */
+
+static int PS3_GetBlendFactor(SDL_BlendFactor factor)
 {
-    /* Blending is done by the CPU, which supports all the standard modes */
-    switch (blendMode) {
-    case SDL_BLENDMODE_NONE:
-    case SDL_BLENDMODE_BLEND:
-    case SDL_BLENDMODE_ADD:
-    case SDL_BLENDMODE_MOD:
-    case SDL_BLENDMODE_MUL:
-        return SDL_TRUE;
+    switch (factor) {
+    case SDL_BLENDFACTOR_ZERO:
+        return CELL_GCM_ZERO;
+    case SDL_BLENDFACTOR_ONE:
+        return CELL_GCM_ONE;
+    case SDL_BLENDFACTOR_SRC_COLOR:
+        return CELL_GCM_SRC_COLOR;
+    case SDL_BLENDFACTOR_ONE_MINUS_SRC_COLOR:
+        return CELL_GCM_ONE_MINUS_SRC_COLOR;
+    case SDL_BLENDFACTOR_SRC_ALPHA:
+        return CELL_GCM_SRC_ALPHA;
+    case SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA:
+        return CELL_GCM_ONE_MINUS_SRC_ALPHA;
+    case SDL_BLENDFACTOR_DST_COLOR:
+        return CELL_GCM_DST_COLOR;
+    case SDL_BLENDFACTOR_ONE_MINUS_DST_COLOR:
+        return CELL_GCM_ONE_MINUS_DST_COLOR;
+    case SDL_BLENDFACTOR_DST_ALPHA:
+        return CELL_GCM_DST_ALPHA;
+    case SDL_BLENDFACTOR_ONE_MINUS_DST_ALPHA:
+        return CELL_GCM_ONE_MINUS_DST_ALPHA;
     default:
-        return SDL_FALSE;
+        return -1;
     }
 }
 
+static int PS3_GetBlendEquation(SDL_BlendOperation operation)
+{
+    switch (operation) {
+    case SDL_BLENDOPERATION_ADD:
+        return CELL_GCM_FUNC_ADD;
+    case SDL_BLENDOPERATION_SUBTRACT:
+        return CELL_GCM_FUNC_SUBTRACT;
+    case SDL_BLENDOPERATION_REV_SUBTRACT:
+        return CELL_GCM_FUNC_REVERSE_SUBTRACT;
+    case SDL_BLENDOPERATION_MINIMUM:
+        return CELL_GCM_MIN;
+    case SDL_BLENDOPERATION_MAXIMUM:
+        return CELL_GCM_MAX;
+    default:
+        return -1;
+    }
+}
+
+static SDL_bool PS3_SupportsBlendMode(SDL_Renderer *renderer, SDL_BlendMode blendMode)
+{
+    if (PS3_GetBlendFactor(SDL_GetBlendModeSrcColorFactor(blendMode)) < 0 ||
+        PS3_GetBlendFactor(SDL_GetBlendModeSrcAlphaFactor(blendMode)) < 0 ||
+        PS3_GetBlendFactor(SDL_GetBlendModeDstColorFactor(blendMode)) < 0 ||
+        PS3_GetBlendFactor(SDL_GetBlendModeDstAlphaFactor(blendMode)) < 0 ||
+        PS3_GetBlendEquation(SDL_GetBlendModeColorOperation(blendMode)) < 0 ||
+        PS3_GetBlendEquation(SDL_GetBlendModeAlphaOperation(blendMode)) < 0) {
+        return SDL_FALSE;
+    }
+    return SDL_TRUE;
+}
+
+/* Textures */
+
 static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
 {
-    PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
     PS3_TextureData *texdata;
-    void *pixels;
-    int bpp, pitch;
-    Uint32 Rmask, Gmask, Bmask, Amask;
+    Uint32 size;
 
-    if (!SDL_PixelFormatEnumToMasks(texture->format, &bpp, &Rmask, &Gmask, &Bmask, &Amask)) {
-        return SDL_SetError("Unknown texture format");
+    if (texture->format != SDL_PIXELFORMAT_ARGB8888 && texture->format != SDL_PIXELFORMAT_RGB888) {
+        return SDL_SetError("Unsupported texture format");
     }
 
     texdata = (PS3_TextureData *)SDL_calloc(1, sizeof(*texdata));
@@ -351,52 +558,87 @@ static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         return SDL_OutOfMemory();
     }
 
-    /* The RSX wants 64 byte aligned pitches and offsets */
-    pitch = (texture->w * SDL_BYTESPERPIXEL(texture->format) + 63) & ~63;
-    pixels = PS3_AllocIOMemory(data, (Uint32)texture->h * pitch);
-    if (!pixels) {
+    texdata->pitch = ((Uint32)texture->w * 4 + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+    size = texdata->pitch * (Uint32)texture->h;
+    texdata->pixels = rsxMemalign(PS3_TEXTURE_ALIGN, size);
+    if (!texdata->pixels) {
         SDL_free(texdata);
-        return SDL_SetError("Out of memory for a %dx%d texture", texture->w, texture->h);
+        return SDL_SetError("Out of RSX memory for a %dx%d texture", texture->w, texture->h);
     }
-    SDL_memset(pixels, 0, (size_t)texture->h * pitch);
 
-    if (cellGcmAddressToOffset(pixels, &texdata->offset) != CELL_OK) {
-        PS3_FreeIOMemory(data, pixels);
+    if (cellGcmAddressToOffset(texdata->pixels, &texdata->offset) != CELL_OK) {
+        rsxFree(texdata->pixels);
         SDL_free(texdata);
         return SDL_SetError("cellGcmAddressToOffset() failed");
     }
 
-    texdata->surface = SDL_CreateRGBSurfaceFrom(pixels, texture->w, texture->h, bpp, pitch,
-                                                Rmask, Gmask, Bmask, Amask);
-    if (!texdata->surface) {
-        PS3_FreeIOMemory(data, pixels);
-        SDL_free(texdata);
-        return -1;
-    }
+    texdata->gcm.format = CELL_GCM_TEXTURE_A8R8G8B8 | CELL_GCM_TEXTURE_LN | CELL_GCM_TEXTURE_NR;
+    texdata->gcm.mipmap = 1;
+    texdata->gcm.dimension = CELL_GCM_TEXTURE_DIMENSION_2;
+    texdata->gcm.cubemap = CELL_GCM_FALSE;
+    /* Each output channel comes from the same channel, except that alpha is
+       always one in textures without alpha */
+    texdata->gcm.remap = (CELL_GCM_TEXTURE_REMAP_REMAP << 14) |
+                         (CELL_GCM_TEXTURE_REMAP_REMAP << 12) |
+                         (CELL_GCM_TEXTURE_REMAP_REMAP << 10) |
+                         ((texture->format == SDL_PIXELFORMAT_RGB888 ? CELL_GCM_TEXTURE_REMAP_ONE : CELL_GCM_TEXTURE_REMAP_REMAP) << 8) |
+                         (CELL_GCM_TEXTURE_REMAP_FROM_B << 6) |
+                         (CELL_GCM_TEXTURE_REMAP_FROM_G << 4) |
+                         (CELL_GCM_TEXTURE_REMAP_FROM_R << 2) |
+                         CELL_GCM_TEXTURE_REMAP_FROM_A;
+    texdata->gcm.width = (Uint16)texture->w;
+    texdata->gcm.height = (Uint16)texture->h;
+    texdata->gcm.depth = 1;
+    texdata->gcm.location = CELL_GCM_LOCATION_LOCAL;
+    texdata->gcm.pitch = texdata->pitch;
+    texdata->gcm.offset = texdata->offset;
 
     texture->driverdata = texdata;
     return 0;
+}
+
+/* Queues an RSX copy from main memory into a texture */
+static void PS3_QueueTextureUpload(PS3_RenderData *data, PS3_TextureData *texdata, int x, int y, int w, int h,
+                                   Uint32 src_offset, Uint32 src_pitch, int src_x, int src_y)
+{
+    /* The RSX may still be drawing with the old pixels */
+    if (data->drawn_since_barrier) {
+        PS3_Barrier(data);
+    }
+    cellGcmSetTransferImage(data->context, CELL_GCM_TRANSFER_MAIN_TO_LOCAL,
+                            texdata->offset, texdata->pitch, x, y,
+                            src_offset, src_pitch, src_x, src_y, w, h, 4);
+    data->need_barrier = SDL_TRUE;
 }
 
 static int PS3_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
                              const SDL_Rect *rect, const void *pixels, int pitch)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
-    SDL_Surface *surface = ((PS3_TextureData *)texture->driverdata)->surface;
+    PS3_TextureData *texdata = (PS3_TextureData *)texture->driverdata;
     const Uint8 *src = (const Uint8 *)pixels;
-    Uint8 *dst;
-    size_t length;
-    int row;
+    const Uint32 length = (Uint32)rect->w * 4;
+    const Uint32 stream_pitch = (length + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+    const int max_rows = SDL_max(1, (PS3_STREAM_SIZE / 4) / (int)stream_pitch);
+    int y = 0;
 
-    /* The RSX may still be reading this texture */
-    PS3_SyncGPU(data);
+    /* Large updates go in bands that fit in the streaming buffer */
+    while (y < rect->h) {
+        const int rows = SDL_min(rect->h - y, max_rows);
+        Uint32 offset;
+        Uint8 *dst = (Uint8 *)PS3_AllocStream(data, stream_pitch * (Uint32)rows, &offset);
+        int row;
 
-    dst = (Uint8 *)surface->pixels + rect->y * surface->pitch + rect->x * surface->format->BytesPerPixel;
-    length = (size_t)rect->w * surface->format->BytesPerPixel;
-    for (row = 0; row < rect->h; ++row) {
-        SDL_memcpy(dst, src, length);
-        src += pitch;
-        dst += surface->pitch;
+        if (!dst) {
+            return SDL_SetError("Texture update too large");
+        }
+        for (row = 0; row < rows; ++row) {
+            SDL_memcpy(dst, src, length);
+            src += pitch;
+            dst += stream_pitch;
+        }
+        PS3_QueueTextureUpload(data, texdata, rect->x, rect->y + y, rect->w, rows, offset, stream_pitch, 0, 0);
+        y += rows;
     }
     return 0;
 }
@@ -405,39 +647,87 @@ static int PS3_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
                            const SDL_Rect *rect, void **pixels, int *pitch)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
-    SDL_Surface *surface = ((PS3_TextureData *)texture->driverdata)->surface;
+    PS3_TextureData *texdata = (PS3_TextureData *)texture->driverdata;
 
-    PS3_SyncGPU(data);
+    if (!texdata->staging) {
+        texdata->staging = PS3_AllocIOMemory(data, texdata->pitch * (Uint32)texture->h);
+        if (!texdata->staging) {
+            return SDL_OutOfMemory();
+        }
+        if (cellGcmAddressToOffset(texdata->staging, &texdata->staging_offset) != CELL_OK) {
+            PS3_FreeIOMemory(data, texdata->staging);
+            texdata->staging = NULL;
+            return SDL_SetError("cellGcmAddressToOffset() failed");
+        }
+    } else if (texdata->staging_fence) {
+        /* The RSX may still be copying the last update */
+        PS3_WaitFence(data, texdata->staging_fence);
+    }
 
-    *pixels = (void *)((Uint8 *)surface->pixels + rect->y * surface->pitch +
-                       rect->x * surface->format->BytesPerPixel);
-    *pitch = surface->pitch;
+    texdata->locked_rect = *rect;
+    *pixels = (Uint8 *)texdata->staging + rect->y * texdata->pitch + rect->x * 4;
+    *pitch = (int)texdata->pitch;
     return 0;
 }
 
 static void PS3_UnlockTexture(SDL_Renderer *renderer, SDL_Texture *texture)
 {
+    PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
+    PS3_TextureData *texdata = (PS3_TextureData *)texture->driverdata;
+    const SDL_Rect *rect = &texdata->locked_rect;
+
+    if (rect->w <= 0 || rect->h <= 0) {
+        return;
+    }
+    PS3_QueueTextureUpload(data, texdata, rect->x, rect->y, rect->w, rect->h,
+                           texdata->staging_offset, texdata->pitch, rect->x, rect->y);
+    texdata->staging_fence = PS3_NextFence(data);
 }
 
 static void PS3_SetTextureScaleMode(SDL_Renderer *renderer, SDL_Texture *texture, SDL_ScaleMode scaleMode)
 {
-    /* texture->scaleMode is used directly when copying */
+    /* texture->scaleMode is used when the texture is bound */
 }
 
 static int PS3_SetRenderTarget(SDL_Renderer *renderer, SDL_Texture *texture)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
 
-    PS3_SyncGPU(data);
-    if (texture) {
-        PS3_TextureData *texdata = (PS3_TextureData *)texture->driverdata;
-        data->target = texdata->surface;
-        data->target_offset = texdata->offset;
-    } else {
-        data->target = NULL;
+    if (data->drawstate.target) {
+        /* What was drawn into the old target may be read by the next draws */
+        data->need_barrier = SDL_TRUE;
     }
+    data->drawstate.target = texture;
+    data->drawstate.surface_dirty = SDL_TRUE;
     return 0;
 }
+
+static void PS3_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
+{
+    PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
+    PS3_TextureData *texdata = (PS3_TextureData *)texture->driverdata;
+
+    if (!texdata) {
+        return;
+    }
+    if (data->drawstate.texture == texture) {
+        data->drawstate.texture = NULL;
+    }
+    if (data->drawstate.target == texture) {
+        data->drawstate.target = NULL;
+        data->drawstate.surface_dirty = SDL_TRUE;
+    }
+
+    /* The RSX may still be using the memory */
+    PS3_FreeMemoryLater(data, texdata->pixels, SDL_TRUE);
+    if (texdata->staging) {
+        PS3_FreeMemoryLater(data, texdata->staging, SDL_FALSE);
+    }
+    SDL_free(texdata);
+    texture->driverdata = NULL;
+}
+
+/* Queueing */
 
 static int PS3_QueueNoOp(SDL_Renderer *renderer, SDL_RenderCommand *cmd)
 {
@@ -446,52 +736,68 @@ static int PS3_QueueNoOp(SDL_Renderer *renderer, SDL_RenderCommand *cmd)
 
 static int PS3_QueueDrawPoints(SDL_Renderer *renderer, SDL_RenderCommand *cmd, const SDL_FPoint *points, int count)
 {
-    SDL_Point *verts = (SDL_Point *)SDL_AllocateRenderVertices(renderer, count * sizeof(SDL_Point), 0, &cmd->data.draw.first);
+    PS3_Vertex *verts = (PS3_Vertex *)SDL_AllocateRenderVertices(renderer, count * sizeof(PS3_Vertex), 0, &cmd->data.draw.first);
+    SDL_Color color;
     int i;
 
     if (!verts) {
         return -1;
     }
+    color.r = cmd->data.draw.r;
+    color.g = cmd->data.draw.g;
+    color.b = cmd->data.draw.b;
+    color.a = cmd->data.draw.a;
+
     cmd->data.draw.count = count;
-    for (i = 0; i < count; ++i) {
-        verts[i].x = (int)points[i].x;
-        verts[i].y = (int)points[i].y;
+    for (i = 0; i < count; ++i, ++verts) {
+        /* 0.5 to hit the center of the pixel */
+        verts->x = points[i].x + 0.5f;
+        verts->y = points[i].y + 0.5f;
+        verts->color = color;
+        verts->u = verts->v = 0.0f;
     }
     return 0;
 }
 
-static int PS3_QueueFillRects(SDL_Renderer *renderer, SDL_RenderCommand *cmd, const SDL_FRect *rects, int count)
+static int PS3_QueueDrawLines(SDL_Renderer *renderer, SDL_RenderCommand *cmd, const SDL_FPoint *points, int count)
 {
-    SDL_Rect *verts = (SDL_Rect *)SDL_AllocateRenderVertices(renderer, count * sizeof(SDL_Rect), 0, &cmd->data.draw.first);
+    PS3_Vertex *verts = (PS3_Vertex *)SDL_AllocateRenderVertices(renderer, count * sizeof(PS3_Vertex), 0, &cmd->data.draw.first);
+    SDL_Color color;
+    float prevx, prevy;
     int i;
 
     if (!verts) {
         return -1;
     }
+    color.r = cmd->data.draw.r;
+    color.g = cmd->data.draw.g;
+    color.b = cmd->data.draw.b;
+    color.a = cmd->data.draw.a;
+
     cmd->data.draw.count = count;
-    for (i = 0; i < count; ++i) {
-        verts[i].x = (int)rects[i].x;
-        verts[i].y = (int)rects[i].y;
-        verts[i].w = SDL_max((int)rects[i].w, 1);
-        verts[i].h = SDL_max((int)rects[i].h, 1);
-    }
-    return 0;
-}
 
-static int PS3_QueueCopy(SDL_Renderer *renderer, SDL_RenderCommand *cmd, SDL_Texture *texture,
-                         const SDL_Rect *srcrect, const SDL_FRect *dstrect)
-{
-    SDL_Rect *verts = (SDL_Rect *)SDL_AllocateRenderVertices(renderer, 2 * sizeof(SDL_Rect), 0, &cmd->data.draw.first);
+    /* 0.5 to hit the center of the pixel */
+    prevx = points[0].x + 0.5f;
+    prevy = points[0].y + 0.5f;
+    verts->x = prevx;
+    verts->y = prevy;
+    verts->color = color;
+    verts->u = verts->v = 0.0f;
+    ++verts;
 
-    if (!verts) {
-        return -1;
+    /* Bump the end of each segment out a quarter of a pixel to provoke the
+       diamond-exit rule, so the last pixel of each segment is drawn */
+    for (i = 1; i < count; ++i, ++verts) {
+        const float xend = points[i].x + 0.5f;
+        const float yend = points[i].y + 0.5f;
+        const float angle = SDL_atan2f(yend - prevy, xend - prevx);
+        prevx = xend + SDL_cosf(angle) * 0.25f;
+        prevy = yend + SDL_sinf(angle) * 0.25f;
+        verts->x = prevx;
+        verts->y = prevy;
+        verts->color = color;
+        verts->u = verts->v = 0.0f;
     }
-    cmd->data.draw.count = 1;
-    SDL_copyp(&verts[0], srcrect);
-    verts[1].x = (int)dstrect->x;
-    verts[1].y = (int)dstrect->y;
-    verts[1].w = (int)dstrect->w;
-    verts[1].h = (int)dstrect->h;
     return 0;
 }
 
@@ -501,20 +807,18 @@ static int PS3_QueueGeometry(SDL_Renderer *renderer, SDL_RenderCommand *cmd, SDL
                              float scale_x, float scale_y)
 {
     const int count = indices ? num_indices : num_vertices;
-    const size_t sz = texture ? sizeof(GeometryCopyData) : sizeof(GeometryFillData);
-    Uint8 *verts;
+    PS3_Vertex *verts = (PS3_Vertex *)SDL_AllocateRenderVertices(renderer, count * sizeof(PS3_Vertex), 0, &cmd->data.draw.first);
     int i;
 
-    verts = (Uint8 *)SDL_AllocateRenderVertices(renderer, count * sz, 0, &cmd->data.draw.first);
     if (!verts) {
         return -1;
     }
+
     cmd->data.draw.count = count;
     size_indices = indices ? size_indices : 0;
 
-    for (i = 0; i < count; ++i) {
+    for (i = 0; i < count; ++i, ++verts) {
         const float *xy_;
-        SDL_Color col_;
         int j;
 
         if (size_indices == 4) {
@@ -528,335 +832,381 @@ static int PS3_QueueGeometry(SDL_Renderer *renderer, SDL_RenderCommand *cmd, SDL
         }
 
         xy_ = (const float *)((const char *)xy + j * xy_stride);
-        col_ = *(const SDL_Color *)((const char *)color + j * color_stride);
-
+        verts->x = xy_[0] * scale_x;
+        verts->y = xy_[1] * scale_y;
+        verts->color = *(const SDL_Color *)((const char *)color + j * color_stride);
         if (texture) {
-            GeometryCopyData *ptr = (GeometryCopyData *)verts + i;
             const float *uv_ = (const float *)((const char *)uv + j * uv_stride);
-            ptr->src.x = (int)(uv_[0] * texture->w);
-            ptr->src.y = (int)(uv_[1] * texture->h);
-            ptr->dst.x = (int)(xy_[0] * scale_x);
-            ptr->dst.y = (int)(xy_[1] * scale_y);
-            trianglepoint_2_fixedpoint(&ptr->dst);
-            ptr->color = col_;
+            verts->u = uv_[0];
+            verts->v = uv_[1];
         } else {
-            GeometryFillData *ptr = (GeometryFillData *)verts + i;
-            ptr->dst.x = (int)(xy_[0] * scale_x);
-            ptr->dst.y = (int)(xy_[1] * scale_y);
-            trianglepoint_2_fixedpoint(&ptr->dst);
-            ptr->color = col_;
+            verts->u = verts->v = 0.0f;
         }
     }
     return 0;
 }
 
-static void PS3_PrepTextureForCopy(const SDL_RenderCommand *cmd)
-{
-    SDL_Surface *surface = ((PS3_TextureData *)cmd->data.draw.texture->driverdata)->surface;
+/* Drawing */
 
-    SDL_SetSurfaceColorMod(surface, cmd->data.draw.r, cmd->data.draw.g, cmd->data.draw.b);
-    SDL_SetSurfaceAlphaMod(surface, cmd->data.draw.a);
-    SDL_SetSurfaceBlendMode(surface, cmd->data.draw.blend);
+static void PS3_GetSurfaceSize(PS3_RenderData *data, int *w, int *h)
+{
+    if (data->drawstate.target) {
+        *w = data->drawstate.target->w;
+        *h = data->drawstate.target->h;
+    } else {
+        *w = data->screen_w;
+        *h = data->screen_h;
+    }
 }
 
-/* Returns the viewport in surface coordinates */
-static void PS3_GetViewport(PS3_RenderData *data, const PS3_DrawStateCache *drawstate, SDL_Rect *viewport)
+static void PS3_SetSurface(PS3_RenderData *data)
 {
-    if (drawstate->viewport) {
-        *viewport = *drawstate->viewport;
+    SDL_Texture *target = data->drawstate.target;
+    CellGcmSurface sf;
+    float scale[4], offset[4];
+    int w, h, i;
+
+    SDL_zero(sf);
+    sf.colorFormat = CELL_GCM_SURFACE_A8R8G8B8;
+    sf.colorTarget = CELL_GCM_SURFACE_TARGET_0;
+    sf.colorLocation[0] = CELL_GCM_LOCATION_LOCAL;
+    if (target) {
+        const PS3_TextureData *texdata = (const PS3_TextureData *)target->driverdata;
+        sf.colorOffset[0] = texdata->offset;
+        sf.colorPitch[0] = texdata->pitch;
     } else {
-        viewport->x = viewport->y = 0;
-        viewport->w = data->output.w;
-        viewport->h = data->output.h;
+        sf.colorOffset[0] = data->screen_offsets[data->current_screen];
+        sf.colorPitch[0] = data->screen_pitch;
     }
-    if (!data->target) {
+    for (i = 1; i < 4; ++i) {
+        sf.colorLocation[i] = CELL_GCM_LOCATION_LOCAL;
+        sf.colorOffset[i] = 0;
+        sf.colorPitch[i] = 64;
+    }
+    /* There's no depth buffer; depth testing stays disabled */
+    sf.depthFormat = CELL_GCM_SURFACE_Z24S8;
+    sf.depthLocation = CELL_GCM_LOCATION_LOCAL;
+    sf.depthOffset = 0;
+    sf.depthPitch = 64;
+    sf.type = CELL_GCM_SURFACE_PITCH;
+    sf.antialias = CELL_GCM_SURFACE_CENTER_1;
+    PS3_GetSurfaceSize(data, &w, &h);
+    sf.width = (Uint16)w;
+    sf.height = (Uint16)h;
+    sf.x = 0;
+    sf.y = 0;
+    cellGcmSetSurfaceWindow(data->context, &sf, CELL_GCM_WINDOW_ORIGIN_TOP, CELL_GCM_WINDOW_PIXEL_CENTER_HALF);
+
+    /* Clip space covers the surface, -1 at the top left; the vertex program
+       maps pixels to it */
+    scale[0] = w * 0.5f;
+    scale[1] = h * 0.5f;
+    scale[2] = 0.5f;
+    scale[3] = 0.0f;
+    offset[0] = w * 0.5f;
+    offset[1] = h * 0.5f;
+    offset[2] = 0.5f;
+    offset[3] = 0.0f;
+    cellGcmSetViewport(data->context, 0, 0, (Uint16)w, (Uint16)h, 0.0f, 1.0f, scale, offset);
+
+    data->drawstate.surface_dirty = SDL_FALSE;
+    data->drawstate.viewport_dirty = SDL_TRUE;
+    data->drawstate.scissor_dirty = SDL_TRUE;
+}
+
+/* The viewport in surface coordinates */
+static void PS3_GetViewport(PS3_RenderData *data, SDL_Rect *viewport)
+{
+    *viewport = data->drawstate.viewport;
+    if (!data->drawstate.target) {
         viewport->x += data->output.x;
         viewport->y += data->output.y;
     }
 }
 
-static void PS3_SetDrawState(PS3_RenderData *data, SDL_Surface *surface, PS3_DrawStateCache *drawstate)
+static void PS3_SetViewportTransform(PS3_RenderData *data)
 {
-    if (drawstate->surface_cliprect_dirty) {
-        SDL_Rect viewport, clip_rect;
+    SDL_Rect viewport;
+    float transform[4];
+    int w, h;
 
-        PS3_GetViewport(data, drawstate, &viewport);
-        clip_rect = viewport;
-        if (drawstate->cliprect) {
-            SDL_Rect r;
-            r.x = drawstate->cliprect->x + viewport.x;
-            r.y = drawstate->cliprect->y + viewport.y;
-            r.w = drawstate->cliprect->w;
-            r.h = drawstate->cliprect->h;
-            if (!SDL_IntersectRect(&clip_rect, &r, &clip_rect)) {
-                clip_rect.w = clip_rect.h = 0;
-            }
-        }
-        if (!data->target && !SDL_IntersectRect(&clip_rect, &data->output, &clip_rect)) {
-            clip_rect.w = clip_rect.h = 0;
-        }
-        SDL_SetClipRect(surface, &clip_rect);
-        drawstate->surface_cliprect_dirty = SDL_FALSE;
+    PS3_GetSurfaceSize(data, &w, &h);
+    PS3_GetViewport(data, &viewport);
+    transform[0] = 2.0f / w;
+    transform[1] = 2.0f / h;
+    transform[2] = (2.0f * viewport.x) / w - 1.0f;
+    transform[3] = (2.0f * viewport.y) / h - 1.0f;
+    cellGcmSetVertexProgramParameter(data->context, data->transform_param, transform);
+    data->drawstate.viewport_dirty = SDL_FALSE;
+}
+
+static void PS3_SetScissorRect(PS3_RenderData *data, const SDL_Rect *rect)
+{
+    if (rect->w <= 0 || rect->h <= 0) {
+        data->drawstate.scissor_empty = SDL_TRUE;
+    } else {
+        data->drawstate.scissor_empty = SDL_FALSE;
+        cellGcmSetScissor(data->context, (Uint16)rect->x, (Uint16)rect->y, (Uint16)rect->w, (Uint16)rect->h);
     }
 }
 
-static void PS3_OffsetPoints(SDL_Point *points, int count, int x, int y)
+static void PS3_SetScissor(PS3_RenderData *data)
 {
-    int i;
-    for (i = 0; i < count; ++i) {
-        points[i].x += x;
-        points[i].y += y;
+    SDL_Rect surface_rect, clip;
+
+    surface_rect.x = surface_rect.y = 0;
+    PS3_GetSurfaceSize(data, &surface_rect.w, &surface_rect.h);
+    if (!data->drawstate.target) {
+        surface_rect = data->output;
     }
+
+    PS3_GetViewport(data, &clip);
+    if (data->drawstate.cliprect_enabled) {
+        SDL_Rect r = data->drawstate.cliprect;
+        r.x += clip.x;
+        r.y += clip.y;
+        if (!SDL_IntersectRect(&clip, &r, &clip)) {
+            clip.w = clip.h = 0;
+        }
+    }
+    if (!SDL_IntersectRect(&clip, &surface_rect, &clip)) {
+        clip.w = clip.h = 0;
+    }
+    PS3_SetScissorRect(data, &clip);
+    data->drawstate.scissor_dirty = SDL_FALSE;
 }
 
-/* Copy a texture to the back buffer or the target with the RSX, if it can do it */
-static SDL_bool PS3_CopyWithRSX(PS3_RenderData *data, SDL_Surface *surface, const SDL_RenderCommand *cmd,
-                                const SDL_Rect *srcrect, const SDL_Rect *dstrect)
+static void PS3_SetBlendMode(PS3_RenderData *data, SDL_BlendMode blend)
 {
-    const PS3_TextureData *texdata = (const PS3_TextureData *)cmd->data.draw.texture->driverdata;
-    const SDL_Surface *src = texdata->surface;
-    CellGcmTransferScale scale;
-    CellGcmTransferSurface dst;
-    SDL_Rect clip;
+    if (data->drawstate.blend_valid && data->drawstate.blend == blend) {
+        return;
+    }
+    if (blend == SDL_BLENDMODE_NONE) {
+        cellGcmSetBlendEnable(data->context, CELL_GCM_FALSE);
+    } else {
+        cellGcmSetBlendEnable(data->context, CELL_GCM_TRUE);
+        cellGcmSetBlendFunc(data->context,
+                            (Uint16)PS3_GetBlendFactor(SDL_GetBlendModeSrcColorFactor(blend)),
+                            (Uint16)PS3_GetBlendFactor(SDL_GetBlendModeDstColorFactor(blend)),
+                            (Uint16)PS3_GetBlendFactor(SDL_GetBlendModeSrcAlphaFactor(blend)),
+                            (Uint16)PS3_GetBlendFactor(SDL_GetBlendModeDstAlphaFactor(blend)));
+        cellGcmSetBlendEquation(data->context,
+                                (Uint16)PS3_GetBlendEquation(SDL_GetBlendModeColorOperation(blend)),
+                                (Uint16)PS3_GetBlendEquation(SDL_GetBlendModeAlphaOperation(blend)));
+    }
+    data->drawstate.blend = blend;
+    data->drawstate.blend_valid = SDL_TRUE;
+}
 
-    /* The RSX transfer can only copy (and scale) opaque 32-bit RGB pixels */
-    if (cmd->data.draw.blend != SDL_BLENDMODE_NONE ||
-        (cmd->data.draw.r & cmd->data.draw.g & cmd->data.draw.b & cmd->data.draw.a) != 0xFF ||
-        (src->format->format != SDL_PIXELFORMAT_ARGB8888 && src->format->format != SDL_PIXELFORMAT_RGB888) ||
-        src->w < 2 || src->w > PS3_TRANSFER_MAX_W || (src->w & 1) || src->h > PS3_TRANSFER_MAX_H ||
-        srcrect->w <= 0 || srcrect->h <= 0 || dstrect->w <= 0 || dstrect->h <= 0 ||
-        dstrect->w > PS3_TRANSFER_MAX_H || dstrect->h > PS3_TRANSFER_MAX_H) {
+static void PS3_BindTexture(PS3_RenderData *data, SDL_Texture *texture)
+{
+    const PS3_TextureData *texdata = (const PS3_TextureData *)texture->driverdata;
+    Uint8 filter;
+
+    if (data->drawstate.texture == texture && data->drawstate.scale_mode == texture->scaleMode) {
+        return;
+    }
+    filter = (texture->scaleMode == SDL_ScaleModeNearest) ? CELL_GCM_TEXTURE_NEAREST : CELL_GCM_TEXTURE_LINEAR;
+    cellGcmSetTexture(data->context, 0, &texdata->gcm);
+    cellGcmSetTextureControl(data->context, 0, CELL_GCM_TRUE, 0, 12 << 8, CELL_GCM_TEXTURE_MAX_ANISO_1);
+    cellGcmSetTextureAddress(data->context, 0, CELL_GCM_TEXTURE_CLAMP_TO_EDGE, CELL_GCM_TEXTURE_CLAMP_TO_EDGE,
+                             CELL_GCM_TEXTURE_CLAMP_TO_EDGE, CELL_GCM_TEXTURE_UNSIGNED_REMAP_NORMAL,
+                             CELL_GCM_TEXTURE_ZFUNC_NEVER, 0);
+    cellGcmSetTextureFilter(data->context, 0, 0, filter, filter, CELL_GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+    data->drawstate.texture = texture;
+    data->drawstate.scale_mode = texture->scaleMode;
+}
+
+/* Returns SDL_FALSE if nothing would be drawn */
+static void PS3_SetVertexArrays(PS3_RenderData *data)
+{
+    const Uint32 offset = data->vertices_offset;
+
+    cellGcmSetVertexDataArray(data->context, data->position_index, 0, sizeof(PS3_Vertex), 2,
+                              CELL_GCM_VERTEX_F, CELL_GCM_LOCATION_MAIN, offset + offsetof(PS3_Vertex, x));
+    cellGcmSetVertexDataArray(data->context, data->color_index, 0, sizeof(PS3_Vertex), 4,
+                              CELL_GCM_VERTEX_UB, CELL_GCM_LOCATION_MAIN, offset + offsetof(PS3_Vertex, color));
+    cellGcmSetVertexDataArray(data->context, data->texcoord_index, 0, sizeof(PS3_Vertex), 2,
+                              CELL_GCM_VERTEX_F, CELL_GCM_LOCATION_MAIN, offset + offsetof(PS3_Vertex, u));
+    data->vertices_valid = SDL_TRUE;
+}
+
+static SDL_bool PS3_SetDrawState(PS3_RenderData *data, const SDL_RenderCommand *cmd, PS3_Shader shader)
+{
+    if (data->drawstate.surface_dirty) {
+        PS3_SetSurface(data);
+    }
+    if (data->drawstate.viewport_dirty) {
+        PS3_SetViewportTransform(data);
+    }
+    if (data->drawstate.scissor_dirty) {
+        PS3_SetScissor(data);
+    }
+    if (data->drawstate.scissor_empty) {
         return SDL_FALSE;
     }
 
-    if (!SDL_IntersectRect(dstrect, &surface->clip_rect, &clip)) {
-        return SDL_TRUE; /* nothing to draw */
+    PS3_SetBlendMode(data, cmd->data.draw.blend);
+    if (!data->vertices_valid) {
+        PS3_SetVertexArrays(data);
     }
 
-    SDL_zero(scale);
-    scale.conversion = CELL_GCM_TRANSFER_CONVERSION_TRUNCATE;
-    scale.format = (src->format->format == SDL_PIXELFORMAT_RGB888) ? CELL_GCM_TRANSFER_SCALE_FORMAT_X8R8G8B8 : CELL_GCM_TRANSFER_SCALE_FORMAT_A8R8G8B8;
-    scale.operation = CELL_GCM_TRANSFER_OPERATION_SRCCOPY;
-    scale.clipX = clip.x;
-    scale.clipY = clip.y;
-    scale.clipW = clip.w;
-    scale.clipH = clip.h;
-    scale.outX = dstrect->x;
-    scale.outY = dstrect->y;
-    scale.outW = dstrect->w;
-    scale.outH = dstrect->h;
-    scale.ratioX = (srcrect->w << 20) / dstrect->w; /* 12.20 fixed point */
-    scale.ratioY = (srcrect->h << 20) / dstrect->h;
-    scale.inW = src->w;
-    scale.inH = src->h;
-    scale.pitch = src->pitch;
-    scale.offset = texdata->offset;
-    scale.inX = (Uint16)(srcrect->x << 4); /* 12.4 fixed point */
-    scale.inY = (Uint16)(srcrect->y << 4);
-    scale.origin = CELL_GCM_TRANSFER_ORIGIN_CORNER;
-    scale.interp = (cmd->data.draw.texture->scaleMode == SDL_ScaleModeNearest) ? CELL_GCM_TRANSFER_INTERPOLATOR_ZOH : CELL_GCM_TRANSFER_INTERPOLATOR_FOH;
+    if (data->need_barrier) {
+        /* Wait for texture updates and drawing into textures that may be read */
+        PS3_Barrier(data);
+        cellGcmSetInvalidateTextureCache(data->context, CELL_GCM_INVALIDATE_TEXTURE);
+        data->need_barrier = SDL_FALSE;
+    }
 
-    SDL_zero(dst);
-    dst.format = CELL_GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8;
-    dst.pitch = surface->pitch;
-    dst.offset = data->target ? data->target_offset : data->backbuffer_offset;
+    if (data->drawstate.shader != (int)shader) {
+        /* The programs are in RSX local memory */
+        cellGcmSetFragmentProgram(data->context, data->fragment_programs[shader], data->fragment_offsets[shader]);
+        data->drawstate.shader = shader;
+    }
+    if (shader == PS3_SHADER_TEXTURE) {
+        PS3_BindTexture(data, cmd->data.draw.texture);
+    }
 
-    cellGcmSetTransferScaleMode(data->context, CELL_GCM_TRANSFER_MAIN_TO_MAIN, CELL_GCM_TRANSFER_SURFACE);
-    cellGcmSetTransferScaleSurface(data->context, &scale, &dst);
-    data->gpu_pending = SDL_TRUE;
-    data->only_fence_pending = SDL_FALSE;
+    data->drawn_since_barrier = SDL_TRUE;
     return SDL_TRUE;
 }
 
-static void PS3_CopyWithCPU(SDL_Surface *surface, const SDL_RenderCommand *cmd, const SDL_Rect *srcrect, SDL_Rect *dstrect)
+static void PS3_Clear(PS3_RenderData *data, const SDL_RenderCommand *cmd)
 {
-    SDL_Texture *texture = cmd->data.draw.texture;
-    SDL_Surface *src = ((PS3_TextureData *)texture->driverdata)->surface;
+    SDL_Rect rect;
+    const Uint32 color = ((Uint32)cmd->data.color.a << 24) | ((Uint32)cmd->data.color.r << 16) |
+                         ((Uint32)cmd->data.color.g << 8) | cmd->data.color.b;
 
-    PS3_PrepTextureForCopy(cmd);
-
-    if (srcrect->w == dstrect->w && srcrect->h == dstrect->h) {
-        SDL_BlitSurface(src, srcrect, surface, dstrect);
-    } else if (dstrect->x < 0 || dstrect->y < 0 || dstrect->x + dstrect->w > surface->w || dstrect->y + dstrect->h > surface->h) {
-        /* Scale to an intermediate surface so clipping doesn't change the proportions */
-        SDL_Surface *tmp = SDL_CreateRGBSurfaceWithFormat(0, dstrect->w, dstrect->h, 0, src->format->format);
-        if (tmp) {
-            SDL_Rect r;
-            r.x = 0;
-            r.y = 0;
-            r.w = dstrect->w;
-            r.h = dstrect->h;
-            SDL_SetSurfaceBlendMode(src, SDL_BLENDMODE_NONE);
-            SDL_SetSurfaceColorMod(src, 255, 255, 255);
-            SDL_SetSurfaceAlphaMod(src, 255);
-            SDL_PrivateUpperBlitScaled(src, srcrect, tmp, &r, texture->scaleMode);
-            SDL_SetSurfaceColorMod(tmp, cmd->data.draw.r, cmd->data.draw.g, cmd->data.draw.b);
-            SDL_SetSurfaceAlphaMod(tmp, cmd->data.draw.a);
-            SDL_SetSurfaceBlendMode(tmp, cmd->data.draw.blend);
-            SDL_BlitSurface(tmp, NULL, surface, dstrect);
-            SDL_FreeSurface(tmp);
-        }
-    } else {
-        SDL_PrivateUpperBlitScaled(src, srcrect, surface, dstrect, texture->scaleMode);
+    if (data->drawstate.surface_dirty) {
+        PS3_SetSurface(data);
     }
+
+    /* The clear ignores the viewport and clip rect, but not the window area */
+    if (data->drawstate.target) {
+        rect.x = rect.y = 0;
+        PS3_GetSurfaceSize(data, &rect.w, &rect.h);
+    } else {
+        rect = data->output;
+    }
+    PS3_SetScissorRect(data, &rect);
+    data->drawstate.scissor_dirty = SDL_TRUE;
+
+    cellGcmSetClearColor(data->context, color);
+    cellGcmSetClearSurface(data->context, CELL_GCM_CLEAR_R | CELL_GCM_CLEAR_G | CELL_GCM_CLEAR_B | CELL_GCM_CLEAR_A);
+    data->drawn_since_barrier = SDL_TRUE;
+}
+
+static void PS3_Draw(PS3_RenderData *data, Uint8 primitive, size_t first, size_t count)
+{
+    cellGcmSetDrawArrays(data->context, primitive, (Uint32)(first / sizeof(PS3_Vertex)), (Uint32)count);
+}
+
+/* Merges the following commands of the same type and state into this one,
+   returning the last one merged; their vertices are consecutive */
+static SDL_RenderCommand *PS3_MergeCommands(SDL_RenderCommand *cmd, size_t *count)
+{
+    SDL_RenderCommand *last = cmd;
+    SDL_RenderCommand *next = cmd->next;
+
+    *count = cmd->data.draw.count;
+    while (next && next->command == cmd->command &&
+           next->data.draw.texture == cmd->data.draw.texture &&
+           next->data.draw.blend == cmd->data.draw.blend) {
+        if (cmd->command == SDL_RENDERCMD_DRAW_LINES && (cmd->data.draw.count != 2 || next->data.draw.count != 2)) {
+            break; /* only separate lines can be drawn together */
+        }
+        *count += next->data.draw.count;
+        last = next;
+        next = next->next;
+    }
+    return last;
 }
 
 static int PS3_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, void *vertices, size_t vertsize)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
-    SDL_Surface *surface = PS3_ActivateRenderer(renderer);
-    PS3_DrawStateCache drawstate;
-    SDL_Rect viewport;
 
-    if (!surface) {
-        return -1;
+    PS3_ReclaimMemory(data);
+
+    if (vertsize > 0) {
+        Uint32 offset;
+        void *verts = PS3_AllocStream(data, (Uint32)vertsize, &offset);
+
+        if (!verts) {
+            return SDL_SetError("Too many vertices");
+        }
+        SDL_memcpy(verts, vertices, vertsize);
+        cellGcmSetInvalidateVertexCache(data->context);
+        data->vertices_offset = offset;
+        data->vertices_valid = SDL_FALSE;
     }
-
-    drawstate.viewport = NULL;
-    drawstate.cliprect = NULL;
-    drawstate.surface_cliprect_dirty = SDL_TRUE;
 
     while (cmd) {
         switch (cmd->command) {
         case SDL_RENDERCMD_SETDRAWCOLOR:
-            break; /* the color is in the draw commands */
+            break; /* the color is in the vertices */
 
         case SDL_RENDERCMD_SETVIEWPORT:
-            drawstate.viewport = &cmd->data.viewport.rect;
-            drawstate.surface_cliprect_dirty = SDL_TRUE;
+            if (SDL_memcmp(&data->drawstate.viewport, &cmd->data.viewport.rect, sizeof(SDL_Rect)) != 0) {
+                data->drawstate.viewport = cmd->data.viewport.rect;
+                data->drawstate.viewport_dirty = SDL_TRUE;
+                data->drawstate.scissor_dirty = SDL_TRUE;
+            }
             break;
 
         case SDL_RENDERCMD_SETCLIPRECT:
-            drawstate.cliprect = cmd->data.cliprect.enabled ? &cmd->data.cliprect.rect : NULL;
-            drawstate.surface_cliprect_dirty = SDL_TRUE;
+            if (data->drawstate.cliprect_enabled != cmd->data.cliprect.enabled ||
+                SDL_memcmp(&data->drawstate.cliprect, &cmd->data.cliprect.rect, sizeof(SDL_Rect)) != 0) {
+                data->drawstate.cliprect_enabled = cmd->data.cliprect.enabled;
+                data->drawstate.cliprect = cmd->data.cliprect.rect;
+                data->drawstate.scissor_dirty = SDL_TRUE;
+            }
             break;
 
         case SDL_RENDERCMD_CLEAR:
-        {
-            const Uint32 color = SDL_MapRGBA(surface->format, cmd->data.color.r, cmd->data.color.g,
-                                             cmd->data.color.b, cmd->data.color.a);
-            PS3_SyncGPU(data);
-            /* By definition the clear ignores the clip rect, but not the window area */
-            SDL_SetClipRect(surface, data->target ? NULL : &data->output);
-            SDL_FillRect(surface, NULL, color);
-            drawstate.surface_cliprect_dirty = SDL_TRUE;
+            PS3_Clear(data, cmd);
             break;
-        }
 
         case SDL_RENDERCMD_DRAW_POINTS:
+        {
+            size_t count;
+            SDL_RenderCommand *last = PS3_MergeCommands(cmd, &count);
+            if (PS3_SetDrawState(data, cmd, PS3_SHADER_SOLID)) {
+                PS3_Draw(data, CELL_GCM_PRIMITIVE_POINTS, cmd->data.draw.first, count);
+            }
+            cmd = last;
+            break;
+        }
+
         case SDL_RENDERCMD_DRAW_LINES:
         {
-            const Uint8 r = cmd->data.draw.r, g = cmd->data.draw.g, b = cmd->data.draw.b, a = cmd->data.draw.a;
-            const int count = (int)cmd->data.draw.count;
-            SDL_Point *verts = (SDL_Point *)((Uint8 *)vertices + cmd->data.draw.first);
-            const SDL_BlendMode blend = cmd->data.draw.blend;
-
-            PS3_SyncGPU(data);
-            PS3_SetDrawState(data, surface, &drawstate);
-            PS3_GetViewport(data, &drawstate, &viewport);
-            PS3_OffsetPoints(verts, count, viewport.x, viewport.y);
-
-            if (cmd->command == SDL_RENDERCMD_DRAW_POINTS) {
-                if (blend == SDL_BLENDMODE_NONE) {
-                    SDL_DrawPoints(surface, verts, count, SDL_MapRGBA(surface->format, r, g, b, a));
+            size_t count;
+            SDL_RenderCommand *last = PS3_MergeCommands(cmd, &count);
+            if (PS3_SetDrawState(data, cmd, PS3_SHADER_SOLID)) {
+                if (cmd->data.draw.count > 2) {
+                    PS3_Draw(data, CELL_GCM_PRIMITIVE_LINE_STRIP, cmd->data.draw.first, count);
                 } else {
-                    SDL_BlendPoints(surface, verts, count, blend, r, g, b, a);
-                }
-            } else {
-                if (blend == SDL_BLENDMODE_NONE) {
-                    SDL_DrawLines(surface, verts, count, SDL_MapRGBA(surface->format, r, g, b, a));
-                } else {
-                    SDL_BlendLines(surface, verts, count, blend, r, g, b, a);
+                    PS3_Draw(data, CELL_GCM_PRIMITIVE_LINES, cmd->data.draw.first, count);
                 }
             }
+            cmd = last;
             break;
         }
 
-        case SDL_RENDERCMD_FILL_RECTS:
-        {
-            const Uint8 r = cmd->data.draw.r, g = cmd->data.draw.g, b = cmd->data.draw.b, a = cmd->data.draw.a;
-            const int count = (int)cmd->data.draw.count;
-            SDL_Rect *verts = (SDL_Rect *)((Uint8 *)vertices + cmd->data.draw.first);
-            const SDL_BlendMode blend = cmd->data.draw.blend;
-            int i;
-
-            PS3_SyncGPU(data);
-            PS3_SetDrawState(data, surface, &drawstate);
-            PS3_GetViewport(data, &drawstate, &viewport);
-            for (i = 0; i < count; ++i) {
-                verts[i].x += viewport.x;
-                verts[i].y += viewport.y;
-            }
-
-            if (blend == SDL_BLENDMODE_NONE) {
-                SDL_FillRects(surface, verts, count, SDL_MapRGBA(surface->format, r, g, b, a));
-            } else {
-                SDL_BlendFillRects(surface, verts, count, blend, r, g, b, a);
-            }
+        case SDL_RENDERCMD_FILL_RECTS: /* unused, done with geometry */
+        case SDL_RENDERCMD_COPY:       /* unused, done with geometry */
+        case SDL_RENDERCMD_COPY_EX:    /* unused, done with geometry */
             break;
-        }
-
-        case SDL_RENDERCMD_COPY:
-        {
-            SDL_Rect *verts = (SDL_Rect *)((Uint8 *)vertices + cmd->data.draw.first);
-            const SDL_Rect *srcrect = &verts[0];
-            SDL_Rect *dstrect = &verts[1];
-
-            PS3_SetDrawState(data, surface, &drawstate);
-            PS3_GetViewport(data, &drawstate, &viewport);
-            dstrect->x += viewport.x;
-            dstrect->y += viewport.y;
-
-            if (!PS3_CopyWithRSX(data, surface, cmd, srcrect, dstrect)) {
-                PS3_SyncGPU(data);
-                PS3_CopyWithCPU(surface, cmd, srcrect, dstrect);
-            }
-            break;
-        }
-
-        case SDL_RENDERCMD_COPY_EX:
-            break; /* rotated copies are done with geometry */
 
         case SDL_RENDERCMD_GEOMETRY:
         {
-            const int count = (int)cmd->data.draw.count;
-            SDL_Texture *texture = cmd->data.draw.texture;
-            SDL_Point vp;
-            int i;
-
-            PS3_SyncGPU(data);
-            PS3_SetDrawState(data, surface, &drawstate);
-            PS3_GetViewport(data, &drawstate, &viewport);
-            vp.x = viewport.x;
-            vp.y = viewport.y;
-            trianglepoint_2_fixedpoint(&vp);
-
-            if (texture) {
-                GeometryCopyData *ptr = (GeometryCopyData *)((Uint8 *)vertices + cmd->data.draw.first);
-                SDL_Surface *src = ((PS3_TextureData *)texture->driverdata)->surface;
-
-                PS3_PrepTextureForCopy(cmd);
-                for (i = 0; i < count; ++i) {
-                    ptr[i].dst.x += vp.x;
-                    ptr[i].dst.y += vp.y;
-                }
-                for (i = 0; i + 2 < count; i += 3, ptr += 3) {
-                    SDL_SW_BlitTriangle(src, &ptr[0].src, &ptr[1].src, &ptr[2].src,
-                                        surface, &ptr[0].dst, &ptr[1].dst, &ptr[2].dst,
-                                        ptr[0].color, ptr[1].color, ptr[2].color);
-                }
-            } else {
-                GeometryFillData *ptr = (GeometryFillData *)((Uint8 *)vertices + cmd->data.draw.first);
-
-                for (i = 0; i < count; ++i) {
-                    ptr[i].dst.x += vp.x;
-                    ptr[i].dst.y += vp.y;
-                }
-                for (i = 0; i + 2 < count; i += 3, ptr += 3) {
-                    SDL_SW_FillTriangle(surface, &ptr[0].dst, &ptr[1].dst, &ptr[2].dst,
-                                        cmd->data.draw.blend, ptr[0].color, ptr[1].color, ptr[2].color);
-                }
+            size_t count;
+            SDL_RenderCommand *last = PS3_MergeCommands(cmd, &count);
+            const PS3_Shader shader = cmd->data.draw.texture ? PS3_SHADER_TEXTURE : PS3_SHADER_SOLID;
+            if (PS3_SetDrawState(data, cmd, shader)) {
+                PS3_Draw(data, CELL_GCM_PRIMITIVE_TRIANGLES, cmd->data.draw.first, count);
             }
+            cmd = last;
             break;
         }
 
@@ -867,6 +1217,9 @@ static int PS3_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, v
         cmd = cmd->next;
     }
 
+    /* The streaming buffer space is free once the RSX passed this */
+    PS3_EmitFence(data);
+    cellGcmFlush(data->context);
     return 0;
 }
 
@@ -874,30 +1227,51 @@ static int PS3_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect,
                                 Uint32 format, void *pixels, int pitch)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
-    SDL_Surface *surface = PS3_ActivateRenderer(renderer);
-    SDL_Rect final_rect = *rect;
-    void *src_pixels;
-
-    if (!surface) {
-        return -1;
-    }
-
-    PS3_SyncGPU(data);
+    SDL_Texture *target = data->drawstate.target;
+    Uint32 src_offset, src_pitch, src_format, dst_pitch, dst_offset;
+    SDL_Rect src_rect = *rect;
+    int surface_w, surface_h, status;
+    void *dst;
 
     /* The rect is already adjusted for the viewport, but not for the window position */
-    if (!data->target) {
-        final_rect.x += data->output.x;
-        final_rect.y += data->output.y;
+    if (target) {
+        const PS3_TextureData *texdata = (const PS3_TextureData *)target->driverdata;
+        src_offset = texdata->offset;
+        src_pitch = texdata->pitch;
+        src_format = target->format;
+    } else {
+        src_offset = data->screen_offsets[data->current_screen];
+        src_pitch = data->screen_pitch;
+        src_format = SDL_PIXELFORMAT_ARGB8888;
+        src_rect.x += data->output.x;
+        src_rect.y += data->output.y;
     }
-    if (final_rect.x < 0 || final_rect.x + final_rect.w > surface->w ||
-        final_rect.y < 0 || final_rect.y + final_rect.h > surface->h) {
+    PS3_GetSurfaceSize(data, &surface_w, &surface_h);
+    if (src_rect.x < 0 || src_rect.x + src_rect.w > surface_w ||
+        src_rect.y < 0 || src_rect.y + src_rect.h > surface_h) {
         return SDL_SetError("Tried to read outside of surface bounds");
     }
 
-    src_pixels = (void *)((Uint8 *)surface->pixels + final_rect.y * surface->pitch +
-                          final_rect.x * surface->format->BytesPerPixel);
-    return SDL_ConvertPixels(final_rect.w, final_rect.h, surface->format->format, src_pixels,
-                             surface->pitch, format, pixels, pitch);
+    /* The CPU reads local memory very slowly, so the RSX copies the pixels to main memory */
+    dst_pitch = ((Uint32)src_rect.w * 4 + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+    dst = PS3_AllocIOMemory(data, dst_pitch * (Uint32)src_rect.h);
+    if (!dst) {
+        return SDL_OutOfMemory();
+    }
+    if (cellGcmAddressToOffset(dst, &dst_offset) != CELL_OK) {
+        PS3_FreeIOMemory(data, dst);
+        return SDL_SetError("cellGcmAddressToOffset() failed");
+    }
+
+    PS3_Barrier(data);
+    cellGcmSetTransferImage(data->context, CELL_GCM_TRANSFER_LOCAL_TO_MAIN, dst_offset, dst_pitch, 0, 0,
+                            src_offset, src_pitch, src_rect.x, src_rect.y, src_rect.w, src_rect.h, 4);
+    PS3_Barrier(data);
+    PS3_WaitFence(data, PS3_EmitFence(data));
+
+    status = SDL_ConvertPixels(src_rect.w, src_rect.h, src_format, dst, (int)dst_pitch, format, pixels, pitch);
+    PS3_FreeIOMemory(data, dst);
+    return status;
 }
 
 static void PS3_WaitFlip(void)
@@ -911,28 +1285,8 @@ static void PS3_WaitFlip(void)
 static int PS3_RenderPresent(SDL_Renderer *renderer)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
-    PS3_PendingFree *entry;
 
-    /* Free what the RSX was done with by the last present, without waiting */
-    if (PS3_FenceReached(data)) {
-        PS3_FreePendingMemory(data, SDL_FALSE);
-    }
-
-    /* Copy the frame to the display buffer, after any transfers into it */
-    cellGcmSetTransferImage(data->context, CELL_GCM_TRANSFER_MAIN_TO_LOCAL,
-                            data->screen_offsets[data->current_screen], data->screen_pitch, 0, 0,
-                            data->backbuffer_offset, data->backbuffer->pitch, 0, 0,
-                            data->backbuffer->w, data->backbuffer->h, data->backbuffer->format->BytesPerPixel);
-
-    /* Once the RSX passes this, it's done with the back buffer and the textures */
-    cellGcmSetReferenceCommand(data->context, ++data->finish_ref);
-    data->last_fence = data->finish_ref;
-    data->gpu_pending = SDL_TRUE;
-    data->only_fence_pending = SDL_TRUE;
-    for (entry = data->pending_free; entry; entry = entry->next) {
-        entry->fenced = SDL_TRUE;
-    }
-    rsxFlushBuffer(data->context);
+    PS3_ReclaimMemory(data);
 
     /* Stay at most a frame ahead of the display */
     if (data->first_flip) {
@@ -942,12 +1296,15 @@ static int PS3_RenderPresent(SDL_Renderer *renderer)
         PS3_WaitFlip();
     }
 
-    /* The RSX doesn't touch the other display buffer until this flip happened */
-    cellGcmSetFlip(data->context, data->current_screen);
+    PS3_EmitFence(data);
+    cellGcmSetFlip(data->context, (Uint8)data->current_screen);
+    cellGcmFlush(data->context);
+
+    /* Don't draw into the other display buffer until this flip happened */
     cellGcmSetWaitFlip(data->context);
-    rsxFlushBuffer(data->context);
 
     data->current_screen = (data->current_screen + 1) % PS3_NUM_SCREENS;
+    PS3_ResetState(data);
     return 0;
 }
 
@@ -962,23 +1319,80 @@ static int PS3_SetVSync(SDL_Renderer *renderer, const int vsync)
     return 0;
 }
 
-static void PS3_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
+/* Setup */
+
+static int PS3_InitShaders(PS3_RenderData *data)
 {
-    PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
-    PS3_TextureData *texdata = (PS3_TextureData *)texture->driverdata;
+    static unsigned char *fragment_binaries[PS3_NUM_SHADERS] = { PS3_FS_Solid, PS3_FS_Texture };
+    CGparameter param;
+    Uint32 ucode_size;
+    void *ucode;
+    int i;
 
-    if (!texdata) {
-        return;
-    }
+    data->vertex_program = (CGprogram)(void *)PS3_VS_Main;
+    cellGcmCgInitProgram(data->vertex_program);
+    cellGcmCgGetUCode(data->vertex_program, &data->vertex_ucode, &ucode_size);
 
-    if (data->target == texdata->surface) {
-        data->target = NULL;
+    data->transform_param = cellGcmCgGetNamedParameter(data->vertex_program, "Transform");
+    if (!data->transform_param) {
+        return SDL_SetError("Vertex program has no transform");
     }
-    /* The RSX may still be reading the texture */
-    PS3_FreeIOMemoryLater(data, texdata->surface->pixels);
-    SDL_FreeSurface(texdata->surface);
-    SDL_free(texdata);
-    texture->driverdata = NULL;
+    param = cellGcmCgGetNamedParameter(data->vertex_program, "position");
+    data->position_index = param ? (Uint8)(cellGcmCgGetParameterResource(data->vertex_program, param) - CG_ATTR0) : 0;
+    param = cellGcmCgGetNamedParameter(data->vertex_program, "color");
+    data->color_index = param ? (Uint8)(cellGcmCgGetParameterResource(data->vertex_program, param) - CG_ATTR0) : 3;
+    param = cellGcmCgGetNamedParameter(data->vertex_program, "texcoord");
+    data->texcoord_index = param ? (Uint8)(cellGcmCgGetParameterResource(data->vertex_program, param) - CG_ATTR0) : 8;
+
+    /* The RSX runs fragment programs from its memory */
+    for (i = 0; i < PS3_NUM_SHADERS; ++i) {
+        data->fragment_programs[i] = (CGprogram)(void *)fragment_binaries[i];
+        cellGcmCgInitProgram(data->fragment_programs[i]);
+        cellGcmCgGetUCode(data->fragment_programs[i], &ucode, &ucode_size);
+        data->fragment_ucode[i] = rsxMemalign(64, ucode_size);
+        if (!data->fragment_ucode[i]) {
+            return SDL_SetError("Out of RSX memory for the shaders");
+        }
+        SDL_memcpy(data->fragment_ucode[i], ucode, ucode_size);
+        if (cellGcmAddressToOffset(data->fragment_ucode[i], &data->fragment_offsets[i]) != CELL_OK) {
+            return SDL_SetError("cellGcmAddressToOffset() failed");
+        }
+    }
+    return 0;
+}
+
+/* Puts the RSX in the state the renderer expects. Flipping resets the RSX
+   state, so this happens after every flip too; the target, viewport and clip
+   rect are kept, but everything is sent again. */
+static void PS3_ResetState(PS3_RenderData *data)
+{
+    int i;
+
+    cellGcmSetColorMask(data->context, CELL_GCM_COLOR_MASK_B | CELL_GCM_COLOR_MASK_G | CELL_GCM_COLOR_MASK_R | CELL_GCM_COLOR_MASK_A);
+    cellGcmSetColorMaskMrt(data->context, 0);
+    cellGcmSetDepthTestEnable(data->context, CELL_GCM_FALSE);
+    cellGcmSetDepthMask(data->context, CELL_GCM_FALSE);
+    cellGcmSetStencilTestEnable(data->context, CELL_GCM_FALSE);
+    cellGcmSetAlphaTestEnable(data->context, CELL_GCM_FALSE);
+    cellGcmSetCullFaceEnable(data->context, CELL_GCM_FALSE);
+    cellGcmSetShadeMode(data->context, CELL_GCM_SMOOTH);
+    cellGcmSetFrontPolygonMode(data->context, CELL_GCM_POLYGON_MODE_FILL);
+    cellGcmSetBackPolygonMode(data->context, CELL_GCM_POLYGON_MODE_FILL);
+    cellGcmSetPointSize(data->context, 1.0f);
+    cellGcmSetBlendEnable(data->context, CELL_GCM_FALSE);
+
+    for (i = 0; i < 16; ++i) {
+        cellGcmSetVertexDataArray(data->context, (Uint8)i, 0, 0, 0, CELL_GCM_VERTEX_F, CELL_GCM_LOCATION_LOCAL, 0);
+    }
+    cellGcmSetVertexProgram(data->context, data->vertex_program, data->vertex_ucode);
+
+    data->drawstate.surface_dirty = SDL_TRUE;
+    data->drawstate.viewport_dirty = SDL_TRUE;
+    data->drawstate.scissor_dirty = SDL_TRUE;
+    data->drawstate.blend_valid = SDL_FALSE;
+    data->drawstate.shader = -1;
+    data->drawstate.texture = NULL;
+    data->vertices_valid = SDL_FALSE;
 }
 
 static void PS3_DestroyRenderer(SDL_Renderer *renderer)
@@ -987,16 +1401,17 @@ static void PS3_DestroyRenderer(SDL_Renderer *renderer)
     int i;
 
     if (data) {
-        /* Wait for the flips too, before freeing the display buffers */
-        rsxFinish(data->context, ++data->finish_ref);
-        data->gpu_pending = SDL_FALSE;
-        PS3_FreePendingMemory(data, SDL_TRUE);
-        if (data->backbuffer) {
-            void *pixels = data->backbuffer->pixels;
-            SDL_FreeSurface(data->backbuffer);
-            PS3_FreeIOMemory(data, pixels);
+        if (data->fence_label) {
+            /* Wait for everything, flips included, before freeing memory */
+            PS3_WaitFence(data, PS3_EmitFence(data));
         }
+        PS3_FreePendingMemory(data, SDL_TRUE);
         PS3_DestroyPools(data);
+        for (i = 0; i < PS3_NUM_SHADERS; ++i) {
+            if (data->fragment_ucode[i]) {
+                rsxFree(data->fragment_ucode[i]);
+            }
+        }
         for (i = 0; i < PS3_NUM_SCREENS; ++i) {
             if (data->screen_pixels[i]) {
                 rsxFree(data->screen_pixels[i]);
@@ -1013,16 +1428,13 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
     SDL_VideoDisplay *display = SDL_GetDisplayForWindow(window);
     SDL_VideoDevice *device = SDL_GetVideoDevice();
     const SDL_DisplayMode *mode;
-    int i, bpp, pitch;
-    Uint32 Rmask, Gmask, Bmask, Amask;
+    Uint32 pitch;
+    int i;
 
     if (!display || !device || SDL_strcmp(device->name, "ps3") != 0) {
         return SDL_SetError("The PS3 renderer needs the PS3 video driver");
     }
     mode = &display->current_mode;
-    if (!SDL_PixelFormatEnumToMasks(mode->format, &bpp, &Rmask, &Gmask, &Bmask, &Amask)) {
-        return SDL_SetError("Unknown display format");
-    }
 
     data = (PS3_RenderData *)SDL_calloc(1, sizeof(*data));
     if (!data) {
@@ -1031,14 +1443,16 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
     renderer->driverdata = data;
 
     data->context = ((SDL_DeviceData *)device->driverdata)->gcm_context;
+    data->screen_w = mode->w;
+    data->screen_h = mode->h;
     data->current_screen = 0;
     data->first_flip = SDL_TRUE;
 
     /* The display buffers are in RSX local memory; the pitch must be a multiple of 64 */
-    pitch = (mode->w * SDL_BYTESPERPIXEL(mode->format) + 63) & ~63;
-    data->screen_pitch = (Uint32)pitch;
+    pitch = ((Uint32)mode->w * 4 + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+    data->screen_pitch = pitch;
     for (i = 0; i < PS3_NUM_SCREENS; ++i) {
-        data->screen_pixels[i] = rsxMemalign(64, (Uint32)mode->h * pitch);
+        data->screen_pixels[i] = rsxMemalign(PS3_TEXTURE_ALIGN, (Uint32)mode->h * pitch);
         if (!data->screen_pixels[i]) {
             PS3_DestroyRenderer(renderer);
             return SDL_SetError("Out of RSX memory for the screen buffers");
@@ -1052,26 +1466,23 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
         }
     }
 
-    /* The back buffer is in main memory, where the CPU can read it quickly */
-    {
-        void *pixels = PS3_AllocIOMemory(data, (Uint32)mode->h * pitch);
-        if (!pixels) {
-            PS3_DestroyRenderer(renderer);
-            return SDL_SetError("Out of memory for the back buffer");
-        }
-        SDL_memset(pixels, 0, (size_t)mode->h * pitch);
-
-        data->backbuffer = SDL_CreateRGBSurfaceFrom(pixels, mode->w, mode->h, bpp, pitch, Rmask, Gmask, Bmask, Amask);
-        if (!data->backbuffer) {
-            PS3_FreeIOMemory(data, pixels);
-            PS3_DestroyRenderer(renderer);
-            return -1;
-        }
-        if (cellGcmAddressToOffset(pixels, &data->backbuffer_offset) != CELL_OK) {
-            PS3_DestroyRenderer(renderer);
-            return SDL_SetError("cellGcmAddressToOffset() failed");
-        }
+    data->stream = (Uint8 *)PS3_AllocIOMemory(data, PS3_STREAM_SIZE);
+    if (!data->stream || cellGcmAddressToOffset(data->stream, &data->stream_offset) != CELL_OK) {
+        PS3_DestroyRenderer(renderer);
+        return SDL_SetError("Out of memory for the streaming buffer");
     }
+
+    if (PS3_InitShaders(data) < 0) {
+        PS3_DestroyRenderer(renderer);
+        return -1;
+    }
+
+    /* Nothing else uses the labels, and the RSX is idle */
+    data->fence_label = (volatile Uint32 *)cellGcmGetLabelAddress(PS3_LABEL_FENCE);
+    *data->fence_label = 0;
+    *(volatile Uint32 *)cellGcmGetLabelAddress(PS3_LABEL_BARRIER) = 0;
+
+    PS3_ResetState(data);
 
     renderer->WindowEvent = PS3_WindowEvent;
     renderer->GetOutputSize = PS3_GetOutputSize;
@@ -1085,10 +1496,10 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
     renderer->QueueSetViewport = PS3_QueueNoOp;
     renderer->QueueSetDrawColor = PS3_QueueNoOp;
     renderer->QueueDrawPoints = PS3_QueueDrawPoints;
-    renderer->QueueDrawLines = PS3_QueueDrawPoints; /* lines and points queue the same way */
-    renderer->QueueFillRects = PS3_QueueFillRects;
-    renderer->QueueCopy = PS3_QueueCopy;
-    renderer->QueueCopyEx = NULL; /* rotated copies go through QueueGeometry */
+    renderer->QueueDrawLines = PS3_QueueDrawLines;
+    renderer->QueueFillRects = NULL; /* done with geometry */
+    renderer->QueueCopy = NULL;      /* done with geometry */
+    renderer->QueueCopyEx = NULL;    /* done with geometry */
     renderer->QueueGeometry = PS3_QueueGeometry;
     renderer->RunCommandQueue = PS3_RunCommandQueue;
     renderer->RenderReadPixels = PS3_RenderReadPixels;
@@ -1118,8 +1529,8 @@ SDL_RenderDriver PS3_RenderDriver = {
         SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE,
         2,
         { SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB888 },
-        PS3_TRANSFER_MAX_W,
-        PS3_TRANSFER_MAX_H
+        PS3_MAX_TEXTURE_SIZE,
+        PS3_MAX_TEXTURE_SIZE
     }
 };
 
