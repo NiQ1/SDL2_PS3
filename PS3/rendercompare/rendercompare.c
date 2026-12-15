@@ -19,6 +19,9 @@
   software renderer rasterize edges a little differently, so each scene
   allows a small share of different pixels. Needs no input and quits when
   done; results go to the log as RCMP lines.
+
+  An optional argument picks the scenes to run, as indices between commas,
+  like ",3,7,"; failing scenes then also log a map of both images.
 */
 #include "SDL.h"
 
@@ -522,56 +525,6 @@ int main(int argc, char *argv[])
     }
     if (CreateResources(renderer, &res) < 0 || CreateResources(soft, &soft_res) < 0) {
         return 1;
-    }
-
-    if (argc > 1 && SDL_strcmp(argv[1], "probe") == 0) {
-        /* Exact colors of rectangles drawn without blending */
-        static const SDL_Color probes[] = {
-            { 255, 0, 0, 255 }, { 0, 255, 0, 255 }, { 0, 0, 255, 255 }, { 0, 0, 0, 255 },
-            { 255, 255, 255, 0 }, { 0x10, 0x20, 0x40, 0x80 }, { 0x11, 0x22, 0x33, 0x44 }
-        };
-        SDL_Rect area;
-        for (i = 0; i < SDL_arraysize(probes); ++i) {
-            Background(renderer);
-            Rect(renderer, 10, 10, 20, 20, probes[i].r, probes[i].g, probes[i].b, probes[i].a, SDL_BLENDMODE_NONE);
-            area.x = 0;
-            area.y = 0;
-            area.w = W;
-            area.h = H;
-            SDL_RenderReadPixels(renderer, &area, SDL_PIXELFORMAT_ARGB8888, got, W * 4);
-            SDL_Log("RCMP probe rgba %02x%02x%02x%02x -> ARGB %08X (corner %08X, outside %08X)",
-                    probes[i].r, probes[i].g, probes[i].b, probes[i].a, (unsigned)got[20 * W + 20],
-                    (unsigned)got[10 * W + 10], (unsigned)got[40 * W + 40]);
-            SDL_RenderPresent(renderer);
-        }
-    }
-
-    if (argc > 1 && SDL_strcmp(argv[1], "state") == 0) {
-        /* Does the blend state survive what happens between two batches? */
-        static const char *modes[] = { "flush", "present", "readpixels", "flush" };
-        SDL_Rect area, one;
-        Uint32 pixel;
-        one.x = 60;
-        one.y = 20;
-        one.w = one.h = 1;
-        for (i = 0; i < SDL_arraysize(modes); ++i) {
-            Background(renderer);
-            Rect(renderer, 10, 10, 20, 20, 255, 255, 255, 128, SDL_BLENDMODE_BLEND);
-            SDL_RenderFlush(renderer);
-            if (i == 1) {
-                SDL_RenderPresent(renderer);
-            } else if (i == 2) {
-                area.x = area.y = 0;
-                area.w = area.h = 1;
-                SDL_RenderReadPixels(renderer, &area, SDL_PIXELFORMAT_ARGB8888, &pixel, 4);
-            }
-            Background(renderer);
-            Rect(renderer, 50, 10, 20, 20, 255, 255, 255, 128, SDL_BLENDMODE_BLEND);
-            SDL_RenderReadPixels(renderer, &one, SDL_PIXELFORMAT_ARGB8888, &pixel, 4);
-            SDL_Log("RCMP state after %-10s: %08X (%s)", modes[i], (unsigned)pixel,
-                    ((pixel & 0xFFFFFF) == 0xFFFFFF) ? "BLEND LOST" : "blended");
-            SDL_RenderPresent(renderer);
-        }
     }
 
     for (i = 0; i < SDL_arraysize(scenes); ++i) {
