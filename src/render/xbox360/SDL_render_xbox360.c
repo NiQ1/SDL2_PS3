@@ -31,6 +31,10 @@
      shaders in shaders/SDL_xbox360_shaders.hlsl.
    - Textures live in unified memory and are linear (D3DFMT_LIN_*), so they
      are written in place after waiting for the GPU to stop using them.
+     The exceptions are target textures and the backbuffer copy: Resolve
+     always writes tiled data, so those are tiled, and pixels are tiled and
+     untiled with XGTileTextureLevel()/XGUntileTextureLevel() when the CPU
+     writes or reads them.
    - Rendering happens in EDRAM. Every target texture has an EDRAM surface;
      when the render target changes, the EDRAM contents of the old target
      are resolved into its texture and the new target's texture is drawn
@@ -134,16 +138,16 @@ static int XBOX360_SetError(const char *prefix, HRESULT result)
     return SDL_SetError("%s: error 0x%.8lx", prefix, (unsigned long)result);
 }
 
-static D3DFORMAT PixelFormatToD3DFMT(Uint32 format)
+static D3DFORMAT PixelFormatToD3DFMT(Uint32 format, SDL_bool tiled)
 {
     switch (format) {
     case SDL_PIXELFORMAT_ARGB8888:
-        return D3DFMT_LIN_A8R8G8B8;
+        return tiled ? D3DFMT_A8R8G8B8 : D3DFMT_LIN_A8R8G8B8;
     case SDL_PIXELFORMAT_RGB888:
-        return D3DFMT_LIN_X8R8G8B8;
+        return tiled ? D3DFMT_X8R8G8B8 : D3DFMT_LIN_X8R8G8B8;
     case SDL_PIXELFORMAT_YV12:
     case SDL_PIXELFORMAT_IYUV:
-        return D3DFMT_LIN_L8;
+        return tiled ? D3DFMT_L8 : D3DFMT_LIN_L8;
     default:
         return D3DFMT_UNKNOWN;
     }
@@ -408,11 +412,11 @@ static SDL_bool XBOX360_SupportsBlendMode(SDL_Renderer *renderer, SDL_BlendMode 
     return SDL_TRUE;
 }
 
-static int XBOX360_CreateTextureRep(D3DDevice *device, D3DTexture **texture, Uint32 format, int w, int h)
+static int XBOX360_CreateTextureRep(D3DDevice *device, D3DTexture **texture, Uint32 format, SDL_bool tiled, int w, int h)
 {
     HRESULT result;
 
-    result = IDirect3DDevice9_CreateTexture(device, w, h, 1, 0, PixelFormatToD3DFMT(format),
+    result = IDirect3DDevice9_CreateTexture(device, w, h, 1, 0, PixelFormatToD3DFMT(format, tiled),
                                             D3DPOOL_DEFAULT, texture, NULL);
     if (FAILED(result) || !*texture) {
         *texture = NULL;
@@ -421,21 +425,51 @@ static int XBOX360_CreateTextureRep(D3DDevice *device, D3DTexture **texture, Uin
     return 0;
 }
 
+static DWORD XBOX360_TileFlags(D3DTexture *texture)
+{
+    return XGIsPackedTexture((D3DBaseTexture *)texture) ? 0 : XGTILE_NONPACKED;
+}
+
 static int XBOX360_UpdateTextureRep(D3DTexture *texture, int bpp, int x, int y, int w, int h, const void *pixels, int pitch)
 {
+    D3DSURFACE_DESC desc;
     RECT d3drect;
     D3DLOCKED_RECT locked;
     const Uint8 *src;
     Uint8 *dst;
     int row, length;
 
+    /* The GPU reads textures straight from memory; don't modify one it's still using */
+    D3DResource_BlockUntilNotBusy((D3DResource *)texture);
+
+    IDirect3DTexture9_GetLevelDesc(texture, 0, &desc);
+    if (XGIsTiledFormat(desc.Format)) {
+        POINT point;
+        RECT srcrect;
+
+        point.x = x;
+        point.y = y;
+        srcrect.left = 0;
+        srcrect.top = 0;
+        srcrect.right = w;
+        srcrect.bottom = h;
+
+        SDL_zero(locked);
+        IDirect3DTexture9_LockRect(texture, 0, &locked, NULL, 0);
+        if (!locked.pBits) {
+            return SDL_SetError("LockRect() failed");
+        }
+        XGTileTextureLevel(desc.Width, desc.Height, 0, XGGetGpuFormat(desc.Format), XBOX360_TileFlags(texture),
+                           locked.pBits, &point, pixels, pitch, &srcrect);
+        IDirect3DTexture9_UnlockRect(texture, 0);
+        return 0;
+    }
+
     d3drect.left = x;
     d3drect.right = (LONG)x + w;
     d3drect.top = y;
     d3drect.bottom = (LONG)y + h;
 
-    /* The GPU reads textures straight from memory; don't modify one it's still using */
-    D3DResource_BlockUntilNotBusy((D3DResource *)texture);
     SDL_zero(locked);
     IDirect3DTexture9_LockRect(texture, 0, &locked, &d3drect, 0);
     if (!locked.pBits) {
@@ -480,7 +514,7 @@ static int XBOX360_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
 
     texture->driverdata = texturedata;
 
-    if (XBOX360_CreateTextureRep(data->device, &texturedata->texture, texture->format, texture->w, texture->h) < 0) {
+    if (XBOX360_CreateTextureRep(data->device, &texturedata->texture, texture->format, texture->access == SDL_TEXTUREACCESS_TARGET, texture->w, texture->h) < 0) {
         return -1;
     }
 
@@ -512,10 +546,10 @@ static int XBOX360_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         texture->format == SDL_PIXELFORMAT_IYUV) {
         texturedata->yuv = SDL_TRUE;
 
-        if (XBOX360_CreateTextureRep(data->device, &texturedata->utexture, texture->format, (texture->w + 1) / 2, (texture->h + 1) / 2) < 0) {
+        if (XBOX360_CreateTextureRep(data->device, &texturedata->utexture, texture->format, SDL_FALSE, (texture->w + 1) / 2, (texture->h + 1) / 2) < 0) {
             return -1;
         }
-        if (XBOX360_CreateTextureRep(data->device, &texturedata->vtexture, texture->format, (texture->w + 1) / 2, (texture->h + 1) / 2) < 0) {
+        if (XBOX360_CreateTextureRep(data->device, &texturedata->vtexture, texture->format, SDL_FALSE, (texture->w + 1) / 2, (texture->h + 1) / 2) < 0) {
             return -1;
         }
     }
@@ -1006,8 +1040,11 @@ static int XBOX360_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect
 {
     XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
     D3DTexture *texture;
+    D3DSURFACE_DESC desc;
     D3DLOCKED_RECT locked;
     RECT d3drect;
+    const int linear_pitch = rect->w * 4;
+    void *linear;
     int status;
 
     if (XBOX360_ActivateRenderer(renderer) < 0) {
@@ -1022,6 +1059,11 @@ static int XBOX360_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect
         texture = data->backbuffer_copy;
     }
 
+    linear = SDL_malloc((size_t)linear_pitch * rect->h);
+    if (!linear) {
+        return SDL_OutOfMemory();
+    }
+
     d3drect.left = rect->x;
     d3drect.right = (LONG)rect->x + rect->w;
     d3drect.top = rect->y;
@@ -1029,16 +1071,23 @@ static int XBOX360_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect
 
     D3DResource_BlockUntilNotBusy((D3DResource *)texture);
     SDL_zero(locked);
-    IDirect3DTexture9_LockRect(texture, 0, &locked, &d3drect, D3DLOCK_READONLY);
+    IDirect3DTexture9_LockRect(texture, 0, &locked, NULL, D3DLOCK_READONLY);
     if (!locked.pBits) {
+        SDL_free(linear);
         return SDL_SetError("LockRect() failed");
     }
 
-    status = SDL_ConvertPixels(rect->w, rect->h,
-                               SDL_PIXELFORMAT_ARGB8888, locked.pBits, locked.Pitch,
-                               format, pixels, pitch);
+    /* Resolve destinations are tiled */
+    IDirect3DTexture9_GetLevelDesc(texture, 0, &desc);
+    XGUntileTextureLevel(desc.Width, desc.Height, 0, XGGetGpuFormat(desc.Format), XBOX360_TileFlags(texture),
+                         linear, linear_pitch, NULL, locked.pBits, &d3drect);
 
     IDirect3DTexture9_UnlockRect(texture, 0);
+
+    status = SDL_ConvertPixels(rect->w, rect->h,
+                               SDL_PIXELFORMAT_ARGB8888, linear, linear_pitch,
+                               format, pixels, pitch);
+    SDL_free(linear);
 
     return status;
 }
@@ -1245,8 +1294,8 @@ static int XBOX360_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Ui
 
     IDirect3DDevice9_GetRenderTarget(data->device, 0, &data->backbuffer);
 
-    /* Holds the backbuffer contents while rendering to a texture */
-    result = IDirect3DDevice9_CreateTexture(data->device, w, h, 1, 0, D3DFMT_LIN_A8R8G8B8,
+    /* Holds the backbuffer contents while rendering to a texture (tiled, it is a Resolve destination) */
+    result = IDirect3DDevice9_CreateTexture(data->device, w, h, 1, 0, D3DFMT_A8R8G8B8,
                                             D3DPOOL_DEFAULT, &data->backbuffer_copy, NULL);
     if (FAILED(result) || !data->backbuffer_copy) {
         data->backbuffer_copy = NULL;
