@@ -33,6 +33,10 @@
      and presenting flips to it. Smaller windows are centered on the screen.
    - Textures live in RSX local memory, or in mapped main memory once that's
      full, and can be render targets.
+   - The RSX reads textures in the common 32 and 16 bit formats directly,
+     with its texture remap putting the channels in order, so updates aren't
+     converted. Render targets are always ARGB8888, and updates of render
+     targets in other formats are converted.
    - The display buffers and render targets are put in tiled memory while
      the RSX has tile regions left; it draws into tiled memory much faster.
      The tiling is invisible to everything but the RSX's memory layout.
@@ -162,6 +166,58 @@ typedef struct
     Uint32 fence;
 } PS3_StreamMark;
 
+/* How the RSX reads a texture format. The RSX reads 32 bit texels as A, R,
+   G and B channels in memory order; 'from' says which of those each output
+   channel comes from. */
+typedef struct
+{
+    Uint32 format;
+    Uint8 gcm_format;
+    Uint8 bytes_per_pixel;
+    Uint8 from_a, from_r, from_g, from_b;
+    SDL_bool opaque; /* alpha is always one */
+} PS3_TextureFormat;
+
+#define PS3_ARGB CELL_GCM_TEXTURE_REMAP_FROM_A, CELL_GCM_TEXTURE_REMAP_FROM_R, CELL_GCM_TEXTURE_REMAP_FROM_G, CELL_GCM_TEXTURE_REMAP_FROM_B
+
+/* ARGB8888 and RGB888 come first: SDL falls back on the first with or without alpha */
+static const PS3_TextureFormat PS3_TextureFormats[] = {
+    { SDL_PIXELFORMAT_ARGB8888, CELL_GCM_TEXTURE_A8R8G8B8, 4, PS3_ARGB, SDL_FALSE },
+    { SDL_PIXELFORMAT_RGB888, CELL_GCM_TEXTURE_A8R8G8B8, 4, PS3_ARGB, SDL_TRUE },
+    /* A, B, G, R in memory */
+    { SDL_PIXELFORMAT_ABGR8888, CELL_GCM_TEXTURE_A8R8G8B8, 4,
+      CELL_GCM_TEXTURE_REMAP_FROM_A, CELL_GCM_TEXTURE_REMAP_FROM_B, CELL_GCM_TEXTURE_REMAP_FROM_G, CELL_GCM_TEXTURE_REMAP_FROM_R, SDL_FALSE },
+    { SDL_PIXELFORMAT_BGR888, CELL_GCM_TEXTURE_A8R8G8B8, 4,
+      CELL_GCM_TEXTURE_REMAP_FROM_A, CELL_GCM_TEXTURE_REMAP_FROM_B, CELL_GCM_TEXTURE_REMAP_FROM_G, CELL_GCM_TEXTURE_REMAP_FROM_R, SDL_TRUE },
+    /* R, G, B, A in memory */
+    { SDL_PIXELFORMAT_RGBA8888, CELL_GCM_TEXTURE_A8R8G8B8, 4,
+      CELL_GCM_TEXTURE_REMAP_FROM_B, CELL_GCM_TEXTURE_REMAP_FROM_A, CELL_GCM_TEXTURE_REMAP_FROM_R, CELL_GCM_TEXTURE_REMAP_FROM_G, SDL_FALSE },
+    { SDL_PIXELFORMAT_RGBX8888, CELL_GCM_TEXTURE_A8R8G8B8, 4,
+      CELL_GCM_TEXTURE_REMAP_FROM_B, CELL_GCM_TEXTURE_REMAP_FROM_A, CELL_GCM_TEXTURE_REMAP_FROM_R, CELL_GCM_TEXTURE_REMAP_FROM_G, SDL_TRUE },
+    /* B, G, R, A in memory */
+    { SDL_PIXELFORMAT_BGRA8888, CELL_GCM_TEXTURE_A8R8G8B8, 4,
+      CELL_GCM_TEXTURE_REMAP_FROM_B, CELL_GCM_TEXTURE_REMAP_FROM_G, CELL_GCM_TEXTURE_REMAP_FROM_R, CELL_GCM_TEXTURE_REMAP_FROM_A, SDL_FALSE },
+    { SDL_PIXELFORMAT_BGRX8888, CELL_GCM_TEXTURE_A8R8G8B8, 4,
+      CELL_GCM_TEXTURE_REMAP_FROM_B, CELL_GCM_TEXTURE_REMAP_FROM_G, CELL_GCM_TEXTURE_REMAP_FROM_R, CELL_GCM_TEXTURE_REMAP_FROM_A, SDL_TRUE },
+    { SDL_PIXELFORMAT_RGB565, CELL_GCM_TEXTURE_R5G6B5, 2, PS3_ARGB, SDL_TRUE },
+    { SDL_PIXELFORMAT_ARGB1555, CELL_GCM_TEXTURE_A1R5G5B5, 2, PS3_ARGB, SDL_FALSE },
+    { SDL_PIXELFORMAT_RGB555, CELL_GCM_TEXTURE_A1R5G5B5, 2, PS3_ARGB, SDL_TRUE },
+    { SDL_PIXELFORMAT_ARGB4444, CELL_GCM_TEXTURE_A4R4G4B4, 2, PS3_ARGB, SDL_FALSE },
+    { SDL_PIXELFORMAT_RGB444, CELL_GCM_TEXTURE_A4R4G4B4, 2, PS3_ARGB, SDL_TRUE }
+};
+
+static const PS3_TextureFormat *PS3_GetTextureFormat(Uint32 format)
+{
+    int i;
+
+    for (i = 0; i < (int)SDL_arraysize(PS3_TextureFormats); ++i) {
+        if (PS3_TextureFormats[i].format == format) {
+            return &PS3_TextureFormats[i];
+        }
+    }
+    return NULL;
+}
+
 typedef struct
 {
     void *pixels;   /* in RSX local memory, or main memory if that's full */
@@ -169,6 +225,8 @@ typedef struct
     int tile;       /* tile region covering the pixels, or PS3_NO_TILE */
     Uint32 offset;  /* RSX offset of the pixels */
     Uint32 pitch;
+    Uint32 bytes_per_pixel;
+    Uint32 storage_format; /* ARGB8888 or RGB888 for render targets, else the texture's */
     CellGcmTexture gcm;
     void *staging;  /* main memory buffer for locking, allocated on first lock */
     Uint32 staging_offset;
@@ -795,28 +853,37 @@ static void PS3_CopyRows(PS3_RenderData *data, Uint8 *dst, Uint32 dst_pitch,
 static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
+    const PS3_TextureFormat *format = PS3_GetTextureFormat(texture->format);
     PS3_TextureData *texdata;
+    Uint32 row_bytes;
 
-    if (texture->format != SDL_PIXELFORMAT_ARGB8888 && texture->format != SDL_PIXELFORMAT_RGB888) {
+    if (!format) {
         return SDL_SetError("Unsupported texture format");
+    }
+    if (texture->access == SDL_TEXTUREACCESS_TARGET) {
+        /* The RSX draws into ARGB8888 */
+        format = PS3_GetTextureFormat(format->opaque ? SDL_PIXELFORMAT_RGB888 : SDL_PIXELFORMAT_ARGB8888);
     }
 
     texdata = (PS3_TextureData *)SDL_calloc(1, sizeof(*texdata));
     if (!texdata) {
         return SDL_OutOfMemory();
     }
+    texdata->bytes_per_pixel = format->bytes_per_pixel;
+    texdata->storage_format = format->format;
+    row_bytes = (Uint32)texture->w * texdata->bytes_per_pixel;
 
     texdata->location = CELL_GCM_LOCATION_LOCAL;
     if (texture->access == SDL_TEXTUREACCESS_TARGET) {
-        texdata->pixels = PS3_AllocSurfaceMemory(data, (Uint32)texture->w * 4, (Uint32)texture->h, SDL_TRUE, &texdata->pitch, &texdata->tile);
+        texdata->pixels = PS3_AllocSurfaceMemory(data, row_bytes, (Uint32)texture->h, SDL_TRUE, &texdata->pitch, &texdata->tile);
     } else {
-        texdata->pitch = ((Uint32)texture->w * 4 + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+        texdata->pitch = (row_bytes + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
         texdata->pixels = rsxMemalign(PS3_TEXTURE_ALIGN, texdata->pitch * (Uint32)texture->h);
         texdata->tile = PS3_NO_TILE;
     }
     if (!texdata->pixels) {
         /* The RSX can use main memory too, only more slowly */
-        texdata->pitch = ((Uint32)texture->w * 4 + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+        texdata->pitch = (row_bytes + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
         texdata->pixels = PS3_AllocIOMemory(data, texdata->pitch * (Uint32)texture->h);
         texdata->location = CELL_GCM_LOCATION_MAIN;
         if (!texdata->pixels) {
@@ -831,20 +898,20 @@ static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         return SDL_SetError("cellGcmAddressToOffset() failed");
     }
 
-    texdata->gcm.format = CELL_GCM_TEXTURE_A8R8G8B8 | CELL_GCM_TEXTURE_LN | CELL_GCM_TEXTURE_NR;
+    texdata->gcm.format = format->gcm_format | CELL_GCM_TEXTURE_LN | CELL_GCM_TEXTURE_NR;
     texdata->gcm.mipmap = 1;
     texdata->gcm.dimension = CELL_GCM_TEXTURE_DIMENSION_2;
     texdata->gcm.cubemap = CELL_GCM_FALSE;
-    /* Each output channel comes from the same channel, except that alpha is
-       always one in textures without alpha */
+    /* Each output channel comes from the channel the format keeps it in, and
+       alpha is always one in textures without alpha */
     texdata->gcm.remap = (CELL_GCM_TEXTURE_REMAP_REMAP << 14) |
                          (CELL_GCM_TEXTURE_REMAP_REMAP << 12) |
                          (CELL_GCM_TEXTURE_REMAP_REMAP << 10) |
-                         ((texture->format == SDL_PIXELFORMAT_RGB888 ? CELL_GCM_TEXTURE_REMAP_ONE : CELL_GCM_TEXTURE_REMAP_REMAP) << 8) |
-                         (CELL_GCM_TEXTURE_REMAP_FROM_B << 6) |
-                         (CELL_GCM_TEXTURE_REMAP_FROM_G << 4) |
-                         (CELL_GCM_TEXTURE_REMAP_FROM_R << 2) |
-                         CELL_GCM_TEXTURE_REMAP_FROM_A;
+                         ((format->opaque ? CELL_GCM_TEXTURE_REMAP_ONE : CELL_GCM_TEXTURE_REMAP_REMAP) << 8) |
+                         ((Uint32)format->from_b << 6) |
+                         ((Uint32)format->from_g << 4) |
+                         ((Uint32)format->from_r << 2) |
+                         (Uint32)format->from_a;
     texdata->gcm.width = (Uint16)texture->w;
     texdata->gcm.height = (Uint16)texture->h;
     texdata->gcm.depth = 1;
@@ -867,7 +934,7 @@ static void PS3_QueueTextureUpload(PS3_RenderData *data, PS3_TextureData *texdat
     cellGcmSetTransferImage(data->context,
                             texdata->location == CELL_GCM_LOCATION_LOCAL ? CELL_GCM_TRANSFER_MAIN_TO_LOCAL : CELL_GCM_TRANSFER_MAIN_TO_MAIN,
                             texdata->offset, texdata->pitch, x, y,
-                            src_offset, src_pitch, src_x, src_y, w, h, 4);
+                            src_offset, src_pitch, src_x, src_y, w, h, (int)texdata->bytes_per_pixel);
     data->need_barrier = SDL_TRUE;
 }
 
@@ -877,7 +944,8 @@ static int PS3_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
     PS3_TextureData *texdata = (PS3_TextureData *)texture->driverdata;
     const Uint8 *src = (const Uint8 *)pixels;
-    const Uint32 length = (Uint32)rect->w * 4;
+    const SDL_bool convert = (texdata->storage_format != texture->format) ? SDL_TRUE : SDL_FALSE;
+    const Uint32 length = (Uint32)rect->w * texdata->bytes_per_pixel;
     const Uint32 stream_pitch = (length + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
     const int max_rows = SDL_max(1, (PS3_STREAM_SIZE / 4) / (int)stream_pitch);
     int y = 0;
@@ -891,7 +959,15 @@ static int PS3_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
         if (!dst) {
             return SDL_SetError("Texture update too large");
         }
-        PS3_CopyRows(data, dst, stream_pitch, src, pitch, length, rows);
+        if (convert) {
+            /* Render targets in other formats than the RSX draws in */
+            if (SDL_ConvertPixels(rect->w, rows, texture->format, src, pitch,
+                                  texdata->storage_format, dst, (int)stream_pitch) < 0) {
+                return -1;
+            }
+        } else {
+            PS3_CopyRows(data, dst, stream_pitch, src, pitch, length, rows);
+        }
         src += (ptrdiff_t)pitch * rows;
         PS3_QueueTextureUpload(data, texdata, rect->x, rect->y + y, rect->w, rows, offset, stream_pitch, 0, 0);
         y += rows;
@@ -921,7 +997,7 @@ static int PS3_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
     }
 
     texdata->locked_rect = *rect;
-    *pixels = (Uint8 *)texdata->staging + rect->y * texdata->pitch + rect->x * 4;
+    *pixels = (Uint8 *)texdata->staging + rect->y * texdata->pitch + rect->x * texdata->bytes_per_pixel;
     *pitch = (int)texdata->pitch;
     return 0;
 }
@@ -1653,7 +1729,7 @@ static int PS3_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect,
         const PS3_TextureData *texdata = (const PS3_TextureData *)target->driverdata;
         src_offset = texdata->offset;
         src_pitch = texdata->pitch;
-        src_format = target->format;
+        src_format = texdata->storage_format;
         src_location = texdata->location;
     } else {
         src_offset = data->screen_offsets[data->current_screen];
@@ -1976,8 +2052,13 @@ SDL_RenderDriver PS3_RenderDriver = {
     {
         "PS3",
         SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE,
-        2,
-        { SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB888 },
+        13,
+        { SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB888,
+          SDL_PIXELFORMAT_ABGR8888, SDL_PIXELFORMAT_BGR888,
+          SDL_PIXELFORMAT_RGBA8888, SDL_PIXELFORMAT_RGBX8888,
+          SDL_PIXELFORMAT_BGRA8888, SDL_PIXELFORMAT_BGRX8888,
+          SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_ARGB1555, SDL_PIXELFORMAT_RGB555,
+          SDL_PIXELFORMAT_ARGB4444, SDL_PIXELFORMAT_RGB444 },
         PS3_MAX_TEXTURE_SIZE,
         PS3_MAX_TEXTURE_SIZE
     }
