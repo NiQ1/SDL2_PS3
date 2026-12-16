@@ -370,6 +370,35 @@ static void FillStreaming(SDL_Texture *t, Uint32 color)
     }
 }
 
+/* More render targets than the PS3 has tile regions, created and destroyed
+   every time */
+static void SceneManyTargets(SDL_Renderer *r, Resources *res)
+{
+    SDL_Texture *targets[20];
+    int i;
+
+    Background(r);
+    for (i = 0; i < (int)SDL_arraysize(targets); ++i) {
+        targets[i] = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 50 + i, 40);
+        if (!targets[i]) {
+            SDL_Log("RCMP couldn't create render target %d: %s", i, SDL_GetError());
+            continue;
+        }
+        SDL_SetRenderTarget(r, targets[i]);
+        SDL_SetRenderDrawColor(r, (Uint8)(i * 12), 0, (Uint8)(255 - i * 12), 255);
+        SDL_RenderClear(r);
+        SDL_SetTextureBlendMode(res->sprite, SDL_BLENDMODE_BLEND);
+        Copy(r, res->sprite, i, 4, 32, 32);
+    }
+    SDL_SetRenderTarget(r, NULL);
+    for (i = 0; i < (int)SDL_arraysize(targets); ++i) {
+        if (targets[i]) {
+            Copy(r, targets[i], (i % 5) * 64, (i / 5) * 56, 50 + i, 40);
+            SDL_DestroyTexture(targets[i]);
+        }
+    }
+}
+
 static void SceneStreaming(SDL_Renderer *r, Resources *res)
 {
     int i;
@@ -448,6 +477,7 @@ static const Scene scenes[] = {
     { "many sprites", SceneManySprites, 1.0 },
     { "fill then copy", SceneFillThenCopy, 0.0 },
     { "copy blended only", SceneCopyBlendedOnly, 0.5 },
+    { "many render targets", SceneManyTargets, 0.5 },
 };
 
 static int ChannelDiff(Uint32 a, Uint32 b)

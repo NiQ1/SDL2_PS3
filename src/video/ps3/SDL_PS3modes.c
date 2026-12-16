@@ -162,6 +162,26 @@ int PS3_SetDisplayMode(_THIS, SDL_VideoDisplay *display, SDL_DisplayMode *mode)
     return PS3_WaitVideoOutReady();
 }
 
+/* The pitch the video output reads the display buffers with, which must
+   match theirs. Tiled display buffers have a larger pitch than the mode's
+   width needs. */
+int PS3_SetDisplayPitch(SDL_VideoDisplay *display, Uint32 pitch)
+{
+    PS3_DisplayModeData *modedata = (PS3_DisplayModeData *)display->current_mode.driverdata;
+
+    if (!modedata) {
+        return SDL_SetError("No video mode set");
+    }
+    if (modedata->vconfig.pitch == pitch) {
+        return 0;
+    }
+    modedata->vconfig.pitch = pitch;
+    if (cellVideoOutConfigure(CELL_VIDEO_OUT_PRIMARY, &modedata->vconfig, NULL, 0) != CELL_OK) {
+        return SDL_SetError("Couldn't set the display pitch");
+    }
+    return PS3_WaitVideoOutReady();
+}
+
 void PS3_QuitModes(_THIS)
 {
 }
