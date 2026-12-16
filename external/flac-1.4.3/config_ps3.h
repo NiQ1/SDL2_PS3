@@ -296,7 +296,7 @@
 #undef VERSION
 
 /* Target processor is big endian. */
-#undef WORDS_BIGENDIAN
+#define WORDS_BIGENDIAN 1
 
 /* Number of bits in a file offset, on hosts where this is settable. */
 #undef _FILE_OFFSET_BITS
