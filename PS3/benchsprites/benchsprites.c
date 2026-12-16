@@ -7,7 +7,9 @@
   how many fit in a 60 fps frame. The drawing time is measured between two
   one pixel reads, which make the renderer finish everything queued, so it
   isn't rounded to the display refresh and doesn't include presenting. Every
-  frame starts with a clear, like a game would. Needs no input and quits when
+  frame starts with a clear, like a game would. The CPU's share is measured
+  too: the time until SDL_RenderFlush() returns, which covers the draw calls
+  and turning them into GPU commands, but not waiting for the GPU. Needs no input and quits when
   done; results go to the log.
 
   This software is provided 'as-is', without any express or implied warranty.
@@ -287,10 +289,10 @@ static void FinishDrawing(SDL_Renderer *renderer)
     SDL_RenderReadPixels(renderer, &r, SDL_PIXELFORMAT_ARGB8888, &pixel, sizeof(pixel));
 }
 
-/* Average drawing time per frame in milliseconds */
-static double MeasureFrames(SDL_Renderer *renderer, const Resources *res, DrawKind kind, int count)
+/* Average drawing time per frame in milliseconds; cpu_ms gets the CPU's share */
+static double MeasureFrames(SDL_Renderer *renderer, const Resources *res, DrawKind kind, int count, double *cpu_ms)
 {
-    Uint64 total = 0;
+    Uint64 total = 0, cpu = 0;
     SDL_Event event;
     int frame;
 
@@ -305,6 +307,10 @@ static double MeasureFrames(SDL_Renderer *renderer, const Resources *res, DrawKi
         FinishDrawing(renderer); /* the previous frame's presentation */
         start = SDL_GetPerformanceCounter();
         DrawScene(renderer, res, kind, count);
+        SDL_RenderFlush(renderer);
+        if (frame >= WARMUP_FRAMES) {
+            cpu += SDL_GetPerformanceCounter() - start;
+        }
         FinishDrawing(renderer);
         if (frame >= WARMUP_FRAMES) {
             total += SDL_GetPerformanceCounter() - start;
@@ -312,6 +318,7 @@ static double MeasureFrames(SDL_Renderer *renderer, const Resources *res, DrawKi
 
         SDL_RenderPresent(renderer);
     }
+    *cpu_ms = (double)cpu * 1000.0 / (double)SDL_GetPerformanceFrequency() / TIMED_FRAMES;
     return (double)total * 1000.0 / (double)SDL_GetPerformanceFrequency() / TIMED_FRAMES;
 }
 
@@ -321,7 +328,7 @@ int main(int argc, char *argv[])
     SDL_Renderer *renderer;
     SDL_RendererInfo info;
     Resources res;
-    double clear_ms = 0.0;
+    double clear_ms = 0.0, clear_cpu_ms = 0.0;
     size_t i;
 
     (void)argc;
@@ -362,18 +369,22 @@ int main(int argc, char *argv[])
         double fit_ms = 0.0;
         int over_count = 0;
         double over_ms = 0.0;
+        double fit_cpu_ms = 0.0;
 
         for (;;) {
-            const double ms = MeasureFrames(renderer, &res, sc->kind, count);
+            double cpu_ms;
+            const double ms = MeasureFrames(renderer, &res, sc->kind, count, &cpu_ms);
 
-            SDL_Log("BENCH %-40s count %5d: %7.2f ms/frame drawing", sc->name, count, ms);
+            SDL_Log("BENCH %-40s count %5d: %7.2f ms/frame drawing, %7.2f ms CPU", sc->name, count, ms, cpu_ms);
             if (sc->kind == DRAW_CLEAR_ONLY) {
                 clear_ms = ms;
+                clear_cpu_ms = cpu_ms;
                 break;
             }
             if (ms <= TARGET_FRAME_MS) {
                 fit_count = count;
                 fit_ms = ms;
+                fit_cpu_ms = cpu_ms;
             } else if (!over_count) {
                 over_count = count;
                 over_ms = ms;
@@ -386,7 +397,8 @@ int main(int argc, char *argv[])
 
         if (sc->kind != DRAW_CLEAR_ONLY) {
             if (fit_count) {
-                SDL_Log("BENCH COST   %-40s %.1f us each", sc->name, (fit_ms - clear_ms) * 1000.0 / fit_count);
+                SDL_Log("BENCH COST   %-40s %.1f us each, %.2f us of it CPU", sc->name,
+                        (fit_ms - clear_ms) * 1000.0 / fit_count, (fit_cpu_ms - clear_cpu_ms) * 1000.0 / fit_count);
             }
             if (over_count && fit_count) {
                 /* Interpolate between the last count that fit and the first that didn't */

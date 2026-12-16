@@ -33,6 +33,9 @@
      and presenting flips to it. Smaller windows are centered on the screen.
    - Textures live in RSX local memory, or in mapped main memory once that's
      full, and can be render targets.
+   - The display buffers and render targets are put in tiled memory while
+     the RSX has tile regions left; it draws into tiled memory much faster.
+     The tiling is invisible to everything but the RSX's memory layout.
    - Vertices and texture updates go through a streaming buffer in main memory
      mapped for the RSX. Texture updates are copied into the texture by the
      RSX, in order with the drawing, so the CPU never waits for the RSX to stop
@@ -49,6 +52,7 @@
 #include "../../video/ps3/SDL_PS3_heap.h"
 #include "../../video/ps3/SDL_PS3_mm.h"
 #include "../../video/ps3/SDL_PS3video.h"
+#include "../../video/ps3/SDL_PS3modes_c.h"
 
 #include <cell/gcm.h>
 #include <stddef.h>
@@ -77,6 +81,8 @@
 /* Texture memory alignment and pitch alignment the RSX needs */
 #define PS3_TEXTURE_ALIGN 128
 #define PS3_PITCH_ALIGN   64
+
+#define PS3_NO_TILE (-1)
 
 typedef enum
 {
@@ -121,6 +127,7 @@ typedef struct
 {
     void *pixels;   /* in RSX local memory, or main memory if that's full */
     Uint8 location; /* CELL_GCM_LOCATION_LOCAL or CELL_GCM_LOCATION_MAIN */
+    int tile;       /* tile region covering the pixels, or PS3_NO_TILE */
     Uint32 offset;  /* RSX offset of the pixels */
     Uint32 pitch;
     CellGcmTexture gcm;
@@ -152,6 +159,7 @@ typedef struct
     CellGcmContextData *context;
 
     void *screen_pixels[PS3_NUM_SCREENS]; /* display buffers, in RSX local memory */
+    int screen_tiles[PS3_NUM_SCREENS];
     Uint32 screen_offsets[PS3_NUM_SCREENS];
     Uint32 screen_pitch;
     int screen_w, screen_h;
@@ -169,6 +177,7 @@ typedef struct
 
     PS3_MemoryPool *pools;
     PS3_PendingFree *pending_free;
+    Uint32 free_tiles; /* bit mask of the tile regions the renderer can use */
 
     Uint8 *stream;
     Uint32 stream_offset;
@@ -227,6 +236,12 @@ static void PS3_WaitFence(PS3_RenderData *data, Uint32 fence)
 static Uint32 PS3_NextFence(PS3_RenderData *data)
 {
     return data->fence_emitted + 1;
+}
+
+/* Waits until the RSX finished everything queued */
+static void PS3_WaitIdle(PS3_RenderData *data)
+{
+    PS3_WaitFence(data, PS3_EmitFence(data));
 }
 
 /* Makes the RSX finish what it's drawing before going on */
@@ -311,8 +326,13 @@ static void PS3_DestroyPools(PS3_RenderData *data)
     }
 }
 
-static void PS3_FreeMemoryNow(PS3_RenderData *data, void *ptr, SDL_bool local)
+/* Frees memory the RSX doesn't use; the RSX must be idle if it's tiled */
+static void PS3_FreeMemoryNow(PS3_RenderData *data, void *ptr, SDL_bool local, int tile)
 {
+    if (tile != PS3_NO_TILE) {
+        cellGcmUnbindTile((Uint8)tile);
+        data->free_tiles |= 1U << tile;
+    }
     if (local) {
         rsxFree(ptr);
     } else {
@@ -327,7 +347,7 @@ static void PS3_FreeMemoryLater(PS3_RenderData *data, void *ptr, SDL_bool local)
 
     if (!entry) {
         PS3_WaitFence(data, PS3_NextFence(data));
-        PS3_FreeMemoryNow(data, ptr, local);
+        PS3_FreeMemoryNow(data, ptr, local, PS3_NO_TILE);
         return;
     }
     entry->ptr = ptr;
@@ -345,12 +365,66 @@ static void PS3_FreePendingMemory(PS3_RenderData *data, SDL_bool all)
         PS3_PendingFree *entry = *link;
         if (all || PS3_FencePassed(data, entry->fence)) {
             *link = entry->next;
-            PS3_FreeMemoryNow(data, entry->ptr, entry->local);
+            PS3_FreeMemoryNow(data, entry->ptr, entry->local, PS3_NO_TILE);
             SDL_free(entry);
         } else {
             link = &entry->next;
         }
     }
+}
+
+/* Tile regions the renderer may use: those nobody else set up */
+static Uint32 PS3_GetFreeTiles(void)
+{
+    const CellGcmTileInfo *info = cellGcmGetTileInfo();
+    Uint32 mask = 0;
+    int i;
+
+    for (i = 0; i < CELL_GCM_MAX_TILE_INDEX; ++i) {
+        if (!info || (info[i].tile & 3) == 0) { /* the low bits are the location, 0 when unused */
+            mask |= 1U << i;
+        }
+    }
+    return mask;
+}
+
+/* Allocates RSX local memory for an image the RSX draws into, tiled if there
+   is a tile region left. Returns the pitch to use and the tile region.
+   Setting up a tile region waits for the RSX to finish what it's doing. */
+static void *PS3_AllocSurfaceMemory(PS3_RenderData *data, Uint32 row_bytes, Uint32 height, SDL_bool tiled, Uint32 *pitch, int *tile)
+{
+    const Uint32 tiled_pitch = cellGcmGetTiledPitchSize(row_bytes);
+    void *ptr;
+
+    *tile = PS3_NO_TILE;
+    if (tiled && tiled_pitch && data->free_tiles) {
+        const Uint32 rows = (height + CELL_GCM_TILE_LOCAL_ALIGN_HEIGHT - 1) & ~(CELL_GCM_TILE_LOCAL_ALIGN_HEIGHT - 1);
+        const Uint32 size = (tiled_pitch * rows + CELL_GCM_TILE_ALIGN_SIZE - 1) & ~(CELL_GCM_TILE_ALIGN_SIZE - 1);
+        int index = 0;
+        Uint32 offset;
+
+        while (!(data->free_tiles & (1U << index))) {
+            ++index;
+        }
+        ptr = rsxMemalign(CELL_GCM_TILE_ALIGN_OFFSET, size);
+        if (ptr) {
+            PS3_WaitIdle(data); /* tile regions may only change while the RSX is idle */
+            if (cellGcmAddressToOffset(ptr, &offset) == CELL_OK &&
+                cellGcmSetTileInfo((Uint8)index, CELL_GCM_LOCATION_LOCAL, offset, size, tiled_pitch,
+                                   CELL_GCM_COMPMODE_DISABLED, 0, 0) == CELL_OK &&
+                cellGcmBindTile((Uint8)index) == CELL_OK) {
+                data->free_tiles &= ~(1U << index);
+                *tile = index;
+                *pitch = tiled_pitch;
+                return ptr;
+            }
+            rsxFree(ptr);
+        }
+    }
+
+    /* Linear memory */
+    *pitch = (row_bytes + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+    return rsxMemalign(PS3_TEXTURE_ALIGN, *pitch * height);
 }
 
 /* Streaming buffer */
@@ -550,7 +624,6 @@ static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
     PS3_TextureData *texdata;
-    Uint32 size;
 
     if (texture->format != SDL_PIXELFORMAT_ARGB8888 && texture->format != SDL_PIXELFORMAT_RGB888) {
         return SDL_SetError("Unsupported texture format");
@@ -561,13 +634,18 @@ static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         return SDL_OutOfMemory();
     }
 
-    texdata->pitch = ((Uint32)texture->w * 4 + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
-    size = texdata->pitch * (Uint32)texture->h;
-    texdata->pixels = rsxMemalign(PS3_TEXTURE_ALIGN, size);
     texdata->location = CELL_GCM_LOCATION_LOCAL;
+    if (texture->access == SDL_TEXTUREACCESS_TARGET) {
+        texdata->pixels = PS3_AllocSurfaceMemory(data, (Uint32)texture->w * 4, (Uint32)texture->h, SDL_TRUE, &texdata->pitch, &texdata->tile);
+    } else {
+        texdata->pitch = ((Uint32)texture->w * 4 + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+        texdata->pixels = rsxMemalign(PS3_TEXTURE_ALIGN, texdata->pitch * (Uint32)texture->h);
+        texdata->tile = PS3_NO_TILE;
+    }
     if (!texdata->pixels) {
         /* The RSX can use main memory too, only more slowly */
-        texdata->pixels = PS3_AllocIOMemory(data, size);
+        texdata->pitch = ((Uint32)texture->w * 4 + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+        texdata->pixels = PS3_AllocIOMemory(data, texdata->pitch * (Uint32)texture->h);
         texdata->location = CELL_GCM_LOCATION_MAIN;
         if (!texdata->pixels) {
             SDL_free(texdata);
@@ -576,7 +654,7 @@ static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     }
 
     if (cellGcmAddressToOffset(texdata->pixels, &texdata->offset) != CELL_OK) {
-        PS3_FreeMemoryNow(data, texdata->pixels, texdata->location == CELL_GCM_LOCATION_LOCAL);
+        PS3_FreeMemoryNow(data, texdata->pixels, texdata->location == CELL_GCM_LOCATION_LOCAL, texdata->tile);
         SDL_free(texdata);
         return SDL_SetError("cellGcmAddressToOffset() failed");
     }
@@ -729,7 +807,13 @@ static void PS3_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     }
 
     /* The RSX may still be using the memory */
-    PS3_FreeMemoryLater(data, texdata->pixels, texdata->location == CELL_GCM_LOCATION_LOCAL);
+    if (texdata->tile != PS3_NO_TILE) {
+        /* Tile regions may only change while the RSX is idle */
+        PS3_WaitIdle(data);
+        PS3_FreeMemoryNow(data, texdata->pixels, SDL_TRUE, texdata->tile);
+    } else {
+        PS3_FreeMemoryLater(data, texdata->pixels, texdata->location == CELL_GCM_LOCATION_LOCAL);
+    }
     if (texdata->staging) {
         PS3_FreeMemoryLater(data, texdata->staging, SDL_FALSE);
     }
@@ -894,11 +978,13 @@ static void PS3_SetSurface(PS3_RenderData *data)
         sf.colorOffset[i] = 0;
         sf.colorPitch[i] = 64;
     }
-    /* There's no depth buffer; depth testing stays disabled */
+    /* There's no depth buffer, and depth testing and writing stay disabled.
+       The depth surface still needs a place, and memory with a matching tile
+       layout; the color surface is both. */
     sf.depthFormat = CELL_GCM_SURFACE_Z24S8;
-    sf.depthLocation = CELL_GCM_LOCATION_LOCAL;
-    sf.depthOffset = 0;
-    sf.depthPitch = 64;
+    sf.depthLocation = sf.colorLocation[0];
+    sf.depthOffset = sf.colorOffset[0];
+    sf.depthPitch = sf.colorPitch[0];
     sf.type = CELL_GCM_SURFACE_PITCH;
     sf.antialias = CELL_GCM_SURFACE_CENTER_1;
     PS3_GetSurfaceSize(data, &w, &h);
@@ -1411,6 +1497,39 @@ static void PS3_ResetState(PS3_RenderData *data)
     data->vertices_valid = SDL_FALSE;
 }
 
+static void PS3_FreeScreens(PS3_RenderData *data)
+{
+    int i;
+
+    for (i = 0; i < PS3_NUM_SCREENS; ++i) {
+        if (data->screen_pixels[i]) {
+            PS3_FreeMemoryNow(data, data->screen_pixels[i], SDL_TRUE, data->screen_tiles[i]);
+            data->screen_pixels[i] = NULL;
+            data->screen_tiles[i] = PS3_NO_TILE;
+        }
+    }
+}
+
+/* Allocates the display buffers in RSX local memory, all tiled or all linear
+   so they have the same pitch */
+static SDL_bool PS3_AllocScreens(PS3_RenderData *data, const SDL_DisplayMode *mode, SDL_bool tiled)
+{
+    int i;
+
+    for (i = 0; i < PS3_NUM_SCREENS; ++i) {
+        data->screen_pixels[i] = PS3_AllocSurfaceMemory(data, (Uint32)mode->w * 4, (Uint32)mode->h, tiled,
+                                                        &data->screen_pitch, &data->screen_tiles[i]);
+        if (!data->screen_pixels[i] || (data->screen_tiles[i] != PS3_NO_TILE) != tiled ||
+            cellGcmAddressToOffset(data->screen_pixels[i], &data->screen_offsets[i]) != CELL_OK ||
+            cellGcmSetDisplayBuffer(i, data->screen_offsets[i], data->screen_pitch, mode->w, mode->h) != CELL_OK) {
+            PS3_FreeScreens(data);
+            return SDL_FALSE;
+        }
+        SDL_memset(data->screen_pixels[i], 0, (size_t)mode->h * data->screen_pitch);
+    }
+    return SDL_TRUE;
+}
+
 static void PS3_DestroyRenderer(SDL_Renderer *renderer)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
@@ -1428,11 +1547,7 @@ static void PS3_DestroyRenderer(SDL_Renderer *renderer)
                 rsxFree(data->fragment_ucode[i]);
             }
         }
-        for (i = 0; i < PS3_NUM_SCREENS; ++i) {
-            if (data->screen_pixels[i]) {
-                rsxFree(data->screen_pixels[i]);
-            }
-        }
+        PS3_FreeScreens(data);
         SDL_free(data);
         renderer->driverdata = NULL;
     }
@@ -1444,7 +1559,6 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
     SDL_VideoDisplay *display = SDL_GetDisplayForWindow(window);
     SDL_VideoDevice *device = SDL_GetVideoDevice();
     const SDL_DisplayMode *mode;
-    Uint32 pitch;
     int i;
 
     if (!display || !device || SDL_strcmp(device->name, "ps3") != 0) {
@@ -1457,6 +1571,9 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
         return SDL_OutOfMemory();
     }
     renderer->driverdata = data;
+    for (i = 0; i < PS3_NUM_SCREENS; ++i) {
+        data->screen_tiles[i] = PS3_NO_TILE;
+    }
 
     data->context = ((SDL_DeviceData *)device->driverdata)->gcm_context;
     data->screen_w = mode->w;
@@ -1464,22 +1581,19 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
     data->current_screen = 0;
     data->first_flip = SDL_TRUE;
 
-    /* The display buffers are in RSX local memory; the pitch must be a multiple of 64 */
-    pitch = ((Uint32)mode->w * 4 + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
-    data->screen_pitch = pitch;
-    for (i = 0; i < PS3_NUM_SCREENS; ++i) {
-        data->screen_pixels[i] = rsxMemalign(PS3_TEXTURE_ALIGN, (Uint32)mode->h * pitch);
-        if (!data->screen_pixels[i]) {
-            PS3_DestroyRenderer(renderer);
-            return SDL_SetError("Out of RSX memory for the screen buffers");
-        }
-        SDL_memset(data->screen_pixels[i], 0, (size_t)mode->h * pitch);
+    /* Nothing else uses the labels, and the RSX is idle */
+    data->fence_label = (volatile Uint32 *)cellGcmGetLabelAddress(PS3_LABEL_FENCE);
+    *data->fence_label = 0;
+    *(volatile Uint32 *)cellGcmGetLabelAddress(PS3_LABEL_BARRIER) = 0;
 
-        if (cellGcmAddressToOffset(data->screen_pixels[i], &data->screen_offsets[i]) != CELL_OK ||
-            cellGcmSetDisplayBuffer(i, data->screen_offsets[i], pitch, mode->w, mode->h) != CELL_OK) {
-            PS3_DestroyRenderer(renderer);
-            return SDL_SetError("Couldn't set up the display buffers");
-        }
+    data->free_tiles = PS3_GetFreeTiles();
+    if (!PS3_AllocScreens(data, mode, SDL_TRUE) && !PS3_AllocScreens(data, mode, SDL_FALSE)) {
+        PS3_DestroyRenderer(renderer);
+        return SDL_SetError("Out of RSX memory for the screen buffers");
+    }
+    if (PS3_SetDisplayPitch(display, data->screen_pitch) < 0) {
+        PS3_DestroyRenderer(renderer);
+        return -1;
     }
 
     data->stream = (Uint8 *)PS3_AllocIOMemory(data, PS3_STREAM_SIZE);
@@ -1492,11 +1606,6 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
         PS3_DestroyRenderer(renderer);
         return -1;
     }
-
-    /* Nothing else uses the labels, and the RSX is idle */
-    data->fence_label = (volatile Uint32 *)cellGcmGetLabelAddress(PS3_LABEL_FENCE);
-    *data->fence_label = 0;
-    *(volatile Uint32 *)cellGcmGetLabelAddress(PS3_LABEL_BARRIER) = 0;
 
     PS3_ResetState(data);
 

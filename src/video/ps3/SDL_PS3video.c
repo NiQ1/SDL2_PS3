@@ -157,7 +157,15 @@ static int PS3_UpdateDisplayBuffers(_THIS, SDL_Window *window, SDL_WindowData *w
     SDL_VideoDisplay *display = SDL_GetDisplayForWindow(window);
     const int w = display->current_mode.w;
     const int h = display->current_mode.h;
+    /* The display buffer pitch must be a multiple of 64 */
+    const int pitch = (w * 4 + 63) & ~63;
     int i;
+
+    /* The video output must read the display buffers with their pitch; a
+       renderer may have changed it */
+    if (PS3_SetDisplayPitch(display, (Uint32)pitch) < 0) {
+        return -1;
+    }
 
     if (wdata->display_buffers[0] && wdata->display_w == w && wdata->display_h == h) {
         return 0;
@@ -166,8 +174,7 @@ static int PS3_UpdateDisplayBuffers(_THIS, SDL_Window *window, SDL_WindowData *w
     PS3_WaitIdle(devdata);
     PS3_FreeDisplayBuffers(_this, wdata);
 
-    /* The display buffer pitch must be a multiple of 64 */
-    wdata->display_pitch = (w * 4 + 63) & ~63;
+    wdata->display_pitch = pitch;
     for (i = 0; i < PS3_NUM_DISPLAY_BUFFERS; ++i) {
         const Uint32 size = (Uint32)wdata->display_pitch * h;
 

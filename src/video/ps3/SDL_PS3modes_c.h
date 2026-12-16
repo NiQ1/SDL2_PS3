@@ -27,6 +27,7 @@
 extern int PS3_InitModes(_THIS);
 extern void PS3_GetDisplayModes(_THIS, SDL_VideoDisplay * display);
 extern int PS3_SetDisplayMode(_THIS, SDL_VideoDisplay * display, SDL_DisplayMode * mode);
+extern int PS3_SetDisplayPitch(SDL_VideoDisplay *display, Uint32 pitch);
 extern void PS3_QuitModes(_THIS);
 
 
