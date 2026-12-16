@@ -59,6 +59,17 @@ extern void SDL_CalculateAudioSpec(SDL_AudioSpec *spec);
 /* Choose the audio filter functions below */
 extern void SDL_ChooseAudioConverters(void);
 
+#ifdef SDL_AUDIO_PLATFORM_ACCELERATION
+/* A platform whose SDL_config header defines SDL_AUDIO_PLATFORM_ACCELERATION
+   provides these, to mix and resample faster than the code here can, for
+   example on other processors. They do the same work as SDL_MixAudioFormat()
+   and the resampler, or return SDL_FALSE to leave it to them. */
+extern SDL_bool SDL_PlatformMixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_AudioFormat format, Uint32 len, int volume);
+extern SDL_bool SDL_PlatformResampleAudio(int chans, int inrate, int outrate,
+                                          const float *lpadding, const float *rpadding, int paddinglen,
+                                          const float *inbuf, int inframes, float *outbuf, int outframes);
+#endif
+
 /* These pointers get set during SDL_ChooseAudioConverters() to various SIMD implementations. */
 extern SDL_AudioFilter SDL_Convert_S8_to_F32;
 extern SDL_AudioFilter SDL_Convert_U8_to_F32;

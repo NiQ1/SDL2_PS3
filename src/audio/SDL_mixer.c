@@ -92,6 +92,12 @@ void SDL_MixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_AudioFormat format,
         return;
     }
 
+#ifdef SDL_AUDIO_PLATFORM_ACCELERATION
+    if (SDL_PlatformMixAudioFormat(dst, src, format, len, volume)) {
+        return;
+    }
+#endif
+
     switch (format) {
 
     case AUDIO_U8:

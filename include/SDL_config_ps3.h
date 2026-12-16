@@ -150,6 +150,7 @@
 
 /* Enable the PS3 drivers */
 #define SDL_AUDIO_DRIVER_PS3 1
+#define SDL_AUDIO_PLATFORM_ACCELERATION 1 /* mixing and resampling on an SPU */
 #define SDL_JOYSTICK_PS3 1
 #define SDL_JOYSTICK_VIRTUAL 1
 #define SDL_HIDAPI_DISABLED 1

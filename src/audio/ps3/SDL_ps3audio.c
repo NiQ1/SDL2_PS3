@@ -183,6 +183,13 @@ static void PS3AUDIO_PlayDevice(_THIS)
     SDL_memcpy(dst, h->mixbuf, this->spec.size);
 }
 
+static void PS3AUDIO_Deinitialize(void)
+{
+#ifdef SDL_AUDIO_PLATFORM_ACCELERATION
+    PS3AUDIO_QuitSPU();
+#endif
+}
+
 static SDL_bool PS3AUDIO_Init(SDL_AudioDriverImpl *impl)
 {
     impl->OpenDevice = PS3AUDIO_OpenDevice;
@@ -190,6 +197,7 @@ static SDL_bool PS3AUDIO_Init(SDL_AudioDriverImpl *impl)
     impl->WaitDevice = PS3AUDIO_WaitDevice;
     impl->GetDeviceBuf = PS3AUDIO_GetDeviceBuf;
     impl->CloseDevice = PS3AUDIO_CloseDevice;
+    impl->Deinitialize = PS3AUDIO_Deinitialize;
     impl->OnlyHasDefaultOutputDevice = SDL_TRUE;
 
     return SDL_TRUE; /* this audio target is available. */
