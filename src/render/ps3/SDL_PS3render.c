@@ -25,9 +25,9 @@
 /* PS3 RSX render driver.
 
    Everything is drawn by the RSX with the shaders in shaders/SDL_ps3_shaders.cg,
-   like the OpenGL ES 2 renderer: points, lines and triangles, with fill
-   rectangles and copies turned into triangles by SDL. Consecutive draws with
-   the same state are merged into one.
+   like the OpenGL ES 2 renderer: points, lines, triangles, and quads for
+   rectangles and copies. Consecutive draws with the same state are merged
+   into one.
 
    - The back buffer is one of the two display buffers in RSX local memory,
      and presenting flips to it. Smaller windows are centered on the screen.
@@ -940,6 +940,155 @@ static int PS3_QueueGeometry(SDL_Renderer *renderer, SDL_RenderCommand *cmd, SDL
     return 0;
 }
 
+/* Rectangles and copies are quads of four vertices, in this order */
+static void PS3_SetQuad(PS3_Vertex *verts, const float *xy, const float *uv, SDL_Color color)
+{
+    int i;
+
+    for (i = 0; i < 4; ++i, ++verts) {
+        verts->x = xy[i * 2];
+        verts->y = xy[i * 2 + 1];
+        verts->color = color;
+        verts->u = uv[i * 2];
+        verts->v = uv[i * 2 + 1];
+    }
+}
+
+static SDL_Color PS3_GetDrawColor(const SDL_RenderCommand *cmd)
+{
+    SDL_Color color;
+
+    color.r = cmd->data.draw.r;
+    color.g = cmd->data.draw.g;
+    color.b = cmd->data.draw.b;
+    color.a = cmd->data.draw.a;
+    return color;
+}
+
+static int PS3_QueueFillRects(SDL_Renderer *renderer, SDL_RenderCommand *cmd, const SDL_FRect *rects, int count)
+{
+    PS3_Vertex *verts = (PS3_Vertex *)SDL_AllocateRenderVertices(renderer, count * 4 * sizeof(PS3_Vertex), 0, &cmd->data.draw.first);
+    const SDL_Color color = PS3_GetDrawColor(cmd);
+    static const float uv[8] = { 0.0f };
+    int i;
+
+    if (!verts) {
+        return -1;
+    }
+    cmd->data.draw.count = count * 4;
+    for (i = 0; i < count; ++i, verts += 4) {
+        const SDL_FRect *r = &rects[i];
+        float xy[8];
+
+        xy[0] = r->x;
+        xy[1] = r->y;
+        xy[2] = r->x + r->w;
+        xy[3] = r->y;
+        xy[4] = r->x + r->w;
+        xy[5] = r->y + r->h;
+        xy[6] = r->x;
+        xy[7] = r->y + r->h;
+        PS3_SetQuad(verts, xy, uv, color);
+    }
+    return 0;
+}
+
+static void PS3_GetTextureCoords(const SDL_Texture *texture, const SDL_Rect *srcrect, float *uv)
+{
+    const float minu = (float)srcrect->x / (float)texture->w;
+    const float minv = (float)srcrect->y / (float)texture->h;
+    const float maxu = (float)(srcrect->x + srcrect->w) / (float)texture->w;
+    const float maxv = (float)(srcrect->y + srcrect->h) / (float)texture->h;
+
+    uv[0] = minu;
+    uv[1] = minv;
+    uv[2] = maxu;
+    uv[3] = minv;
+    uv[4] = maxu;
+    uv[5] = maxv;
+    uv[6] = minu;
+    uv[7] = maxv;
+}
+
+static int PS3_QueueCopy(SDL_Renderer *renderer, SDL_RenderCommand *cmd, SDL_Texture *texture,
+                         const SDL_Rect *srcrect, const SDL_FRect *dstrect)
+{
+    PS3_Vertex *verts = (PS3_Vertex *)SDL_AllocateRenderVertices(renderer, 4 * sizeof(PS3_Vertex), 0, &cmd->data.draw.first);
+    float xy[8], uv[8];
+
+    if (!verts) {
+        return -1;
+    }
+    cmd->data.draw.count = 4;
+    xy[0] = dstrect->x;
+    xy[1] = dstrect->y;
+    xy[2] = dstrect->x + dstrect->w;
+    xy[3] = dstrect->y;
+    xy[4] = dstrect->x + dstrect->w;
+    xy[5] = dstrect->y + dstrect->h;
+    xy[6] = dstrect->x;
+    xy[7] = dstrect->y + dstrect->h;
+    PS3_GetTextureCoords(texture, srcrect, uv);
+    PS3_SetQuad(verts, xy, uv, PS3_GetDrawColor(cmd));
+    return 0;
+}
+
+static int PS3_QueueCopyEx(SDL_Renderer *renderer, SDL_RenderCommand *cmd, SDL_Texture *texture,
+                           const SDL_Rect *srcrect, const SDL_FRect *dstrect,
+                           const double angle, const SDL_FPoint *center, const SDL_RendererFlip flip,
+                           float scale_x, float scale_y)
+{
+    PS3_Vertex *verts = (PS3_Vertex *)SDL_AllocateRenderVertices(renderer, 4 * sizeof(PS3_Vertex), 0, &cmd->data.draw.first);
+    const float radians = (float)((M_PI * angle) / 180.0);
+    const float s = SDL_sinf(radians);
+    const float c = SDL_cosf(radians);
+    const float centerx = center->x + dstrect->x;
+    const float centery = center->y + dstrect->y;
+    float minx, miny, maxx, maxy;
+    float xy[8], uv[8];
+    int i;
+
+    if (!verts) {
+        return -1;
+    }
+    cmd->data.draw.count = 4;
+
+    /* Flipping swaps the corners the texture's corners go to */
+    if (flip & SDL_FLIP_HORIZONTAL) {
+        minx = dstrect->x + dstrect->w;
+        maxx = dstrect->x;
+    } else {
+        minx = dstrect->x;
+        maxx = dstrect->x + dstrect->w;
+    }
+    if (flip & SDL_FLIP_VERTICAL) {
+        miny = dstrect->y + dstrect->h;
+        maxy = dstrect->y;
+    } else {
+        miny = dstrect->y;
+        maxy = dstrect->y + dstrect->h;
+    }
+    xy[0] = minx;
+    xy[1] = miny;
+    xy[2] = maxx;
+    xy[3] = miny;
+    xy[4] = maxx;
+    xy[5] = maxy;
+    xy[6] = minx;
+    xy[7] = maxy;
+
+    /* Rotate around the center, then scale */
+    for (i = 0; i < 4; ++i) {
+        const float x = xy[i * 2] - centerx;
+        const float y = xy[i * 2 + 1] - centery;
+        xy[i * 2] = (c * x - s * y + centerx) * scale_x;
+        xy[i * 2 + 1] = (s * x + c * y + centery) * scale_y;
+    }
+    PS3_GetTextureCoords(texture, srcrect, uv);
+    PS3_SetQuad(verts, xy, uv, PS3_GetDrawColor(cmd));
+    return 0;
+}
+
 /* Drawing */
 
 static void PS3_GetSurfaceSize(PS3_RenderData *data, int *w, int *h)
@@ -1198,23 +1347,49 @@ static void PS3_Draw(PS3_RenderData *data, Uint8 primitive, size_t first, size_t
     cellGcmSetDrawArrays(data->context, primitive, (Uint32)(first / sizeof(PS3_Vertex)), (Uint32)count);
 }
 
-/* Merges the following commands of the same type and state into this one,
-   returning the last one merged; their vertices are consecutive */
+/* The primitive a draw command's vertices make */
+static Uint8 PS3_GetPrimitive(const SDL_RenderCommand *cmd)
+{
+    switch (cmd->command) {
+    case SDL_RENDERCMD_DRAW_POINTS:
+        return CELL_GCM_PRIMITIVE_POINTS;
+    case SDL_RENDERCMD_DRAW_LINES:
+        return (cmd->data.draw.count > 2) ? CELL_GCM_PRIMITIVE_LINE_STRIP : CELL_GCM_PRIMITIVE_LINES;
+    case SDL_RENDERCMD_FILL_RECTS:
+    case SDL_RENDERCMD_COPY:
+    case SDL_RENDERCMD_COPY_EX:
+        return CELL_GCM_PRIMITIVE_QUADS;
+    default:
+        return CELL_GCM_PRIMITIVE_TRIANGLES;
+    }
+}
+
+/* Merges the following draws of the same primitive and state into this one,
+   returning the last command merged; their vertices are consecutive. Draw
+   color changes in between don't matter, the color is in the vertices. */
 static SDL_RenderCommand *PS3_MergeCommands(SDL_RenderCommand *cmd, size_t *count)
 {
+    const Uint8 primitive = PS3_GetPrimitive(cmd);
     SDL_RenderCommand *last = cmd;
     SDL_RenderCommand *next = cmd->next;
 
     *count = cmd->data.draw.count;
-    while (next && next->command == cmd->command &&
-           next->data.draw.texture == cmd->data.draw.texture &&
-           next->data.draw.blend == cmd->data.draw.blend) {
-        if (cmd->command == SDL_RENDERCMD_DRAW_LINES && (cmd->data.draw.count != 2 || next->data.draw.count != 2)) {
-            break; /* only separate lines can be drawn together */
+    if (primitive == CELL_GCM_PRIMITIVE_LINE_STRIP) {
+        return last; /* a strip can't continue with another one */
+    }
+    for (; next; next = next->next) {
+        if (next->command == SDL_RENDERCMD_SETDRAWCOLOR || next->command == SDL_RENDERCMD_NO_OP) {
+            continue;
+        }
+        if (next->command == SDL_RENDERCMD_SETVIEWPORT || next->command == SDL_RENDERCMD_SETCLIPRECT ||
+            next->command == SDL_RENDERCMD_CLEAR ||
+            PS3_GetPrimitive(next) != primitive ||
+            next->data.draw.texture != cmd->data.draw.texture ||
+            next->data.draw.blend != cmd->data.draw.blend) {
+            break;
         }
         *count += next->data.draw.count;
         last = next;
-        next = next->next;
     }
     return last;
 }
@@ -1265,43 +1440,17 @@ static int PS3_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, v
             break;
 
         case SDL_RENDERCMD_DRAW_POINTS:
-        {
-            size_t count;
-            SDL_RenderCommand *last = PS3_MergeCommands(cmd, &count);
-            if (PS3_SetDrawState(data, cmd, PS3_SHADER_SOLID)) {
-                PS3_Draw(data, CELL_GCM_PRIMITIVE_POINTS, cmd->data.draw.first, count);
-            }
-            cmd = last;
-            break;
-        }
-
         case SDL_RENDERCMD_DRAW_LINES:
-        {
-            size_t count;
-            SDL_RenderCommand *last = PS3_MergeCommands(cmd, &count);
-            if (PS3_SetDrawState(data, cmd, PS3_SHADER_SOLID)) {
-                if (cmd->data.draw.count > 2) {
-                    PS3_Draw(data, CELL_GCM_PRIMITIVE_LINE_STRIP, cmd->data.draw.first, count);
-                } else {
-                    PS3_Draw(data, CELL_GCM_PRIMITIVE_LINES, cmd->data.draw.first, count);
-                }
-            }
-            cmd = last;
-            break;
-        }
-
-        case SDL_RENDERCMD_FILL_RECTS: /* unused, done with geometry */
-        case SDL_RENDERCMD_COPY:       /* unused, done with geometry */
-        case SDL_RENDERCMD_COPY_EX:    /* unused, done with geometry */
-            break;
-
+        case SDL_RENDERCMD_FILL_RECTS:
+        case SDL_RENDERCMD_COPY:
+        case SDL_RENDERCMD_COPY_EX:
         case SDL_RENDERCMD_GEOMETRY:
         {
             size_t count;
             SDL_RenderCommand *last = PS3_MergeCommands(cmd, &count);
             const PS3_Shader shader = cmd->data.draw.texture ? PS3_SHADER_TEXTURE : PS3_SHADER_SOLID;
             if (PS3_SetDrawState(data, cmd, shader)) {
-                PS3_Draw(data, CELL_GCM_PRIMITIVE_TRIANGLES, cmd->data.draw.first, count);
+                PS3_Draw(data, PS3_GetPrimitive(cmd), cmd->data.draw.first, count);
             }
             cmd = last;
             break;
@@ -1622,9 +1771,9 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
     renderer->QueueSetDrawColor = PS3_QueueNoOp;
     renderer->QueueDrawPoints = PS3_QueueDrawPoints;
     renderer->QueueDrawLines = PS3_QueueDrawLines;
-    renderer->QueueFillRects = NULL; /* done with geometry */
-    renderer->QueueCopy = NULL;      /* done with geometry */
-    renderer->QueueCopyEx = NULL;    /* done with geometry */
+    renderer->QueueFillRects = PS3_QueueFillRects;
+    renderer->QueueCopy = PS3_QueueCopy;
+    renderer->QueueCopyEx = PS3_QueueCopyEx;
     renderer->QueueGeometry = PS3_QueueGeometry;
     renderer->RunCommandQueue = PS3_RunCommandQueue;
     renderer->RenderReadPixels = PS3_RenderReadPixels;
