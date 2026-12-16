@@ -8,7 +8,9 @@
   separately, and full screen and partial texture updates are checked by
   reading the screen back. Then full screen updates are timed and checked
   in each common texture format: opaque, blended, and as a render target.
-  Wrong pixel counts are listed in that order. Needs no input and quits when done; results go to
+  Wrong pixel counts are listed in that order. Last, YUV video textures are
+  timed and checked against SDL's own conversion, at SD, 720p and 1080p, and
+  with each conversion SDL_SetYUVConversionMode() can choose. Needs no input and quits when done; results go to
   the log. An optional argument sets SDL_HINT_PS3_RENDER_SPUS.
 
   This software is provided 'as-is', without any express or implied warranty.
@@ -366,6 +368,109 @@ static void RunFormat(SDL_Renderer *renderer, int w, int h, Uint32 format)
     SDL_FreeSurface(surface);
 }
 
+static const Uint32 yuv_formats[] = {
+    SDL_PIXELFORMAT_IYUV, SDL_PIXELFORMAT_YV12, SDL_PIXELFORMAT_NV12, SDL_PIXELFORMAT_NV21,
+    SDL_PIXELFORMAT_YUY2, SDL_PIXELFORMAT_UYVY, SDL_PIXELFORMAT_YVYU
+};
+
+/* Times video frame updates in a YUV format, drawn scaled to the screen,
+   then checks one drawn at its own size against SDL's conversion */
+static void RunYUV(SDL_Renderer *renderer, int screen_w, int screen_h, int w, int h, Uint32 format)
+{
+    const SDL_bool packed = (format == SDL_PIXELFORMAT_YUY2 || format == SDL_PIXELFORMAT_UYVY ||
+                             format == SDL_PIXELFORMAT_YVYU) ? SDL_TRUE : SDL_FALSE;
+    const int pitch = packed ? w * 2 : w;
+    const size_t size = packed ? (size_t)w * h * 2 : (size_t)w * h * 3 / 2;
+    Uint8 *frame_data = (Uint8 *)SDL_malloc(size);
+    SDL_Surface *expected = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface *readback = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Texture *texture;
+    Uint64 update_ticks = 0, lock_ticks = 0, copy_ticks = 0, t;
+    SDL_Rect rect;
+    int frame, x, y, wrong = 0, max_diff = 0;
+    size_t i;
+    Uint32 seed = 12345;
+
+    if (!frame_data || !expected || !readback) {
+        SDL_Log("BENCH out of memory");
+        return;
+    }
+    /* Gradients with some noise, like video. Every byte, Y or U or V, is
+       kept in 104-151 so the colors are all real ones; SDL's own conversion
+       doesn't clamp colors far outside of RGB. */
+    for (i = 0; i < size; ++i) {
+        seed = seed * 1103515245u + 12345u;
+        frame_data[i] = (Uint8)(104 + ((i * 7 / 64) + ((seed >> 16) & 15)) % 48);
+    }
+
+    texture = SDL_CreateTexture(renderer, format, SDL_TEXTUREACCESS_STREAMING, w, h);
+    if (!texture) {
+        SDL_Log("BENCH yuv %s: %s", SDL_GetPixelFormatName(format), SDL_GetError());
+        return;
+    }
+    for (frame = 0; frame < FORMAT_FRAMES; ++frame) {
+        t = Now();
+        SDL_UpdateTexture(texture, NULL, frame_data, pitch);
+        update_ticks += Now() - t;
+        t = Now();
+        SDL_RenderCopy(renderer, texture, NULL, NULL);
+        SDL_RenderFlush(renderer);
+        copy_ticks += Now() - t;
+        SDL_RenderPresent(renderer);
+    }
+    for (frame = 0; frame < FORMAT_FRAMES; ++frame) {
+        void *pixels;
+        int lock_pitch;
+        t = Now();
+        if (SDL_LockTexture(texture, NULL, &pixels, &lock_pitch) == 0) {
+            if (lock_pitch == pitch) {
+                SDL_memcpy(pixels, frame_data, size);
+            }
+            SDL_UnlockTexture(texture);
+        }
+        lock_ticks += Now() - t;
+        SDL_RenderCopy(renderer, texture, NULL, NULL);
+        SDL_RenderPresent(renderer);
+    }
+
+    /* Drawn at its own size, if it fits */
+    if (w <= screen_w && h <= screen_h) {
+        SDL_UpdateTexture(texture, NULL, frame_data, pitch);
+        SDL_ConvertPixels(w, h, format, frame_data, pitch, SDL_PIXELFORMAT_ARGB8888, expected->pixels, expected->pitch);
+        rect.x = 0;
+        rect.y = 0;
+        rect.w = w;
+        rect.h = h;
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        SDL_RenderCopy(renderer, texture, NULL, &rect);
+        SDL_RenderReadPixels(renderer, &rect, SDL_PIXELFORMAT_ARGB8888, readback->pixels, readback->pitch);
+        SDL_RenderPresent(renderer);
+        for (y = 0; y < h; ++y) {
+            const Uint32 *a = (const Uint32 *)((const Uint8 *)expected->pixels + y * expected->pitch);
+            const Uint32 *b = (const Uint32 *)((const Uint8 *)readback->pixels + y * readback->pitch);
+            for (x = 0; x < w; ++x) {
+                int c, diff = 0;
+                for (c = 0; c < 24; c += 8) {
+                    diff = SDL_max(diff, SDL_abs((int)((a[x] >> c) & 0xFF) - (int)((b[x] >> c) & 0xFF)));
+                }
+                max_diff = SDL_max(max_diff, diff);
+                if (diff > 4) {
+                    ++wrong;
+                }
+            }
+        }
+    }
+    SDL_DestroyTexture(texture);
+
+    SDL_Log("BENCH yuv %-5s %4dx%-4d update %6.2f ms, lock %6.2f ms, draw %5.2f ms, %s (%d wrong pixels, max diff %d)",
+            SDL_GetPixelFormatName(format) + 16, w, h, Ms(update_ticks) / FORMAT_FRAMES, Ms(lock_ticks) / FORMAT_FRAMES,
+            Ms(copy_ticks) / FORMAT_FRAMES, wrong ? "FAILED" : "ok", wrong, max_diff);
+    SDL_FreeSurface(readback);
+    SDL_FreeSurface(expected);
+    SDL_free(frame_data);
+}
+
 /* Frames per second presenting cleared frames, with vsync on or off */
 static void RunVSync(SDL_Renderer *renderer, int vsync)
 {
@@ -430,6 +535,21 @@ int main(int argc, char *argv[])
     for (i = 0; i < (int)SDL_arraysize(formats); ++i) {
         RunFormat(renderer, w, h, formats[i]);
     }
+    for (i = 0; i < (int)SDL_arraysize(yuv_formats); ++i) {
+        RunYUV(renderer, w, h, 640, 480, yuv_formats[i]);
+        RunYUV(renderer, w, h, 1280, 720, yuv_formats[i]);
+        RunYUV(renderer, w, h, 1920, 1080, yuv_formats[i]);
+    }
+    /* Each conversion, chosen by the program instead of by resolution */
+    for (i = SDL_YUV_CONVERSION_JPEG; i <= SDL_YUV_CONVERSION_BT709; ++i) {
+        static const char *names[] = { "JPEG", "BT601", "BT709" };
+        SDL_SetYUVConversionMode((SDL_YUV_CONVERSION_MODE)i);
+        SDL_Log("BENCH yuv conversion %s", names[i]);
+        RunYUV(renderer, w, h, 640, 480, SDL_PIXELFORMAT_IYUV);
+        RunYUV(renderer, w, h, 1280, 720, SDL_PIXELFORMAT_NV12);
+        RunYUV(renderer, w, h, 1280, 720, SDL_PIXELFORMAT_YUY2);
+    }
+    SDL_SetYUVConversionMode(SDL_YUV_CONVERSION_AUTOMATIC);
     SDL_Log("BENCH done");
 
     SDL_FreeSurface(sprite);

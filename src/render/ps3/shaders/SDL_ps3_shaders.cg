@@ -52,3 +52,63 @@ float4 FS_Texture(float4 color : COLOR,
 {
     return tex2D(tex, texcoord) * color;
 }
+
+/* YUV textures. Each plane is a texture, and the texture remap puts Y, U and
+   V in the first channel of the textures they're read from, or U and V in
+   the first two channels of a texture holding both. The conversions are the
+   ones the OpenGL ES 2 renderer uses, one program each, since fragment
+   programs can't have uniforms. */
+
+#define JPEG_OFFSET  float3(0.0, -0.501960814, -0.501960814)
+#define JPEG_R       float3(1.0, 0.0, 1.402)
+#define JPEG_G       float3(1.0, -0.3441, -0.7141)
+#define JPEG_B       float3(1.0, 1.772, 0.0)
+
+#define BT601_OFFSET float3(-0.0627451017, -0.501960814, -0.501960814)
+#define BT601_R      float3(1.1644, 0.0, 1.596)
+#define BT601_G      float3(1.1644, -0.3918, -0.813)
+#define BT601_B      float3(1.1644, 2.0172, 0.0)
+
+#define BT709_OFFSET float3(-0.0627451017, -0.501960814, -0.501960814)
+#define BT709_R      float3(1.1644, 0.0, 1.7927)
+#define BT709_G      float3(1.1644, -0.2132, -0.5329)
+#define BT709_B      float3(1.1644, 2.1124, 0.0)
+
+float4 YUVToRGBA(float3 yuv, float4 color, float3 offset, float3 r, float3 g, float3 b)
+{
+    yuv += offset;
+    return float4(dot(yuv, r), dot(yuv, g), dot(yuv, b), 1.0) * color;
+}
+
+/* Y, U and V planes */
+#define YUV3_SHADER(name, conversion)                                                   \
+float4 name(float4 color : COLOR,                                                       \
+            float2 texcoord : TEXCOORD0,                                                \
+            uniform sampler2D y_tex : TEXUNIT0,                                         \
+            uniform sampler2D u_tex : TEXUNIT1,                                         \
+            uniform sampler2D v_tex : TEXUNIT2) : COLOR                                 \
+{                                                                                       \
+    float3 yuv = float3(tex2D(y_tex, texcoord).x, tex2D(u_tex, texcoord).x,             \
+                        tex2D(v_tex, texcoord).x);                                      \
+    return YUVToRGBA(yuv, color, conversion##_OFFSET, conversion##_R, conversion##_G,   \
+                     conversion##_B);                                                   \
+}
+
+/* A Y plane, and U and V together */
+#define YUV2_SHADER(name, conversion)                                                   \
+float4 name(float4 color : COLOR,                                                       \
+            float2 texcoord : TEXCOORD0,                                                \
+            uniform sampler2D y_tex : TEXUNIT0,                                         \
+            uniform sampler2D uv_tex : TEXUNIT1) : COLOR                                \
+{                                                                                       \
+    float3 yuv = float3(tex2D(y_tex, texcoord).x, tex2D(uv_tex, texcoord).xy);          \
+    return YUVToRGBA(yuv, color, conversion##_OFFSET, conversion##_R, conversion##_G,   \
+                     conversion##_B);                                                   \
+}
+
+YUV3_SHADER(FS_YUV3_JPEG, JPEG)
+YUV3_SHADER(FS_YUV3_BT601, BT601)
+YUV3_SHADER(FS_YUV3_BT709, BT709)
+YUV2_SHADER(FS_YUV2_JPEG, JPEG)
+YUV2_SHADER(FS_YUV2_BT601, BT601)
+YUV2_SHADER(FS_YUV2_BT709, BT709)
