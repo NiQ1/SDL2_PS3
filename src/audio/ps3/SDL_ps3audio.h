@@ -46,6 +46,9 @@ struct SDL_PrivateAudioData
     Uint8 *mixbuf;                 /* one block, copied into the port ring in PlayDevice */
 };
 
+/* Stops the SPU that mixes and resamples, if it was started */
+extern void PS3AUDIO_QuitSPU(void);
+
 #endif /* SDL_ps3audio_h_ */
 
 /* vi: set ts=4 sw=4 expandtab: */

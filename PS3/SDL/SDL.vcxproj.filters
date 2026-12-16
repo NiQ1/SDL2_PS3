@@ -240,6 +240,9 @@
     <ClCompile Include="..\..\src\audio\ps3\SDL_ps3audio.c">
       <Filter>Source Files\audio\ps3</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\audio\ps3\SDL_ps3audio_spu.c">
+      <Filter>Source Files\audio\ps3</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\cpuinfo\SDL_cpuinfo.c">
       <Filter>Source Files\cpuinfo</Filter>
     </ClCompile>

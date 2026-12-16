@@ -2090,6 +2090,27 @@ extern "C" {
 #define SDL_HINT_PS3_RENDER_SPUS    "SDL_PS3_RENDER_SPUS"
 
 /**
+ * A variable controlling whether SDL mixes and resamples audio on an SPU on
+ * the PS3
+ *
+ * An SPU mixes (SDL_MixAudioFormat(), which SDL_mixer uses for all its
+ * channels) and resamples audio several times faster than the CPU. SDL holds
+ * the SPU from the first time it mixes or resamples until the audio subsystem
+ * quits or this is turned off, and it costs 256 KB of memory, so games that
+ * use all the SPUs themselves can turn it off.
+ *
+ * This variable can be set to the following values:
+ *
+ * - "0": The CPU mixes and resamples audio
+ * - "1": An SPU mixes and resamples audio
+ *
+ * By default this variable is "1". It can be changed at any time. If the SPU
+ * can't be used, or is busy with another thread's audio, the CPU mixes and
+ * resamples.
+ */
+#define SDL_HINT_PS3_AUDIO_SPU    "SDL_PS3_AUDIO_SPU"
+
+/**
  * A variable to control whether the return key on the soft keyboard should
  * hide the soft keyboard on Android and iOS.
  *

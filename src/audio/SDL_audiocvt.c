@@ -218,6 +218,12 @@ static int SDL_ResampleAudio(const int chans, const int inrate, const int outrat
     float *dst = outbuf;
     int i, j, chan;
 
+#ifdef SDL_AUDIO_PLATFORM_ACCELERATION
+    if (SDL_PlatformResampleAudio(chans, inrate, outrate, lpadding, rpadding, paddinglen, inbuf, inframes, outbuf, outframes)) {
+        return outframes * chans * sizeof(float);
+    }
+#endif
+
     for (i = 0; i < outframes; i++) {
         const int srcindex = (int)((Sint64)i * inrate / outrate);
         /* Calculating the following way avoids subtraction or modulo of large
