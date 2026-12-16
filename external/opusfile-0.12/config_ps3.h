@@ -53,7 +53,9 @@
 #undef OP_HAVE_CLOCK_GETTIME
 
 /* Enable use of lrintf function */
-#define OP_HAVE_LRINTF 1
+/* The PS3 libm lrintf() is a slow software routine, and opusfile calls it for
+   every sample it returns as 16-bit; its own rounding is far faster. */
+#undef OP_HAVE_LRINTF
 
 /* Define to the address where bug reports for this package should be sent. */
 #undef PACKAGE_BUGREPORT
