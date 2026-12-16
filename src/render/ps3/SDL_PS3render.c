@@ -37,6 +37,10 @@
      with its texture remap putting the channels in order, so updates aren't
      converted. Render targets are always ARGB8888, and updates of render
      targets in other formats are converted.
+   - YUV textures keep each plane as the RSX reads it, and the fragment
+     program converts to RGB while drawing. Packed 4:2:2 formats are read as
+     two textures on the same memory: one with a Y for each pixel, and one
+     with half as many pixels, each with the U and V of two.
    - The display buffers and render targets are put in tiled memory while
      the RSX has tile regions left; it draws into tiled memory much faster.
      The tiling is invisible to everything but the RSX's memory layout.
@@ -102,10 +106,17 @@
 #define PS3_SPU_PRIORITY     100
 #define PS3_SPU_MIN_COPY     (64 * 1024) /* smaller copies are quicker on the CPU */
 
+/* The YUV shaders come in the order of SDL_YUV_CONVERSION_MODE */
 typedef enum
 {
     PS3_SHADER_SOLID,
     PS3_SHADER_TEXTURE,
+    PS3_SHADER_YUV3_JPEG, /* Y, U and V planes */
+    PS3_SHADER_YUV3_BT601,
+    PS3_SHADER_YUV3_BT709,
+    PS3_SHADER_YUV2_JPEG, /* a Y plane, and U and V together */
+    PS3_SHADER_YUV2_BT601,
+    PS3_SHADER_YUV2_BT709,
     PS3_NUM_SHADERS
 } PS3_Shader;
 
@@ -192,18 +203,13 @@ static const PS3_TextureFormat PS3_TextureFormats[] = {
     /* R, G, B, A in memory */
     { SDL_PIXELFORMAT_RGBA8888, CELL_GCM_TEXTURE_A8R8G8B8, 4,
       CELL_GCM_TEXTURE_REMAP_FROM_B, CELL_GCM_TEXTURE_REMAP_FROM_A, CELL_GCM_TEXTURE_REMAP_FROM_R, CELL_GCM_TEXTURE_REMAP_FROM_G, SDL_FALSE },
-    { SDL_PIXELFORMAT_RGBX8888, CELL_GCM_TEXTURE_A8R8G8B8, 4,
-      CELL_GCM_TEXTURE_REMAP_FROM_B, CELL_GCM_TEXTURE_REMAP_FROM_A, CELL_GCM_TEXTURE_REMAP_FROM_R, CELL_GCM_TEXTURE_REMAP_FROM_G, SDL_TRUE },
     /* B, G, R, A in memory */
     { SDL_PIXELFORMAT_BGRA8888, CELL_GCM_TEXTURE_A8R8G8B8, 4,
       CELL_GCM_TEXTURE_REMAP_FROM_B, CELL_GCM_TEXTURE_REMAP_FROM_G, CELL_GCM_TEXTURE_REMAP_FROM_R, CELL_GCM_TEXTURE_REMAP_FROM_A, SDL_FALSE },
-    { SDL_PIXELFORMAT_BGRX8888, CELL_GCM_TEXTURE_A8R8G8B8, 4,
-      CELL_GCM_TEXTURE_REMAP_FROM_B, CELL_GCM_TEXTURE_REMAP_FROM_G, CELL_GCM_TEXTURE_REMAP_FROM_R, CELL_GCM_TEXTURE_REMAP_FROM_A, SDL_TRUE },
     { SDL_PIXELFORMAT_RGB565, CELL_GCM_TEXTURE_R5G6B5, 2, PS3_ARGB, SDL_TRUE },
     { SDL_PIXELFORMAT_ARGB1555, CELL_GCM_TEXTURE_A1R5G5B5, 2, PS3_ARGB, SDL_FALSE },
     { SDL_PIXELFORMAT_RGB555, CELL_GCM_TEXTURE_A1R5G5B5, 2, PS3_ARGB, SDL_TRUE },
-    { SDL_PIXELFORMAT_ARGB4444, CELL_GCM_TEXTURE_A4R4G4B4, 2, PS3_ARGB, SDL_FALSE },
-    { SDL_PIXELFORMAT_RGB444, CELL_GCM_TEXTURE_A4R4G4B4, 2, PS3_ARGB, SDL_TRUE }
+    { SDL_PIXELFORMAT_ARGB4444, CELL_GCM_TEXTURE_A4R4G4B4, 2, PS3_ARGB, SDL_FALSE }
 };
 
 static const PS3_TextureFormat *PS3_GetTextureFormat(Uint32 format)
@@ -218,6 +224,79 @@ static const PS3_TextureFormat *PS3_GetTextureFormat(Uint32 format)
     return NULL;
 }
 
+/* YUV formats. A plane is 1 << x_shift pixels wide and 1 << y_shift pixels
+   high per unit, of unit_bytes each; a view is a texture reading a plane,
+   1 << x_shift pixels per texel. The RSX reads the byte of 8 bit texels as
+   B, and the bytes of 16 bit texels as G and B. */
+#define PS3_MAX_PLANES 3
+
+typedef struct
+{
+    Uint8 x_shift, y_shift, unit_bytes;
+} PS3_YUVPlane;
+
+typedef struct
+{
+    Uint8 plane, gcm_format, x_shift;
+    Uint8 from_x, from_y; /* where the first two channels the shader reads come from */
+} PS3_YUVView;
+
+typedef struct
+{
+    Uint32 format;
+    int num_planes;
+    PS3_YUVPlane planes[PS3_MAX_PLANES];
+    int num_views;
+    PS3_YUVView views[PS3_MAX_PLANES];
+} PS3_YUVFormat;
+
+#define PS3_BYTE   CELL_GCM_TEXTURE_REMAP_FROM_B /* of 8 bit texels */
+#define PS3_BYTE0  CELL_GCM_TEXTURE_REMAP_FROM_G /* of 16 bit texels */
+#define PS3_BYTE1  CELL_GCM_TEXTURE_REMAP_FROM_B
+#define PS3_Y_VIEW { 0, CELL_GCM_TEXTURE_B8, 0, PS3_BYTE, PS3_BYTE }
+#define PS3_PLANAR_420 { { 0, 0, 1 }, { 1, 1, 1 }, { 1, 1, 1 } }
+#define PS3_NV_420     { { 0, 0, 1 }, { 1, 1, 2 } }
+#define PS3_PACKED_422 { { 1, 0, 4 } }
+
+/* The planes are in the order SDL lays them out in */
+static const PS3_YUVFormat PS3_YUVFormats[] = {
+    { SDL_PIXELFORMAT_IYUV, 3, PS3_PLANAR_420, 3,
+      { PS3_Y_VIEW, { 1, CELL_GCM_TEXTURE_B8, 1, PS3_BYTE, PS3_BYTE }, { 2, CELL_GCM_TEXTURE_B8, 1, PS3_BYTE, PS3_BYTE } } },
+    { SDL_PIXELFORMAT_YV12, 3, PS3_PLANAR_420, 3,
+      { PS3_Y_VIEW, { 2, CELL_GCM_TEXTURE_B8, 1, PS3_BYTE, PS3_BYTE }, { 1, CELL_GCM_TEXTURE_B8, 1, PS3_BYTE, PS3_BYTE } } },
+    { SDL_PIXELFORMAT_NV12, 2, PS3_NV_420, 2,
+      { PS3_Y_VIEW, { 1, CELL_GCM_TEXTURE_G8B8, 1, PS3_BYTE0, PS3_BYTE1 } } },
+    { SDL_PIXELFORMAT_NV21, 2, PS3_NV_420, 2,
+      { PS3_Y_VIEW, { 1, CELL_GCM_TEXTURE_G8B8, 1, PS3_BYTE1, PS3_BYTE0 } } },
+    /* Y0 U Y1 V */
+    { SDL_PIXELFORMAT_YUY2, 1, PS3_PACKED_422, 2,
+      { { 0, CELL_GCM_TEXTURE_G8B8, 0, PS3_BYTE0, PS3_BYTE0 },
+        { 0, CELL_GCM_TEXTURE_A8R8G8B8, 1, CELL_GCM_TEXTURE_REMAP_FROM_R, CELL_GCM_TEXTURE_REMAP_FROM_B } } },
+    /* U Y0 V Y1 */
+    { SDL_PIXELFORMAT_UYVY, 1, PS3_PACKED_422, 2,
+      { { 0, CELL_GCM_TEXTURE_G8B8, 0, PS3_BYTE1, PS3_BYTE1 },
+        { 0, CELL_GCM_TEXTURE_A8R8G8B8, 1, CELL_GCM_TEXTURE_REMAP_FROM_A, CELL_GCM_TEXTURE_REMAP_FROM_G } } }
+};
+
+static const PS3_YUVFormat *PS3_GetYUVFormat(Uint32 format)
+{
+    int i;
+
+    for (i = 0; i < (int)SDL_arraysize(PS3_YUVFormats); ++i) {
+        if (PS3_YUVFormats[i].format == format) {
+            return &PS3_YUVFormats[i];
+        }
+    }
+    return NULL;
+}
+
+/* Where a plane of a YUV texture is */
+typedef struct
+{
+    Uint32 offset; /* from the start of the texture's memory */
+    Uint32 pitch;
+} PS3_PlaneData;
+
 typedef struct
 {
     void *pixels;   /* in RSX local memory, or main memory if that's full */
@@ -228,7 +307,11 @@ typedef struct
     Uint32 bytes_per_pixel;
     Uint32 storage_format; /* ARGB8888 or RGB888 for render targets, else the texture's */
     CellGcmTexture gcm;
-    void *staging;  /* main memory buffer for locking, allocated on first lock */
+    const PS3_YUVFormat *yuv; /* NULL for RGB textures */
+    PS3_PlaneData planes[PS3_MAX_PLANES];
+    CellGcmTexture views[PS3_MAX_PLANES];
+    void *staging;  /* main memory buffer for locking, allocated on first lock; for
+                       YUV textures it's ordinary memory in SDL's layout */
     Uint32 staging_offset;
     Uint32 staging_fence; /* the RSX is done reading the staging buffer after this fence */
     SDL_Rect locked_rect;
@@ -850,13 +933,104 @@ static void PS3_CopyRows(PS3_RenderData *data, Uint8 *dst, Uint32 dst_pitch,
 
 /* Textures */
 
+static Uint32 PS3_GetRemap(Uint8 from_a, Uint8 from_r, Uint8 from_g, Uint8 from_b, SDL_bool opaque)
+{
+    return (CELL_GCM_TEXTURE_REMAP_REMAP << 14) |
+           (CELL_GCM_TEXTURE_REMAP_REMAP << 12) |
+           (CELL_GCM_TEXTURE_REMAP_REMAP << 10) |
+           ((opaque ? CELL_GCM_TEXTURE_REMAP_ONE : CELL_GCM_TEXTURE_REMAP_REMAP) << 8) |
+           ((Uint32)from_b << 6) | ((Uint32)from_g << 4) | ((Uint32)from_r << 2) | (Uint32)from_a;
+}
+
+static void PS3_SetupGcmTexture(CellGcmTexture *gcm, Uint8 gcm_format, Uint32 remap, int w, int h,
+                                Uint8 location, Uint32 pitch, Uint32 offset)
+{
+    gcm->format = gcm_format | CELL_GCM_TEXTURE_LN | CELL_GCM_TEXTURE_NR;
+    gcm->mipmap = 1;
+    gcm->dimension = CELL_GCM_TEXTURE_DIMENSION_2;
+    gcm->cubemap = CELL_GCM_FALSE;
+    gcm->remap = remap;
+    gcm->width = (Uint16)w;
+    gcm->height = (Uint16)h;
+    gcm->depth = 1;
+    gcm->location = location;
+    gcm->pitch = pitch;
+    gcm->offset = offset;
+}
+
+/* The units of a plane covering 'count' pixels from 'start' */
+static void PS3_GetPlaneUnits(int start, int count, int shift, int *first, int *units)
+{
+    *first = start >> shift;
+    *units = ((start + count + (1 << shift) - 1) >> shift) - *first;
+}
+
+static int PS3_CreateYUVTexture(PS3_RenderData *data, SDL_Texture *texture, const PS3_YUVFormat *yuv)
+{
+    PS3_TextureData *texdata;
+    Uint32 size = 0;
+    int i, first, units, rows;
+
+    texdata = (PS3_TextureData *)SDL_calloc(1, sizeof(*texdata));
+    if (!texdata) {
+        return SDL_OutOfMemory();
+    }
+    texdata->yuv = yuv;
+    texdata->tile = PS3_NO_TILE;
+    texdata->storage_format = texture->format;
+
+    for (i = 0; i < yuv->num_planes; ++i) {
+        const PS3_YUVPlane *plane = &yuv->planes[i];
+        PS3_GetPlaneUnits(0, texture->w, plane->x_shift, &first, &units);
+        PS3_GetPlaneUnits(0, texture->h, plane->y_shift, &first, &rows);
+        size = (size + PS3_TEXTURE_ALIGN - 1) & ~(PS3_TEXTURE_ALIGN - 1);
+        texdata->planes[i].offset = size;
+        texdata->planes[i].pitch = ((Uint32)units * plane->unit_bytes + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+        size += texdata->planes[i].pitch * (Uint32)rows;
+    }
+
+    texdata->location = CELL_GCM_LOCATION_LOCAL;
+    texdata->pixels = rsxMemalign(PS3_TEXTURE_ALIGN, size);
+    if (!texdata->pixels) {
+        texdata->pixels = PS3_AllocIOMemory(data, size);
+        texdata->location = CELL_GCM_LOCATION_MAIN;
+        if (!texdata->pixels) {
+            SDL_free(texdata);
+            return SDL_SetError("Out of memory for a %dx%d texture", texture->w, texture->h);
+        }
+    }
+    if (cellGcmAddressToOffset(texdata->pixels, &texdata->offset) != CELL_OK) {
+        PS3_FreeMemoryNow(data, texdata->pixels, texdata->location == CELL_GCM_LOCATION_LOCAL, PS3_NO_TILE);
+        SDL_free(texdata);
+        return SDL_SetError("cellGcmAddressToOffset() failed");
+    }
+
+    for (i = 0; i < yuv->num_views; ++i) {
+        const PS3_YUVView *view = &yuv->views[i];
+        const PS3_PlaneData *plane = &texdata->planes[view->plane];
+        int w, h;
+        PS3_GetPlaneUnits(0, texture->w, view->x_shift, &first, &w);
+        PS3_GetPlaneUnits(0, texture->h, yuv->planes[view->plane].y_shift, &first, &h);
+        PS3_SetupGcmTexture(&texdata->views[i], view->gcm_format,
+                            PS3_GetRemap(CELL_GCM_TEXTURE_REMAP_FROM_A, view->from_x, view->from_y, view->from_x, SDL_TRUE),
+                            w, h, texdata->location, plane->pitch, texdata->offset + plane->offset);
+    }
+
+    texture->driverdata = texdata;
+    return 0;
+}
+
 static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
     const PS3_TextureFormat *format = PS3_GetTextureFormat(texture->format);
+    const PS3_YUVFormat *yuv = PS3_GetYUVFormat(texture->format);
     PS3_TextureData *texdata;
     Uint32 row_bytes;
 
+    if (yuv) {
+        return PS3_CreateYUVTexture(data, texture, yuv); /* SDL never makes them render targets */
+    }
     if (!format) {
         return SDL_SetError("Unsupported texture format");
     }
@@ -898,26 +1072,11 @@ static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         return SDL_SetError("cellGcmAddressToOffset() failed");
     }
 
-    texdata->gcm.format = format->gcm_format | CELL_GCM_TEXTURE_LN | CELL_GCM_TEXTURE_NR;
-    texdata->gcm.mipmap = 1;
-    texdata->gcm.dimension = CELL_GCM_TEXTURE_DIMENSION_2;
-    texdata->gcm.cubemap = CELL_GCM_FALSE;
     /* Each output channel comes from the channel the format keeps it in, and
        alpha is always one in textures without alpha */
-    texdata->gcm.remap = (CELL_GCM_TEXTURE_REMAP_REMAP << 14) |
-                         (CELL_GCM_TEXTURE_REMAP_REMAP << 12) |
-                         (CELL_GCM_TEXTURE_REMAP_REMAP << 10) |
-                         ((format->opaque ? CELL_GCM_TEXTURE_REMAP_ONE : CELL_GCM_TEXTURE_REMAP_REMAP) << 8) |
-                         ((Uint32)format->from_b << 6) |
-                         ((Uint32)format->from_g << 4) |
-                         ((Uint32)format->from_r << 2) |
-                         (Uint32)format->from_a;
-    texdata->gcm.width = (Uint16)texture->w;
-    texdata->gcm.height = (Uint16)texture->h;
-    texdata->gcm.depth = 1;
-    texdata->gcm.location = texdata->location;
-    texdata->gcm.pitch = texdata->pitch;
-    texdata->gcm.offset = texdata->offset;
+    PS3_SetupGcmTexture(&texdata->gcm, format->gcm_format,
+                        PS3_GetRemap(format->from_a, format->from_r, format->from_g, format->from_b, format->opaque),
+                        texture->w, texture->h, texdata->location, texdata->pitch, texdata->offset);
 
     texture->driverdata = texdata;
     return 0;
@@ -938,6 +1097,114 @@ static void PS3_QueueTextureUpload(PS3_RenderData *data, PS3_TextureData *texdat
     data->need_barrier = SDL_TRUE;
 }
 
+/* Updates the planes of a YUV texture covering 'rect'; src[i] points at the
+   first unit of plane i to copy */
+static int PS3_UpdateYUVPlanes(PS3_RenderData *data, PS3_TextureData *texdata, const SDL_Rect *rect,
+                               const Uint8 *const src[], const int src_pitch[])
+{
+    int i;
+
+    for (i = 0; i < texdata->yuv->num_planes; ++i) {
+        const PS3_YUVPlane *plane = &texdata->yuv->planes[i];
+        const PS3_PlaneData *plane_data = &texdata->planes[i];
+        const Uint8 *src_row = src[i];
+        int x, units, y, rows, done = 0;
+        Uint32 row_bytes, stream_pitch;
+        int max_rows;
+
+        PS3_GetPlaneUnits(rect->x, rect->w, plane->x_shift, &x, &units);
+        PS3_GetPlaneUnits(rect->y, rect->h, plane->y_shift, &y, &rows);
+        row_bytes = (Uint32)units * plane->unit_bytes;
+        stream_pitch = (row_bytes + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
+        max_rows = SDL_max(1, (PS3_STREAM_SIZE / 4) / (int)stream_pitch);
+
+        /* Large updates go in bands that fit in the streaming buffer */
+        while (done < rows) {
+            const int band = SDL_min(rows - done, max_rows);
+            Uint32 offset;
+            Uint8 *dst = (Uint8 *)PS3_AllocStream(data, stream_pitch * (Uint32)band, &offset);
+
+            if (!dst) {
+                return SDL_SetError("Texture update too large");
+            }
+            PS3_CopyRows(data, dst, stream_pitch, src_row, src_pitch[i], row_bytes, band);
+            src_row += (ptrdiff_t)src_pitch[i] * band;
+
+            /* The RSX may still be drawing with the old pixels */
+            if (data->drawn_since_barrier) {
+                PS3_Barrier(data);
+            }
+            cellGcmSetTransferData(data->context,
+                                   texdata->location == CELL_GCM_LOCATION_LOCAL ? CELL_GCM_TRANSFER_MAIN_TO_LOCAL : CELL_GCM_TRANSFER_MAIN_TO_MAIN,
+                                   texdata->offset + plane_data->offset + (Uint32)(y + done) * plane_data->pitch + (Uint32)x * plane->unit_bytes,
+                                   plane_data->pitch, offset, stream_pitch, row_bytes, (Uint32)band);
+            data->need_barrier = SDL_TRUE;
+            done += band;
+        }
+    }
+    return 0;
+}
+
+/* Updates a YUV texture from planes laid out one after the other, the way
+   SDL_UpdateTexture() takes them: the first with 'pitch' bytes per row, the
+   others with half as many units per row */
+static int PS3_UpdateYUVTexture(PS3_RenderData *data, PS3_TextureData *texdata, const SDL_Rect *rect,
+                                const void *pixels, int pitch)
+{
+    const Uint8 *src[PS3_MAX_PLANES];
+    int src_pitch[PS3_MAX_PLANES];
+    int i, first, rows;
+
+    src[0] = (const Uint8 *)pixels;
+    src_pitch[0] = pitch;
+    for (i = 1; i < texdata->yuv->num_planes; ++i) {
+        const PS3_YUVPlane *prev = &texdata->yuv->planes[i - 1];
+        PS3_GetPlaneUnits(0, rect->h, prev->y_shift, &first, &rows);
+        src[i] = src[i - 1] + (ptrdiff_t)src_pitch[i - 1] * rows;
+        src_pitch[i] = texdata->yuv->planes[i].unit_bytes * ((pitch + 1) / 2);
+    }
+    return PS3_UpdateYUVPlanes(data, texdata, rect, src, src_pitch);
+}
+
+static int PS3_UpdateTextureYUV(SDL_Renderer *renderer, SDL_Texture *texture, const SDL_Rect *rect,
+                                const Uint8 *Yplane, int Ypitch, const Uint8 *Uplane, int Upitch,
+                                const Uint8 *Vplane, int Vpitch)
+{
+    PS3_TextureData *texdata = (PS3_TextureData *)texture->driverdata;
+    const Uint8 *src[PS3_MAX_PLANES];
+    int src_pitch[PS3_MAX_PLANES];
+
+    /* The planes in SDL's order: YV12 has V first */
+    src[0] = Yplane;
+    src_pitch[0] = Ypitch;
+    if (texture->format == SDL_PIXELFORMAT_YV12) {
+        src[1] = Vplane;
+        src_pitch[1] = Vpitch;
+        src[2] = Uplane;
+        src_pitch[2] = Upitch;
+    } else {
+        src[1] = Uplane;
+        src_pitch[1] = Upitch;
+        src[2] = Vplane;
+        src_pitch[2] = Vpitch;
+    }
+    return PS3_UpdateYUVPlanes((PS3_RenderData *)renderer->driverdata, texdata, rect, src, src_pitch);
+}
+
+static int PS3_UpdateTextureNV(SDL_Renderer *renderer, SDL_Texture *texture, const SDL_Rect *rect,
+                               const Uint8 *Yplane, int Ypitch, const Uint8 *UVplane, int UVpitch)
+{
+    PS3_TextureData *texdata = (PS3_TextureData *)texture->driverdata;
+    const Uint8 *src[PS3_MAX_PLANES];
+    int src_pitch[PS3_MAX_PLANES];
+
+    src[0] = Yplane;
+    src_pitch[0] = Ypitch;
+    src[1] = UVplane;
+    src_pitch[1] = UVpitch;
+    return PS3_UpdateYUVPlanes((PS3_RenderData *)renderer->driverdata, texdata, rect, src, src_pitch);
+}
+
 static int PS3_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
                              const SDL_Rect *rect, const void *pixels, int pitch)
 {
@@ -949,6 +1216,10 @@ static int PS3_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
     const Uint32 stream_pitch = (length + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
     const int max_rows = SDL_max(1, (PS3_STREAM_SIZE / 4) / (int)stream_pitch);
     int y = 0;
+
+    if (texdata->yuv) {
+        return PS3_UpdateYUVTexture(data, texdata, rect, pixels, pitch);
+    }
 
     /* Large updates go in bands that fit in the streaming buffer */
     while (y < rect->h) {
@@ -981,6 +1252,22 @@ static int PS3_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
     PS3_TextureData *texdata = (PS3_TextureData *)texture->driverdata;
 
+    if (texdata->yuv) {
+        /* SDL's layout, with no padding, copied on unlock like an update */
+        const int yuv_pitch = texture->w * SDL_BYTESPERPIXEL(texture->format);
+        if (!texdata->staging) {
+            const size_t size = (size_t)yuv_pitch * texture->h + 2 * (size_t)((yuv_pitch + 1) / 2) * ((texture->h + 1) / 2);
+            texdata->staging = SDL_calloc(1, size);
+            if (!texdata->staging) {
+                return SDL_OutOfMemory();
+            }
+        }
+        texdata->locked_rect = *rect;
+        *pixels = (Uint8 *)texdata->staging + rect->y * yuv_pitch + rect->x * SDL_BYTESPERPIXEL(texture->format);
+        *pitch = yuv_pitch;
+        return 0;
+    }
+
     if (!texdata->staging) {
         texdata->staging = PS3_AllocIOMemory(data, texdata->pitch * (Uint32)texture->h);
         if (!texdata->staging) {
@@ -1009,6 +1296,16 @@ static void PS3_UnlockTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     const SDL_Rect *rect = &texdata->locked_rect;
 
     if (rect->w <= 0 || rect->h <= 0) {
+        return;
+    }
+    if (texdata->yuv) {
+        /* The planes come one after the other, so the whole texture is updated */
+        SDL_Rect all;
+        all.x = 0;
+        all.y = 0;
+        all.w = texture->w;
+        all.h = texture->h;
+        PS3_UpdateYUVTexture(data, texdata, &all, texdata->staging, texture->w * SDL_BYTESPERPIXEL(texture->format));
         return;
     }
     PS3_QueueTextureUpload(data, texdata, rect->x, rect->y, rect->w, rect->h,
@@ -1059,7 +1356,11 @@ static void PS3_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         PS3_FreeMemoryLater(data, texdata->pixels, texdata->location == CELL_GCM_LOCATION_LOCAL);
     }
     if (texdata->staging) {
-        PS3_FreeMemoryLater(data, texdata->staging, SDL_FALSE);
+        if (texdata->yuv) {
+            SDL_free(texdata->staging);
+        } else {
+            PS3_FreeMemoryLater(data, texdata->staging, SDL_FALSE);
+        }
     }
     SDL_free(texdata);
     texture->driverdata = NULL;
@@ -1488,21 +1789,33 @@ static void PS3_SetBlendMode(PS3_RenderData *data, SDL_BlendMode blend)
     data->drawstate.blend_valid = SDL_TRUE;
 }
 
+static void PS3_SetTextureUnit(PS3_RenderData *data, Uint8 unit, const CellGcmTexture *gcm, Uint8 filter)
+{
+    cellGcmSetTexture(data->context, unit, gcm);
+    cellGcmSetTextureControl(data->context, unit, CELL_GCM_TRUE, 0, 12 << 8, CELL_GCM_TEXTURE_MAX_ANISO_1);
+    cellGcmSetTextureAddress(data->context, unit, CELL_GCM_TEXTURE_CLAMP_TO_EDGE, CELL_GCM_TEXTURE_CLAMP_TO_EDGE,
+                             CELL_GCM_TEXTURE_CLAMP_TO_EDGE, CELL_GCM_TEXTURE_UNSIGNED_REMAP_NORMAL,
+                             CELL_GCM_TEXTURE_ZFUNC_NEVER, 0);
+    cellGcmSetTextureFilter(data->context, unit, 0, filter, filter, CELL_GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+}
+
 static void PS3_BindTexture(PS3_RenderData *data, SDL_Texture *texture)
 {
     const PS3_TextureData *texdata = (const PS3_TextureData *)texture->driverdata;
     Uint8 filter;
+    int i;
 
     if (data->drawstate.texture == texture && data->drawstate.scale_mode == texture->scaleMode) {
         return;
     }
     filter = (texture->scaleMode == SDL_ScaleModeNearest) ? CELL_GCM_TEXTURE_NEAREST : CELL_GCM_TEXTURE_LINEAR;
-    cellGcmSetTexture(data->context, 0, &texdata->gcm);
-    cellGcmSetTextureControl(data->context, 0, CELL_GCM_TRUE, 0, 12 << 8, CELL_GCM_TEXTURE_MAX_ANISO_1);
-    cellGcmSetTextureAddress(data->context, 0, CELL_GCM_TEXTURE_CLAMP_TO_EDGE, CELL_GCM_TEXTURE_CLAMP_TO_EDGE,
-                             CELL_GCM_TEXTURE_CLAMP_TO_EDGE, CELL_GCM_TEXTURE_UNSIGNED_REMAP_NORMAL,
-                             CELL_GCM_TEXTURE_ZFUNC_NEVER, 0);
-    cellGcmSetTextureFilter(data->context, 0, 0, filter, filter, CELL_GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+    if (texdata->yuv) {
+        for (i = 0; i < texdata->yuv->num_views; ++i) {
+            PS3_SetTextureUnit(data, (Uint8)i, &texdata->views[i], filter);
+        }
+    } else {
+        PS3_SetTextureUnit(data, 0, &texdata->gcm, filter);
+    }
     data->drawstate.texture = texture;
     data->drawstate.scale_mode = texture->scaleMode;
 }
@@ -1553,7 +1866,7 @@ static SDL_bool PS3_SetDrawState(PS3_RenderData *data, const SDL_RenderCommand *
         cellGcmSetFragmentProgram(data->context, data->fragment_programs[shader], data->fragment_offsets[shader]);
         data->drawstate.shader = shader;
     }
-    if (shader == PS3_SHADER_TEXTURE) {
+    if (shader != PS3_SHADER_SOLID) {
         PS3_BindTexture(data, cmd->data.draw.texture);
     }
 
@@ -1589,6 +1902,22 @@ static void PS3_Clear(PS3_RenderData *data, const SDL_RenderCommand *cmd)
 static void PS3_Draw(PS3_RenderData *data, Uint8 primitive, size_t first, size_t count)
 {
     cellGcmSetDrawArrays(data->context, primitive, (Uint32)(first / sizeof(PS3_Vertex)), (Uint32)count);
+}
+
+static PS3_Shader PS3_GetShader(const SDL_RenderCommand *cmd)
+{
+    SDL_Texture *texture = cmd->data.draw.texture;
+    const PS3_TextureData *texdata;
+
+    if (!texture) {
+        return PS3_SHADER_SOLID;
+    }
+    texdata = (const PS3_TextureData *)texture->driverdata;
+    if (texdata->yuv) {
+        const int mode = (int)SDL_GetYUVConversionModeForResolution(texture->w, texture->h);
+        return (PS3_Shader)((texdata->yuv->num_views == 3 ? PS3_SHADER_YUV3_JPEG : PS3_SHADER_YUV2_JPEG) + mode);
+    }
+    return PS3_SHADER_TEXTURE;
 }
 
 /* The primitive a draw command's vertices make */
@@ -1692,8 +2021,7 @@ static int PS3_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, v
         {
             size_t count;
             SDL_RenderCommand *last = PS3_MergeCommands(cmd, &count);
-            const PS3_Shader shader = cmd->data.draw.texture ? PS3_SHADER_TEXTURE : PS3_SHADER_SOLID;
-            if (PS3_SetDrawState(data, cmd, shader)) {
+            if (PS3_SetDrawState(data, cmd, PS3_GetShader(cmd))) {
                 PS3_Draw(data, PS3_GetPrimitive(cmd), cmd->data.draw.first, count);
             }
             cmd = last;
@@ -1818,7 +2146,11 @@ static int PS3_SetVSync(SDL_Renderer *renderer, const int vsync)
 
 static int PS3_InitShaders(PS3_RenderData *data)
 {
-    static unsigned char *fragment_binaries[PS3_NUM_SHADERS] = { PS3_FS_Solid, PS3_FS_Texture };
+    static unsigned char *fragment_binaries[PS3_NUM_SHADERS] = {
+        PS3_FS_Solid, PS3_FS_Texture,
+        PS3_FS_YUV3_JPEG, PS3_FS_YUV3_BT601, PS3_FS_YUV3_BT709,
+        PS3_FS_YUV2_JPEG, PS3_FS_YUV2_BT601, PS3_FS_YUV2_BT709
+    };
     CGparameter param;
     Uint32 ucode_size;
     void *ucode;
@@ -2009,6 +2341,8 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
     renderer->SupportsBlendMode = PS3_SupportsBlendMode;
     renderer->CreateTexture = PS3_CreateTexture;
     renderer->UpdateTexture = PS3_UpdateTexture;
+    renderer->UpdateTextureYUV = PS3_UpdateTextureYUV;
+    renderer->UpdateTextureNV = PS3_UpdateTextureNV;
     renderer->LockTexture = PS3_LockTexture;
     renderer->UnlockTexture = PS3_UnlockTexture;
     renderer->SetTextureScaleMode = PS3_SetTextureScaleMode;
@@ -2052,13 +2386,14 @@ SDL_RenderDriver PS3_RenderDriver = {
     {
         "PS3",
         SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE,
-        13,
+        16, /* as many as SDL_RendererInfo has room for */
         { SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB888,
           SDL_PIXELFORMAT_ABGR8888, SDL_PIXELFORMAT_BGR888,
-          SDL_PIXELFORMAT_RGBA8888, SDL_PIXELFORMAT_RGBX8888,
-          SDL_PIXELFORMAT_BGRA8888, SDL_PIXELFORMAT_BGRX8888,
+          SDL_PIXELFORMAT_RGBA8888, SDL_PIXELFORMAT_BGRA8888,
           SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_ARGB1555, SDL_PIXELFORMAT_RGB555,
-          SDL_PIXELFORMAT_ARGB4444, SDL_PIXELFORMAT_RGB444 },
+          SDL_PIXELFORMAT_ARGB4444,
+          SDL_PIXELFORMAT_IYUV, SDL_PIXELFORMAT_YV12, SDL_PIXELFORMAT_NV12, SDL_PIXELFORMAT_NV21,
+          SDL_PIXELFORMAT_YUY2, SDL_PIXELFORMAT_UYVY },
         PS3_MAX_TEXTURE_SIZE,
         PS3_MAX_TEXTURE_SIZE
     }
