@@ -6,7 +6,9 @@
   a new texture from the surface every frame, SDL_UpdateTexture() on one
   texture, and locking a streaming texture. Each phase of a frame is timed
   separately, and full screen and partial texture updates are checked by
-  reading the screen back. Needs no input and quits when done; results go to
+  reading the screen back. Then full screen updates are timed and checked
+  in each common texture format: opaque, blended, and as a render target.
+  Wrong pixel counts are listed in that order. Needs no input and quits when done; results go to
   the log. An optional argument sets SDL_HINT_PS3_RENDER_SPUS.
 
   This software is provided 'as-is', without any express or implied warranty.
@@ -199,6 +201,171 @@ static void CheckUpdates(SDL_Renderer *renderer, SDL_Surface *surface)
     SDL_FreeSurface(readback);
 }
 
+static const Uint32 formats[] = {
+    SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB888, SDL_PIXELFORMAT_ABGR8888, SDL_PIXELFORMAT_BGR888,
+    SDL_PIXELFORMAT_RGBA8888, SDL_PIXELFORMAT_RGBX8888, SDL_PIXELFORMAT_BGRA8888, SDL_PIXELFORMAT_BGRX8888,
+    SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_ARGB1555, SDL_PIXELFORMAT_RGB555, SDL_PIXELFORMAT_ARGB4444,
+    SDL_PIXELFORMAT_RGB444
+};
+
+#define FORMAT_FRAMES 60
+
+/* Draws 'texture' over black and counts the pixels that differ from 'expected' by more than 'allowed' */
+static int CountWrong(SDL_Renderer *renderer, SDL_Texture *texture, SDL_Surface *expected, SDL_Surface *readback,
+                      int allowed, int *max_diff)
+{
+    int x, y, wrong = 0;
+
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_RenderCopy(renderer, texture, NULL, NULL);
+    SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, readback->pixels, readback->pitch);
+    SDL_RenderPresent(renderer);
+
+    *max_diff = 0;
+    for (y = 0; y < expected->h; ++y) {
+        const Uint32 *a = (const Uint32 *)((const Uint8 *)expected->pixels + y * expected->pitch);
+        const Uint32 *b = (const Uint32 *)((const Uint8 *)readback->pixels + y * readback->pitch);
+        for (x = 0; x < expected->w; ++x) {
+            int c, diff = 0;
+            for (c = 0; c < 24; c += 8) {
+                const int d = SDL_abs((int)((a[x] >> c) & 0xFF) - (int)((b[x] >> c) & 0xFF));
+                diff = SDL_max(diff, d);
+            }
+            *max_diff = SDL_max(*max_diff, diff);
+            if (diff > allowed) {
+                ++wrong;
+            }
+        }
+    }
+    return wrong;
+}
+
+/* What blending 'surface' over black gives, worked out in software */
+static SDL_Surface *BlendOverBlack(SDL_Surface *surface)
+{
+    SDL_Surface *result = SDL_CreateRGBSurfaceWithFormat(0, surface->w, surface->h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (result) {
+        SDL_FillRect(result, NULL, SDL_MapRGBA(result->format, 0, 0, 0, 255));
+        SDL_SetSurfaceBlendMode(surface, SDL_BLENDMODE_BLEND);
+        SDL_BlitSurface(surface, NULL, result, NULL);
+        SDL_SetSurfaceBlendMode(surface, SDL_BLENDMODE_NONE);
+    }
+    return result;
+}
+
+/* Times full screen updates in one format, then checks what's shown */
+static void RunFormat(SDL_Renderer *renderer, int w, int h, Uint32 format)
+{
+    SDL_Surface *surface, *expected, *readback;
+    SDL_Texture *texture;
+    Uint64 update_ticks = 0, lock_ticks = 0, t;
+    int frame, x, y, wrong = 0, max_diff = 0;
+    int alpha_wrong = 0, alpha_diff = 0, target_wrong = -1, target_diff = 0;
+
+    surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, format);
+    readback = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!surface || !readback) {
+        SDL_Log("BENCH format %s: %s", SDL_GetPixelFormatName(format), SDL_GetError());
+        return;
+    }
+    /* Opaque, so blending doesn't matter */
+    for (y = 0; y < h; ++y) {
+        for (x = 0; x < w; ++x) {
+            const Uint32 v = (Uint32)(x * 2654435761u) ^ (Uint32)(y * 40503u);
+            const Uint32 pixel = SDL_MapRGBA(surface->format, (Uint8)v, (Uint8)(v >> 8), (Uint8)(v >> 16), 255);
+            Uint8 *p = (Uint8 *)surface->pixels + y * surface->pitch + x * surface->format->BytesPerPixel;
+            if (surface->format->BytesPerPixel == 2) {
+                *(Uint16 *)p = (Uint16)pixel;
+            } else {
+                *(Uint32 *)p = pixel;
+            }
+        }
+    }
+    expected = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ARGB8888, 0);
+
+    /* SDL_UpdateTexture */
+    texture = SDL_CreateTexture(renderer, format, SDL_TEXTUREACCESS_STATIC, w, h);
+    if (!texture || !expected) {
+        SDL_Log("BENCH format %s: %s", SDL_GetPixelFormatName(format), SDL_GetError());
+        return;
+    }
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+    for (frame = 0; frame < FORMAT_FRAMES; ++frame) {
+        t = Now();
+        SDL_UpdateTexture(texture, NULL, surface->pixels, surface->pitch);
+        update_ticks += Now() - t;
+        SDL_RenderCopy(renderer, texture, NULL, NULL);
+        SDL_RenderPresent(renderer);
+    }
+    wrong = CountWrong(renderer, texture, expected, readback, 2, &max_diff);
+
+    /* Alpha, blended over black */
+    if (SDL_ISPIXELFORMAT_ALPHA(format)) {
+        SDL_Surface *blended;
+        for (y = 0; y < h; ++y) {
+            for (x = 0; x < w; ++x) {
+                const Uint32 v = (Uint32)(x * 2654435761u) ^ (Uint32)(y * 40503u);
+                const Uint32 pixel = SDL_MapRGBA(surface->format, (Uint8)v, (Uint8)(v >> 8), (Uint8)(v >> 16), (Uint8)(v >> 24));
+                Uint8 *p = (Uint8 *)surface->pixels + y * surface->pitch + x * surface->format->BytesPerPixel;
+                if (surface->format->BytesPerPixel == 2) {
+                    *(Uint16 *)p = (Uint16)pixel;
+                } else {
+                    *(Uint32 *)p = pixel;
+                }
+            }
+        }
+        blended = BlendOverBlack(surface);
+        SDL_UpdateTexture(texture, NULL, surface->pixels, surface->pitch);
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+        alpha_wrong = blended ? CountWrong(renderer, texture, blended, readback, 3, &alpha_diff) : -1;
+        SDL_FreeSurface(blended);
+    }
+    SDL_DestroyTexture(texture);
+
+    /* A render target in this format, given its pixels by an update */
+    texture = SDL_CreateTexture(renderer, format, SDL_TEXTUREACCESS_TARGET, w, h);
+    if (texture) {
+        SDL_Surface *opaque = SDL_ConvertSurfaceFormat(expected, format, 0);
+        if (opaque) {
+            SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+            SDL_UpdateTexture(texture, NULL, opaque->pixels, opaque->pitch);
+            target_wrong = CountWrong(renderer, texture, expected, readback, 2, &target_diff);
+            SDL_FreeSurface(opaque);
+        }
+        SDL_DestroyTexture(texture);
+    }
+
+    /* SDL_LockTexture, filled row by row */
+    texture = SDL_CreateTexture(renderer, format, SDL_TEXTUREACCESS_STREAMING, w, h);
+    if (texture) {
+        for (frame = 0; frame < FORMAT_FRAMES; ++frame) {
+            void *pixels;
+            int pitch;
+            t = Now();
+            if (SDL_LockTexture(texture, NULL, &pixels, &pitch) == 0) {
+                for (y = 0; y < h; ++y) {
+                    SDL_memcpy((Uint8 *)pixels + y * pitch, (Uint8 *)surface->pixels + y * surface->pitch,
+                               (size_t)w * surface->format->BytesPerPixel);
+                }
+                SDL_UnlockTexture(texture);
+            }
+            lock_ticks += Now() - t;
+            SDL_RenderCopy(renderer, texture, NULL, NULL);
+            SDL_RenderPresent(renderer);
+        }
+        SDL_DestroyTexture(texture);
+    }
+
+    SDL_Log("BENCH format %-24s update %6.2f ms, lock %6.2f ms, %s (wrong pixels %d/%d/%d, max diff %d/%d/%d)",
+            SDL_GetPixelFormatName(format) + 16, Ms(update_ticks) / FORMAT_FRAMES, Ms(lock_ticks) / FORMAT_FRAMES,
+            (wrong || alpha_wrong || target_wrong) ? "FAILED" : "ok",
+            wrong, alpha_wrong, target_wrong, max_diff, alpha_diff, target_diff);
+    SDL_FreeSurface(expected);
+    SDL_FreeSurface(readback);
+    SDL_FreeSurface(surface);
+}
+
 /* Frames per second presenting cleared frames, with vsync on or off */
 static void RunVSync(SDL_Renderer *renderer, int vsync)
 {
@@ -223,7 +390,7 @@ int main(int argc, char *argv[])
     SDL_Window *window;
     SDL_Renderer *renderer;
     SDL_Surface *surface, *sprite;
-    int w, h;
+    int w, h, i;
 
     if (argc > 1) {
         SDL_SetHint(SDL_HINT_PS3_RENDER_SPUS, argv[1]);
@@ -260,6 +427,9 @@ int main(int argc, char *argv[])
     RunVSync(renderer, 0);
     RunVSync(renderer, 1);
     CheckUpdates(renderer, surface);
+    for (i = 0; i < (int)SDL_arraysize(formats); ++i) {
+        RunFormat(renderer, w, h, formats[i]);
+    }
     SDL_Log("BENCH done");
 
     SDL_FreeSurface(sprite);
