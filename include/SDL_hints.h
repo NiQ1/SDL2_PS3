@@ -2070,6 +2070,26 @@ extern "C" {
 #define SDL_HINT_PS2_DYNAMIC_VSYNC    "SDL_PS2_DYNAMIC_VSYNC"
 
 /**
+ * A variable controlling how many SPUs the PS3 renderer uses to copy texture
+ * updates
+ *
+ * SPUs copy large texture updates several times faster than the CPU, which
+ * helps games that update big textures every frame, like software rendered
+ * ports and video players. The renderer holds the SPUs from the first large
+ * update until it's destroyed, and each costs 256 KB of memory, so games
+ * that use the SPUs themselves can ask for fewer.
+ *
+ * This variable can be set to the following values:
+ *
+ * - "0": The CPU copies texture updates
+ * - "1" to "6": The number of SPUs to use; more than 2 adds no speed
+ *
+ * By default this variable is "2". It's read when the renderer is created.
+ * If the SPUs can't be used, the CPU copies texture updates.
+ */
+#define SDL_HINT_PS3_RENDER_SPUS    "SDL_PS3_RENDER_SPUS"
+
+/**
  * A variable to control whether the return key on the soft keyboard should
  * hide the soft keyboard on Android and iOS.
  *
