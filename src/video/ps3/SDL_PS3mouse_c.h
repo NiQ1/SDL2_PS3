@@ -27,4 +27,11 @@ extern void PS3_PumpMouse(_THIS);
 extern void PS3_InitMouse(_THIS);
 extern void PS3_QuitMouse(_THIS);
 
+/* Hide the cursor while the video output is reconfigured, which it must be */
+extern void PS3_SuspendCursor(void);
+extern void PS3_ResumeCursor(void);
+
+/* Put the cursor where the mouse is, after the window moved on the screen */
+extern void PS3_RefreshCursor(void);
+
 /* vi: set ts=4 sw=4 expandtab: */
