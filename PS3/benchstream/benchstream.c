@@ -11,7 +11,10 @@
   Wrong pixel counts are listed in that order. Last, YUV video textures are
   timed and checked against SDL's own conversion, at SD, 720p and 1080p, and
   with each conversion SDL_SetYUVConversionMode() can choose. Needs no input and quits when done; results go to
-  the log. An optional argument sets SDL_HINT_PS3_RENDER_SPUS.
+  the log. An argument NAME=VALUE sets the hint NAME, and any other sets
+  SDL_HINT_PS3_RENDER_SPUS. While SDL_UpdateTexture() streams, another
+  thread mixes audio like a game's audio callback and times each mix, to
+  show how long audio waits for SPUs busy with texture copies.
 
   This software is provided 'as-is', without any express or implied warranty.
   In no event will the authors be held liable for any damages arising from the
@@ -179,6 +182,34 @@ static void CheckUpdate(SDL_Renderer *renderer, SDL_Surface *surface, SDL_Surfac
             wrong ? "FAILED" : "ok", wrong);
 }
 
+/* An update from pixels on a thread's stack, which the PS3's SPUs can't
+   reach: it has to be copied some other way, not crash */
+typedef struct
+{
+    SDL_Renderer *renderer;
+    SDL_Surface *readback;
+} StackCheck;
+
+static int SDLCALL CheckStackUpdate(void *data)
+{
+    StackCheck *check = (StackCheck *)data;
+    Uint32 pixels[256 * 256];
+    SDL_Surface *surface;
+    SDL_Rect rect = { 0, 0, 256, 256 };
+    int i;
+
+    for (i = 0; i < 256 * 256; ++i) {
+        pixels[i] = (Uint32)i * 2654435761u;
+    }
+    surface = SDL_CreateRGBSurfaceWithFormatFrom(pixels, 256, 256, 32, 256 * 4, check->readback->format->format);
+    if (surface) {
+        SDL_Log("BENCH check update from the stack at %p:", (void *)pixels);
+        CheckUpdate(check->renderer, surface, check->readback, &rect);
+        SDL_FreeSurface(surface);
+    }
+    return 0;
+}
+
 static void CheckUpdates(SDL_Renderer *renderer, SDL_Surface *surface)
 {
     SDL_Surface *readback = SDL_CreateRGBSurfaceWithFormat(0, surface->w, surface->h, 32, surface->format->format);
@@ -200,6 +231,15 @@ static void CheckUpdates(SDL_Renderer *renderer, SDL_Surface *surface)
     CheckUpdate(renderer, surface, readback, &rect); /* aligned part of the rows */
     rect.x = 3; rect.y = 5; rect.w = surface->w - 10; rect.h = 300;
     CheckUpdate(renderer, surface, readback, &rect); /* unaligned, copied by the CPU */
+    {
+        StackCheck check;
+        SDL_Thread *thread;
+
+        check.renderer = renderer;
+        check.readback = readback;
+        thread = SDL_CreateThreadWithStackSize(CheckStackUpdate, "stack check", 1024 * 1024, &check);
+        SDL_WaitThread(thread, NULL);
+    }
     SDL_FreeSurface(readback);
 }
 
@@ -490,6 +530,63 @@ static void RunVSync(SDL_Renderer *renderer, int vsync)
     SDL_Log("BENCH clear and present, vsync %-3s      %5.1f fps", vsync ? "on" : "off", FRAMES * 1000.0 / Ms(Now() - start));
 }
 
+/* Mixes 4 KB of audio every 2 ms, like SDL_mixer in an audio callback on
+   SDL's audio thread, timing each mix */
+static SDL_atomic_t mixing;
+static int mixes, slow_mixes;
+static double mix_total_us, mix_worst_us;
+
+static int SDLCALL MixThread(void *data)
+{
+    Uint8 *dst = (Uint8 *)SDL_calloc(1, 4096);
+    Uint8 *src = (Uint8 *)SDL_malloc(4096);
+    int i;
+
+    (void)data;
+    if (!dst || !src) {
+        return 1;
+    }
+    SDL_SetThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL); /* like SDL's audio thread */
+    SDL_MixAudioFormat(dst, src, AUDIO_S16MSB, 4096, 96); /* starts the SPU task, untimed */
+    for (i = 0; i < 4096; ++i) {
+        src[i] = (Uint8)(i * 7);
+    }
+    while (SDL_AtomicGet(&mixing)) {
+        const Uint64 start = SDL_GetPerformanceCounter();
+        double us;
+
+        SDL_MixAudioFormat(dst, src, AUDIO_S16MSB, 4096, 96);
+        us = (double)(SDL_GetPerformanceCounter() - start) * 1e6 / (double)SDL_GetPerformanceFrequency();
+        ++mixes;
+        mix_total_us += us;
+        if (us > mix_worst_us) {
+            mix_worst_us = us;
+        }
+        if (us > 100.0) {
+            ++slow_mixes;
+        }
+        SDL_Delay(2);
+    }
+    SDL_free(dst);
+    SDL_free(src);
+    return 0;
+}
+
+static void RunMethodWithAudio(SDL_Renderer *renderer, SDL_Surface *surface, SDL_Surface *sprite)
+{
+    SDL_Thread *thread;
+
+    mixes = slow_mixes = 0;
+    mix_total_us = mix_worst_us = 0.0;
+    SDL_AtomicSet(&mixing, 1);
+    thread = SDL_CreateThread(MixThread, "mix", NULL);
+    RunMethod(renderer, surface, sprite, METHOD_UPDATE_TEXTURE);
+    SDL_AtomicSet(&mixing, 0);
+    SDL_WaitThread(thread, NULL);
+    SDL_Log("BENCH     audio mixed meanwhile: %d mixes of 4 KB, average %.1f us, worst %.1f us, %d over 100 us",
+            mixes, mixes ? mix_total_us / mixes : 0.0, mix_worst_us, slow_mixes);
+}
+
 int main(int argc, char *argv[])
 {
     SDL_Window *window;
@@ -497,8 +594,16 @@ int main(int argc, char *argv[])
     SDL_Surface *surface, *sprite;
     int w, h, i;
 
-    if (argc > 1) {
-        SDL_SetHint(SDL_HINT_PS3_RENDER_SPUS, argv[1]);
+    for (i = 1; i < argc; ++i) {
+        char *equals = SDL_strchr(argv[i], '=');
+
+        if (equals) {
+            *equals = '\0';
+            SDL_SetHint(argv[i], equals + 1);
+            *equals = '=';
+        } else {
+            SDL_SetHint(SDL_HINT_PS3_RENDER_SPUS, argv[i]);
+        }
     }
     if (SDL_Init(SDL_INIT_VIDEO) < 0) {
         SDL_Log("BENCH SDL_Init failed: %s", SDL_GetError());
@@ -523,11 +628,14 @@ int main(int argc, char *argv[])
     SDL_FillRect(sprite, NULL, SDL_MapRGBA(sprite->format, 255, 255, 255, 160));
     SDL_SetSurfaceBlendMode(sprite, SDL_BLENDMODE_BLEND);
 
-    SDL_Log("BENCH renderer %s, screen %dx%d, %d frames each, SPUs hint %s", SDL_GetCurrentVideoDriver(), w, h, FRAMES,
-            argc > 1 ? argv[1] : "default");
+    SDL_Log("BENCH renderer %s, screen %dx%d, %d frames each", SDL_GetCurrentVideoDriver(), w, h, FRAMES);
+    for (i = 1; i < argc; ++i) {
+        SDL_Log("BENCH argument %s", argv[i]);
+    }
     RunMethod(renderer, surface, sprite, METHOD_CREATE_EACH_FRAME);
     RunMethod(renderer, surface, sprite, METHOD_UPDATE_TEXTURE);
     RunMethod(renderer, surface, sprite, METHOD_LOCK_TEXTURE);
+    RunMethodWithAudio(renderer, surface, sprite);
     RunVSync(renderer, 1);
     RunVSync(renderer, 0);
     RunVSync(renderer, 1);

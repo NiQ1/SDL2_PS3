@@ -48,9 +48,11 @@
      mapped for the RSX. Texture updates are copied into the texture by the
      RSX, in order with the drawing, so the CPU never waits for the RSX to stop
      using a texture. Locked textures have a staging buffer in main memory.
-   - Large texture updates are copied into the streaming buffer by SPU threads
+   - Large texture updates are copied into the streaming buffer by SPUs
      (SDL_HINT_PS3_RENDER_SPUS), whose DMA is several times faster than the
-     CPU. The SPU program is spu/SDL_ps3_spucopy.spu.c.
+     CPU. They're SPURS tasks, one per SPU, in SDL's SPURS instance for
+     rendering, which is shared with audio if SDL_HINT_PS3_SPURS_SHARED says
+     so. The SPU program is spu/SDL_ps3_spucopy.spu.c.
    - The RSX writes a fence value into a label after each batch of commands;
      memory it may still be using (streaming buffer space, destroyed textures)
      is reused once it passed the fence that follows the last use.
@@ -58,20 +60,19 @@
      RSX copy them to main memory first. */
 
 #include "SDL_hints.h"
+#include "SDL_timer.h"
 #include "../SDL_sysrender.h"
 #include "../../video/SDL_sysvideo.h"
 #include "../../video/ps3/SDL_PS3_heap.h"
 #include "../../video/ps3/SDL_PS3_mm.h"
 #include "../../video/ps3/SDL_PS3video.h"
 #include "../../video/ps3/SDL_PS3modes_c.h"
+#include "../../core/ps3/SDL_ps3spurs.h"
 
 #include <cell/gcm.h>
 #include <ppu_intrinsics.h>
 #include <stddef.h>
 #include <stdlib.h>
-#include <sys/spu_image.h>
-#include <sys/spu_thread.h>
-#include <sys/spu_thread_group.h>
 #include <sys/timer.h>
 
 #include "SDL_shaders_ps3_compiled.h"
@@ -100,10 +101,12 @@
 
 #define PS3_NO_TILE (-1)
 
-/* SPU threads copying texture updates */
+/* SPUs copying texture updates */
 #define PS3_MAX_SPUS         6
-#define PS3_DEFAULT_SPUS     2
-#define PS3_SPU_PRIORITY     100
+#define PS3_SPU_TASK_PRIORITY 3          /* SPURS priority (1-15), after audio's */
+#define PS3_SPU_YIELD_PIECES 16          /* copy pieces between offers to give way */
+#define PS3_SPU_STACK        (16 * 1024) /* must match the SPU program */
+#define PS3_SPU_START_WAIT   1000        /* ms for the tasks to answer when started */
 #define PS3_SPU_MIN_COPY     (64 * 1024) /* smaller copies are quicker on the CPU */
 
 /* The YUV shaders come in the order of SDL_YUV_CONVERSION_MODE */
@@ -138,7 +141,10 @@ typedef struct
     Uint32 row_bytes; /* dst and dst_pitch are multiples of 16 */
     Uint32 rows;
     Uint32 threads;
-    Uint32 pad[23];
+    Uint32 number; /* reported back when done */
+    Uint32 quit;
+    Uint32 yield_pieces; /* how often to give way to other work, 0 for never */
+    Uint32 pad[20];
 } PS3_SPUCopyRequest;
 
 typedef struct
@@ -375,11 +381,9 @@ typedef struct
     SDL_bool need_barrier;      /* the RSX must finish writing before the next draw reads */
     SDL_bool drawn_since_barrier;
 
-    int num_spus;          /* SPU threads to copy texture updates with, 0 for none */
-    SDL_bool spus_started;
-    sys_spu_image_t spu_image;
-    sys_spu_thread_group_t spu_group;
-    sys_spu_thread_t spu_threads[PS3_MAX_SPUS];
+    SDL_bool use_spus;     /* SPUs copy texture updates */
+    CellSpurs *spurs;
+    PS3_SPURSTasks *spu_tasks;
     PS3_SPUShared *spu_shared;
     Uint32 spu_request;    /* number of the last request */
 
@@ -808,34 +812,66 @@ static SDL_bool PS3_SupportsBlendMode(SDL_Renderer *renderer, SDL_BlendMode blen
 
 /* SPU copies */
 
-static void PS3_StopSPUs(PS3_RenderData *data)
+/* Has the SPUs copy the request in spu_shared, waiting up to timeout ms
+   (forever if 0) for them to finish */
+static SDL_bool PS3_RunSPUCopy(PS3_RenderData *data, Uint32 timeout)
 {
-    int i, cause, status;
-
-    if (data->spus_started) {
-        for (i = 0; i < data->num_spus; ++i) {
-            sys_spu_thread_write_snr(data->spu_threads[i], 0, 0); /* quit */
-        }
-        sys_spu_thread_group_join(data->spu_group, &cause, &status);
-        sys_spu_thread_group_destroy(data->spu_group);
-        sys_spu_image_close(&data->spu_image);
-        data->spus_started = SDL_FALSE;
-    }
-    if (data->spu_shared) {
-        free(data->spu_shared);
-        data->spu_shared = NULL;
-    }
-    data->num_spus = 0;
-}
-
-/* Starts the SPU threads on first use, or gives up on SPUs */
-static SDL_bool PS3_StartSPUs(PS3_RenderData *data)
-{
-    sys_spu_thread_group_attribute_t group_attr;
-    sys_spu_thread_attribute_t thread_attr;
+    PS3_SPUShared *shared = data->spu_shared;
+    const Uint64 start = timeout ? SDL_GetTicks64() : 0;
+    const int count = PS3_GetSPURSTaskCount(data->spu_tasks);
+    Uint32 number = ++data->spu_request;
     int i;
 
-    if (data->spus_started) {
+    if (number == 0) {
+        number = data->spu_request = 1;
+    }
+    shared->request.number = number;
+    shared->request.threads = (Uint32)count;
+    __sync(); /* the request and the pixels are in memory before the SPUs read them */
+    for (i = 0; i < count; ++i) {
+        if (!PS3_SignalSPURSTask(data->spu_tasks, i)) {
+            return SDL_FALSE;
+        }
+    }
+    for (i = 0; i < count; ++i) {
+        while (shared->done[i].done != number) {
+            if (timeout && SDL_GetTicks64() - start > timeout) {
+                return SDL_FALSE;
+            }
+        }
+    }
+    __lwsync();
+    return SDL_TRUE;
+}
+
+static void PS3_StopSPUs(PS3_RenderData *data)
+{
+    if (data->spu_tasks) {
+        data->spu_shared->request.quit = 1;
+        __sync();
+        if (!PS3_DestroySPURSTasks(data->spu_tasks, PS3_SPU_START_WAIT)) {
+            /* They never ran; leave everything they use rather than wait forever */
+            data->spurs = NULL;
+            data->spu_shared = NULL;
+        }
+        data->spu_tasks = NULL;
+    }
+    if (data->spurs) {
+        PS3_ReleaseSPURS(PS3_SPURS_RENDER);
+        data->spurs = NULL;
+    }
+    free(data->spu_shared);
+    data->spu_shared = NULL;
+    data->use_spus = SDL_FALSE;
+}
+
+/* Starts the SPU tasks on first use, or gives up on SPUs */
+static SDL_bool PS3_StartSPUs(PS3_RenderData *data)
+{
+    CellSpursTaskArgument args[PS3_MAX_SPUS];
+    int spus, i;
+
+    if (data->spu_tasks) {
         return SDL_TRUE;
     }
     data->spu_shared = (PS3_SPUShared *)memalign(128, sizeof(PS3_SPUShared));
@@ -844,35 +880,33 @@ static SDL_bool PS3_StartSPUs(PS3_RenderData *data)
     }
     SDL_memset(data->spu_shared, 0, sizeof(PS3_SPUShared));
 
-    if (sys_spu_image_import(&data->spu_image, PS3_SPUCopy, SYS_SPU_IMAGE_PROTECT) != CELL_OK) {
+    data->spurs = PS3_AcquireSPURS(PS3_SPURS_RENDER, &spus);
+    if (!data->spurs) {
         goto failed;
     }
-    sys_spu_thread_group_attribute_initialize(group_attr);
-    sys_spu_thread_group_attribute_name(group_attr, "SDL PS3 render");
-    if (sys_spu_thread_group_create(&data->spu_group, (unsigned int)data->num_spus, PS3_SPU_PRIORITY, &group_attr) != CELL_OK) {
-        sys_spu_image_close(&data->spu_image);
+    /* Sharing with audio, the copies give way to it now and then rather
+       than keep it waiting until they're done */
+    data->spu_shared->request.yield_pieces = PS3_IsSPURSShared() ? PS3_SPU_YIELD_PIECES : 0;
+    spus = SDL_min(spus, PS3_MAX_SPUS);
+    SDL_memset(args, 0, sizeof(args));
+    for (i = 0; i < spus; ++i) {
+        args[i].u32[0] = (Uint32)(uintptr_t)&data->spu_shared->request;
+        args[i].u32[1] = (Uint32)(uintptr_t)&data->spu_shared->done[i];
+        args[i].u32[2] = (Uint32)i;
+    }
+    data->spu_tasks = PS3_CreateSPURSTasks(data->spurs, "SDL render copy", PS3_SPU_TASK_PRIORITY,
+                                           PS3_SPUCopy, PS3_SPU_STACK, spus, args);
+    if (!data->spu_tasks) {
         goto failed;
     }
-    sys_spu_thread_attribute_initialize(thread_attr);
-    sys_spu_thread_attribute_name(thread_attr, "SDL PS3 render copy");
-    for (i = 0; i < data->num_spus; ++i) {
-        sys_spu_thread_argument_t args;
 
-        args.arg1 = (Uint64)(uintptr_t)&data->spu_shared->request;
-        args.arg2 = (Uint64)(uintptr_t)&data->spu_shared->done[i];
-        args.arg3 = (Uint64)i;
-        args.arg4 = 0;
-        if (sys_spu_thread_initialize(&data->spu_threads[i], data->spu_group, (unsigned int)i,
-                                      &data->spu_image, &thread_attr, &args) != CELL_OK) {
-            break;
-        }
-    }
-    if (i < data->num_spus || sys_spu_thread_group_start(data->spu_group) != CELL_OK) {
-        sys_spu_thread_group_destroy(data->spu_group);
-        sys_spu_image_close(&data->spu_image);
+    /* Make sure they're working before giving them real copies: an empty
+       copy, which they all just answer */
+    data->spu_shared->request.rows = 0;
+    data->spu_shared->request.row_bytes = 1;
+    if (!PS3_RunSPUCopy(data, PS3_SPU_START_WAIT)) {
         goto failed;
     }
-    data->spus_started = SDL_TRUE;
     return SDL_TRUE;
 
 failed:
@@ -889,14 +923,11 @@ static void PS3_CopyRows(PS3_RenderData *data, Uint8 *dst, Uint32 dst_pitch,
 {
     int i;
 
-    if (data->num_spus > 0 && src_pitch > 0 && row_bytes * (Uint32)rows >= PS3_SPU_MIN_COPY &&
-        ((uintptr_t)dst & 15) == 0 && (dst_pitch & 15) == 0 && PS3_StartSPUs(data)) {
+    if (data->use_spus && src_pitch > 0 && row_bytes * (Uint32)rows >= PS3_SPU_MIN_COPY &&
+        ((uintptr_t)dst & 15) == 0 && (dst_pitch & 15) == 0 &&
+        PS3_SPUCanAccess(src, (size_t)src_pitch * (Uint32)(rows - 1) + row_bytes) && PS3_StartSPUs(data)) {
         PS3_SPUCopyRequest *request = &data->spu_shared->request;
-        Uint32 number = ++data->spu_request;
 
-        if (number == 0) { /* 0 makes the threads quit */
-            number = data->spu_request = 1;
-        }
         request->src = (Uint64)(uintptr_t)src;
         request->dst = (Uint64)(uintptr_t)dst;
         if ((Uint32)src_pitch == dst_pitch) {
@@ -910,18 +941,9 @@ static void PS3_CopyRows(PS3_RenderData *data, Uint8 *dst, Uint32 dst_pitch,
             request->row_bytes = row_bytes;
             request->rows = (Uint32)rows;
         }
-        request->threads = (Uint32)data->num_spus;
-        __sync(); /* the request is in memory before the SPUs read it */
-
-        for (i = 0; i < data->num_spus; ++i) {
-            sys_spu_thread_write_snr(data->spu_threads[i], 0, number);
+        if (PS3_RunSPUCopy(data, 0)) {
+            return;
         }
-        for (i = 0; i < data->num_spus; ++i) {
-            while (data->spu_shared->done[i].done != number) {
-            }
-        }
-        __lwsync();
-        return;
     }
 
     for (i = 0; i < rows; ++i) {
@@ -2366,10 +2388,10 @@ static int PS3_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32
 
     PS3_UpdateOutputArea(renderer);
 
-    /* The SPUs start on the first large texture update */
+    /* The SPUs start on the first large texture update. A count of 0 turned
+       them off before there was a hint for that. */
     hint = SDL_GetHint(SDL_HINT_PS3_RENDER_SPUS);
-    data->num_spus = (hint && *hint) ? SDL_atoi(hint) : PS3_DEFAULT_SPUS;
-    data->num_spus = SDL_clamp(data->num_spus, 0, PS3_MAX_SPUS);
+    data->use_spus = SDL_GetHintBoolean(SDL_HINT_PS3_RENDER_SPU, SDL_TRUE) && !(hint && SDL_strcmp(hint, "0") == 0);
 
     /* Vsync decides whether flips wait for the vertical blank */
     if (!(flags & SDL_RENDERER_PRESENTVSYNC) && !SDL_GetHintBoolean(SDL_HINT_RENDER_VSYNC, SDL_TRUE)) {

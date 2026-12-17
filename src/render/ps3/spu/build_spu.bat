@@ -9,7 +9,7 @@ set OUT=..\SDL_spu_ps3_compiled.h
 set TMPDIR=%TEMP%\sdl_ps3_spu
 if not exist "%TMPDIR%" mkdir "%TMPDIR%"
 
-%SPUGCC% -O3 -Wall -o "%TMPDIR%\spucopy.spu.elf" SDL_ps3_spucopy.spu.c || goto :error
+%SPUGCC% -O3 -Wall -mspurs-task -o "%TMPDIR%\spucopy.spu.elf" SDL_ps3_spucopy.spu.c || goto :error
 
 rem SPU images are loaded from 128 byte aligned memory
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^

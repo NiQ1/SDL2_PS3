@@ -39,10 +39,10 @@
 #include "SDL_timer.h"
 #include "../SDL_audio_c.h"
 #include "SDL_ps3audio.h"
+#include "../../core/ps3/SDL_ps3spurs.h"
 
 #include <ppu_intrinsics.h>
 #include <stdlib.h>
-#include <cell/spurs.h>
 
 #include "SDL_spuaudio_ps3_compiled.h"
 
@@ -101,10 +101,7 @@ static PS3AUDIO_SPUState spu_state;
 static PS3AUDIO_SPUJob *spu_job;
 static PS3AUDIO_SPUDone *spu_done;
 static struct CellSpurs *spu_spurs;
-static CellSpursTaskset2 *spu_taskset;
-static CellSpursTaskId spu_task;
-static SDL_bool spu_task_created;
-static void *spu_context;
+static PS3_SPURSTasks *spu_tasks;
 static Uint32 spu_number;
 
 /* Sends the job in spu_job and waits up to timeout ms (forever if 0) for it */
@@ -118,7 +115,7 @@ static SDL_bool PS3AUDIO_SendSPUJob(Uint32 timeout)
     }
     spu_job->number = number;
     __sync(); /* the job and its data are in memory before the SPU reads them */
-    if (cellSpursSendSignal((CellSpursTaskset *)spu_taskset, spu_task) != CELL_OK) {
+    if (!PS3_SignalSPURSTask(spu_tasks, 0)) {
         return SDL_FALSE;
     }
     while (spu_done->done != number) {
@@ -132,87 +129,30 @@ static SDL_bool PS3AUDIO_SendSPUJob(Uint32 timeout)
 
 static void PS3AUDIO_StopSPU(void)
 {
-    if (spu_task_created) {
-        const Uint64 start = SDL_GetTicks64();
-        int exit_code;
-
+    if (spu_tasks) {
         spu_job->job = PS3AUDIO_JOB_QUIT;
         __sync();
-        cellSpursSendSignal((CellSpursTaskset *)spu_taskset, spu_task);
-        while (cellSpursTryJoinTask2(spu_taskset, spu_task, &exit_code) != CELL_OK) {
-            if (SDL_GetTicks64() - start > PS3AUDIO_SPU_START_WAIT) {
-                /* It never ran; leave it rather than wait forever */
-                spu_taskset = NULL;
-                spu_spurs = NULL;
-                spu_context = NULL;
-                spu_job = NULL;
-                spu_done = NULL;
-                break;
-            }
-            SDL_Delay(1);
+        if (!PS3_DestroySPURSTasks(spu_tasks, PS3AUDIO_SPU_START_WAIT)) {
+            /* It never ran; leave everything it uses rather than wait forever */
+            spu_spurs = NULL;
+            spu_job = NULL;
+            spu_done = NULL;
         }
-        spu_task_created = SDL_FALSE;
-    }
-    if (spu_taskset) {
-        cellSpursDestroyTaskset2(spu_taskset);
-        free(spu_taskset);
-        spu_taskset = NULL;
+        spu_tasks = NULL;
     }
     if (spu_spurs) {
         SDL_PS3ReleaseSPURS();
         spu_spurs = NULL;
     }
-    free(spu_context);
     free(spu_job);
     free(spu_done);
-    spu_context = NULL;
     spu_job = NULL;
     spu_done = NULL;
 }
 
-/* The LS blocks to keep when the task is switched out: its writable segment
-   (the code can be loaded again from the ELF) and its stack. The volatile
-   area between them holds nothing worth keeping between jobs. */
-static SDL_bool PS3AUDIO_GetSPUSavePattern(CellSpursTaskLsPattern *pattern)
-{
-    const Uint8 *elf = PS3_SPUAudio;
-    const Uint32 phoff = SDL_SwapBE32(*(const Uint32 *)(elf + 28));
-    const Uint16 phentsize = SDL_SwapBE16(*(const Uint16 *)(elf + 42));
-    const Uint16 phnum = SDL_SwapBE16(*(const Uint16 *)(elf + 44));
-    CellSpursTaskLsPattern part;
-    Uint16 i;
-
-    if (cellSpursTaskGenerateLsPattern(pattern, 0x40000 - PS3AUDIO_SPU_STACK, PS3AUDIO_SPU_STACK) != CELL_OK) {
-        return SDL_FALSE;
-    }
-    for (i = 0; i < phnum; ++i) {
-        const Uint8 *ph = elf + phoff + (Uint32)i * phentsize;
-        const Uint32 type = SDL_SwapBE32(*(const Uint32 *)(ph + 0));
-        const Uint32 vaddr = SDL_SwapBE32(*(const Uint32 *)(ph + 8));
-        const Uint32 memsz = SDL_SwapBE32(*(const Uint32 *)(ph + 20));
-        const Uint32 flags = SDL_SwapBE32(*(const Uint32 *)(ph + 24));
-        Uint32 start, end;
-
-        if (type != 1 /* PT_LOAD */ || !(flags & 2 /* PF_W */) || memsz == 0) {
-            continue;
-        }
-        start = vaddr & ~2047U;
-        end = (vaddr + memsz + 2047) & ~2047U;
-        if (cellSpursTaskGenerateLsPattern(&part, start, end - start) != CELL_OK) {
-            return SDL_FALSE;
-        }
-        pattern->u64[0] |= part.u64[0];
-        pattern->u64[1] |= part.u64[1];
-    }
-    return SDL_TRUE;
-}
-
 static PS3AUDIO_SPUState PS3AUDIO_StartSPU(void)
 {
-    CellSpursTasksetAttribute2 taskset_attr;
-    CellSpursTaskAttribute2 task_attr;
     CellSpursTaskArgument args;
-    Uint32 context_size;
 
     spu_job = (PS3AUDIO_SPUJob *)memalign(128, sizeof(PS3AUDIO_SPUJob));
     spu_done = (PS3AUDIO_SPUDone *)memalign(128, sizeof(PS3AUDIO_SPUDone));
@@ -226,39 +166,14 @@ static PS3AUDIO_SPUState PS3AUDIO_StartSPU(void)
     if (!spu_spurs) {
         goto failed;
     }
-    spu_taskset = (CellSpursTaskset2 *)memalign(CELL_SPURS_TASKSET2_ALIGN, sizeof(CellSpursTaskset2));
-    if (!spu_taskset) {
-        goto failed;
-    }
-    cellSpursTasksetAttribute2Initialize(&taskset_attr);
-    taskset_attr.name = "SDL audio";
-    SDL_memset(taskset_attr.priority, PS3AUDIO_SPU_PRIORITY, sizeof(taskset_attr.priority));
-    taskset_attr.maxContention = 1;
-    if (cellSpursCreateTaskset2(spu_spurs, spu_taskset, &taskset_attr) != CELL_OK) {
-        free(spu_taskset);
-        spu_taskset = NULL;
-        goto failed;
-    }
-
-    cellSpursTaskAttribute2Initialize(&task_attr);
-    if (!PS3AUDIO_GetSPUSavePattern(&task_attr.lsPattern) ||
-        cellSpursTaskGetContextSaveAreaSize(&context_size, &task_attr.lsPattern) != CELL_OK) {
-        goto failed;
-    }
-    spu_context = memalign(CELL_SPURS_TASK_CONTEXT_ALIGN, context_size);
-    if (!spu_context) {
-        goto failed;
-    }
-    task_attr.sizeContext = context_size;
-    task_attr.eaContext = (Uint64)(uintptr_t)spu_context;
-    task_attr.name = "SDL audio mixer";
     SDL_zero(args);
     args.u64[0] = (Uint64)(uintptr_t)spu_job;
     args.u64[1] = (Uint64)(uintptr_t)spu_done;
-    if (cellSpursCreateTask2(spu_taskset, &spu_task, PS3_SPUAudio, &args, &task_attr) != CELL_OK) {
+    spu_tasks = PS3_CreateSPURSTasks(spu_spurs, "SDL audio", PS3AUDIO_SPU_PRIORITY, PS3_SPUAudio,
+                                     PS3AUDIO_SPU_STACK, 1, &args);
+    if (!spu_tasks) {
         goto failed;
     }
-    spu_task_created = SDL_TRUE;
 
     /* Make sure it's working before giving it real jobs */
     spu_job->job = PS3AUDIO_JOB_NOP;
@@ -306,17 +221,6 @@ static SDL_bool PS3AUDIO_RunSPUJob(void)
     return sent;
 }
 
-/* SPUs can't reach PPU thread stacks, which lv2 keeps in a segment of
-   their own, so buffers there are left to the PPU */
-#define PS3AUDIO_STACK_SEGMENT 0xD
-
-static SDL_bool PS3AUDIO_CanDMA(const void *p, size_t len)
-{
-    const Uint64 start = (Uint64)(uintptr_t)p;
-
-    return (start >> 28) != PS3AUDIO_STACK_SEGMENT && ((start + len - 1) >> 28) != PS3AUDIO_STACK_SEGMENT;
-}
-
 SDL_bool SDL_PlatformMixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_AudioFormat format, Uint32 len, int volume)
 {
     /* SDL_MixAudioFormat() keeps the scaled sample in 16 bits, which only
@@ -335,7 +239,7 @@ SDL_bool SDL_PlatformMixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_AudioForma
     } else {
         return SDL_FALSE;
     }
-    if (!PS3AUDIO_CanDMA(dst, len) || !PS3AUDIO_CanDMA(src, len) || !PS3AUDIO_LockSPU()) {
+    if (!PS3_SPUCanAccess(dst, len) || !PS3_SPUCanAccess(src, len) || !PS3AUDIO_LockSPU()) {
         return SDL_FALSE;
     }
 
@@ -368,10 +272,10 @@ SDL_bool SDL_PlatformResampleAudio(int chans, int inrate, int outrate,
         (Uint32)outrate / PS3AUDIO_Gcd((Uint32)inrate, (Uint32)outrate) > PS3AUDIO_SPU_MAX_PHASES ||
         ((uintptr_t)lpadding & 3) || ((uintptr_t)rpadding & 3) ||
         ((uintptr_t)inbuf & 3) || ((uintptr_t)outbuf & 3) ||
-        !PS3AUDIO_CanDMA(lpadding, (size_t)paddinglen * chans * sizeof(float)) ||
-        !PS3AUDIO_CanDMA(rpadding, (size_t)paddinglen * chans * sizeof(float)) ||
-        (inframes > 0 && !PS3AUDIO_CanDMA(inbuf, (size_t)inframes * chans * sizeof(float))) ||
-        !PS3AUDIO_CanDMA(outbuf, (size_t)outframes * chans * sizeof(float))) {
+        !PS3_SPUCanAccess(lpadding, (size_t)paddinglen * chans * sizeof(float)) ||
+        !PS3_SPUCanAccess(rpadding, (size_t)paddinglen * chans * sizeof(float)) ||
+        (inframes > 0 && !PS3_SPUCanAccess(inbuf, (size_t)inframes * chans * sizeof(float))) ||
+        !PS3_SPUCanAccess(outbuf, (size_t)outframes * chans * sizeof(float))) {
         return SDL_FALSE;
     }
     if (!PS3AUDIO_LockSPU()) {

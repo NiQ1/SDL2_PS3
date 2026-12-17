@@ -2070,22 +2070,38 @@ extern "C" {
 #define SDL_HINT_PS2_DYNAMIC_VSYNC    "SDL_PS2_DYNAMIC_VSYNC"
 
 /**
- * A variable controlling how many SPUs the PS3 renderer uses to copy texture
- * updates
+ * A variable controlling whether the PS3 renderer copies texture updates
+ * with SPUs
  *
  * SPUs copy large texture updates several times faster than the CPU, which
  * helps games that update big textures every frame, like software rendered
- * ports and video players. The renderer holds the SPUs from the first large
- * update until it's destroyed, and each costs 256 KB of memory, so games
- * that use the SPUs themselves can ask for fewer.
+ * ports and video players. They run as SPURS tasks in SDL's SPURS instance
+ * for rendering (see SDL_HINT_PS3_SPURS_SHARED), which holds its SPUs from
+ * the first large update until the renderer is destroyed.
  *
  * This variable can be set to the following values:
  *
  * - "0": The CPU copies texture updates
- * - "1" to "6": The number of SPUs to use; more than 2 adds no speed
+ * - "1": SPUs copy texture updates
  *
- * By default this variable is "2". It's read when the renderer is created.
+ * By default this variable is "1". It's read when the renderer is created.
  * If the SPUs can't be used, the CPU copies texture updates.
+ */
+#define SDL_HINT_PS3_RENDER_SPU    "SDL_PS3_RENDER_SPU"
+
+/**
+ * A variable controlling how many SPUs the PS3 renderer's SPURS instance
+ * holds, when it doesn't share one with audio
+ *
+ * Each SPU costs 256 KB of memory, and games that use the SPUs themselves
+ * can ask for fewer.
+ *
+ * This variable can be set to the following values:
+ *
+ * - "1" to "6": The number of SPUs; more than 2 adds little speed
+ * - "0": The CPU copies texture updates, like SDL_HINT_PS3_RENDER_SPU "0"
+ *
+ * By default this variable is "2". It's read when the instance is created.
  */
 #define SDL_HINT_PS3_RENDER_SPUS    "SDL_PS3_RENDER_SPUS"
 
@@ -2094,10 +2110,11 @@ extern "C" {
  * the PS3
  *
  * An SPU mixes (SDL_MixAudioFormat(), which SDL_mixer uses for all its
- * channels) and resamples audio several times faster than the CPU. SDL holds
- * the SPU from the first time it mixes or resamples until the audio subsystem
- * quits or this is turned off, and it costs 256 KB of memory, so games that
- * use all the SPUs themselves can turn it off.
+ * channels) and resamples audio several times faster than the CPU. It runs
+ * as a SPURS task in SDL's SPURS instance for audio (see
+ * SDL_HINT_PS3_SPURS_SHARED), which holds its SPUs from the first time
+ * audio is mixed or resampled until the audio subsystem quits or this is
+ * turned off.
  *
  * This variable can be set to the following values:
  *
@@ -2109,6 +2126,49 @@ extern "C" {
  * resamples.
  */
 #define SDL_HINT_PS3_AUDIO_SPU    "SDL_PS3_AUDIO_SPU"
+
+/**
+ * A variable controlling how many SPUs SDL's SPURS instance for audio holds,
+ * when it doesn't share one with the renderer
+ *
+ * The instance is also the one SDL_PS3AcquireSPURS() gives, where other
+ * libraries run their SPU work, like SDL_mixer's MP3 decoder. Each SPU costs
+ * 256 KB of memory.
+ *
+ * This variable can be set to "1" to "6", the number of SPUs.
+ *
+ * By default this variable is "1". It's read when the instance is created.
+ */
+#define SDL_HINT_PS3_AUDIO_SPUS    "SDL_PS3_AUDIO_SPUS"
+
+/**
+ * A variable controlling whether audio and the renderer share one SPURS
+ * instance on the PS3
+ *
+ * Separate instances hold more SPUs, but neither waits for the other's SPU
+ * work. A shared instance holds fewer; the renderer's copies then give way
+ * to audio work now and then.
+ *
+ * This variable can be set to the following values:
+ *
+ * - "0": Audio and the renderer have SPURS instances of their own, with
+ *   SDL_HINT_PS3_AUDIO_SPUS and SDL_HINT_PS3_RENDER_SPUS SPUs
+ * - "1": They share one, with SDL_HINT_PS3_SPURS_SPUS SPUs
+ *
+ * By default this variable is "0". It's read when SDL's first SPURS
+ * instance is created, and applies until all of them are finalized.
+ */
+#define SDL_HINT_PS3_SPURS_SHARED    "SDL_PS3_SPURS_SHARED"
+
+/**
+ * A variable controlling how many SPUs the SPURS instance audio and the
+ * renderer share on the PS3 holds (see SDL_HINT_PS3_SPURS_SHARED)
+ *
+ * This variable can be set to "1" to "6", the number of SPUs.
+ *
+ * By default this variable is "2". It's read when the instance is created.
+ */
+#define SDL_HINT_PS3_SPURS_SPUS    "SDL_PS3_SPURS_SPUS"
 
 /**
  * A variable to control whether the return key on the soft keyboard should

@@ -366,6 +366,7 @@
     <ClInclude Include="..\..\src\video\SDL_vulkan_internal.h" />
     <ClInclude Include="..\..\src\video\SDL_yuv_c.h" />
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3_heap.h" />
+    <ClInclude Include="..\..\src\core\ps3\SDL_ps3spurs.h" />
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3_mm.h" />
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3events_c.h" />
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3keyboard_c.h" />
