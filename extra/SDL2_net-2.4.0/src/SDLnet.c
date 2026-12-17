@@ -79,6 +79,9 @@ int SDLNet_GetLastError(void)
 {
     #if defined(__OS2__) && !defined(__EMX__)
     return sock_errno();
+    #elif defined(__PS3__)
+    /* The sockets have their own error numbers */
+    return (sys_net_errno == SYS_NET_EINTR) ? EINTR : sys_net_errno;
     #else
     return errno;
     #endif
@@ -88,6 +91,8 @@ void SDLNet_SetLastError(int err)
 {
     #if defined(__OS2__) && !defined(__EMX__)
     (void) err; /* FIXME: OS2 doesn't have a function to reset socket errno */
+    #elif defined(__PS3__)
+    sys_net_errno = (err == EINTR) ? SYS_NET_EINTR : err;
     #else
     errno = err;
     #endif
@@ -335,6 +340,38 @@ int SDLNet_GetLocalAddresses(IPaddress *addresses, int maxcount)
         ifr = (struct ifreq*)((char*)ifr + _SIZEOF_ADDR_IFREQ(*ifr));
     }
     closesocket(sock);
+#elif defined(__PS3__)
+    /* The network control library knows the address, once there is one */
+    SDL_bool loaded_module = SDL_FALSE;
+    int result;
+
+    if ( cellSysmoduleIsLoaded(CELL_SYSMODULE_NETCTL) != CELL_SYSMODULE_LOADED ) {
+        if ( cellSysmoduleLoadModule(CELL_SYSMODULE_NETCTL) != CELL_OK ) {
+            return 0;
+        }
+        loaded_module = SDL_TRUE;
+    }
+    result = cellNetCtlInit();
+    if ( result == 0 || result == (int)CELL_NET_CTL_ERROR_NOT_TERMINATED ) {
+        int state;
+        union CellNetCtlInfo info;
+
+        if ( cellNetCtlGetState(&state) == 0 && state == CELL_NET_CTL_STATE_IPObtained &&
+             cellNetCtlGetInfo(CELL_NET_CTL_INFO_IP_ADDRESS, &info) == 0 ) {
+            if ( count < maxcount ) {
+                addresses[count].host = inet_addr(info.ip_address);
+                addresses[count].port = 0;
+            }
+            ++count;
+        }
+        if ( result == 0 ) {
+            /* The application didn't use the library already */
+            cellNetCtlTerm();
+        }
+    }
+    if ( loaded_module ) {
+        cellSysmoduleUnloadModule(CELL_SYSMODULE_NETCTL);
+    }
 #elif defined(SDLNET_XBOX360)
     XNADDR xna;
     const DWORD status = XNetGetTitleXnAddr(&xna);
