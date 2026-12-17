@@ -80,12 +80,31 @@
 #endif
 
 #ifdef __PS3__
-/* Cell SDK: sockets select() is socketselect() */
 #include <sys/select.h>
-#define select socketselect
 /* for starting the network stack in SDLNet_Init() */
 #include <cell/sysmodule.h>
 #include <netex/net.h>
+#include <netex/errno.h>
+/* for SDLNet_GetLocalAddresses() */
+#include <netex/libnetctl.h>
+
+/* The Cell SDK's socket functions fail with any negative number, which
+   SDL_net expects to be -1, and its select() is socketselect() */
+static __inline__ int SDLNet_PS3Result(int result)
+{
+    return (result < 0) ? -1 : result;
+}
+#define socket(d, t, p)          SDLNet_PS3Result(socket(d, t, p))
+#define bind(s, a, l)            SDLNet_PS3Result(bind(s, a, l))
+#define connect(s, a, l)         SDLNet_PS3Result(connect(s, a, l))
+#define listen(s, b)             SDLNet_PS3Result(listen(s, b))
+#define accept(s, a, l)          SDLNet_PS3Result(accept(s, a, l))
+#define send(s, d, l, f)         SDLNet_PS3Result(send(s, d, l, f))
+#define recv(s, d, l, f)         SDLNet_PS3Result(recv(s, d, l, f))
+#define sendto(s, d, l, f, a, n) SDLNet_PS3Result(sendto(s, d, l, f, a, n))
+#define recvfrom(s, d, l, f, a, n) SDLNet_PS3Result(recvfrom(s, d, l, f, a, n))
+#define getsockname(s, a, l)     SDLNet_PS3Result(getsockname(s, a, l))
+#define select(n, r, w, e, t)    SDLNet_PS3Result(socketselect(n, r, w, e, t))
 #endif
 
 #if defined(__OS2__) && !(defined(__INNOTEK_LIBC__) || defined(__KLIBC__))
@@ -101,6 +120,9 @@ typedef Uint32 socklen_t;
 #ifndef __USE_W32_SOCKETS
 #ifdef __OS2__
 #define closesocket     soclose
+#elif defined(__PS3__)
+/* close() doesn't free a socket on the PS3 */
+#define closesocket     socketclose
 #else  /* !__OS2__ */
 #define closesocket close
 #endif /* __OS2__ */
