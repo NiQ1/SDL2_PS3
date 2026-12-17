@@ -7,10 +7,14 @@
   the same decoders, a mixer block at a time. The clips are read into memory
   first, so file access isn't timed.
 
-  The clips (30 seconds of stereo tones and noise at 48 kHz, plus two at
-  44.1 kHz, and generated 4 and 8 channel MODs) are made on the host and go
-  in benchdecode/ next to the program. Needs no input and quits when done;
-  results go to the log.
+  Opus is also split into libopus and opusfile's conversion. MP3 decoding is
+  checked against the source WAV (alignment, length, duration, and seeking
+  while playing through the audio device), and its PPU load is measured.
+
+  The clips (30 seconds of stereo tones and noise at 48 kHz, plus some at
+  other rates and settings, and generated 4 and 8 channel MODs) are made on
+  the host and go in benchdecode/ next to the program. Needs no input and
+  quits when done; results go to the log.
 
   This software is provided 'as-is', without any express or implied warranty.
   In no event will the authors be held liable for any damages arising from the
@@ -23,6 +27,10 @@
 #include "SDL.h"
 #include "SDL_mixer.h"
 #include "opusfile.h"
+
+#ifdef __PS3__
+#include <sys/ppu_thread.h>
+#endif
 
 #define MIX_FREQ   48000
 #define MIX_FORMAT AUDIO_S16SYS /* SDL_mixer's default */
@@ -162,11 +170,361 @@ static void RunOpusBreakdown(void)
     SDL_free(data);
 }
 
+#ifdef __PS3__
+/* PPU load: two lowest-priority threads count while something else runs; the
+   share of their counting that's lost is PPU time taken by everything else
+   (as the two hardware threads share the core, a fully busy thread shows as
+   about half of its time). Calibrated against an idle second first. */
+static volatile int spin_stop;
+static volatile Uint64 spin_count[2];
+static double spin_idle_rate;
+static sys_ppu_thread_t spin_thread[2];
+static Uint64 spin_start_ticks;
+
+static void Spinner(uint64_t arg)
+{
+    volatile Uint64 *count = &spin_count[arg];
+
+    while (!spin_stop) {
+        ++*count;
+    }
+    sys_ppu_thread_exit(0);
+}
+
+static void SpinStart(void)
+{
+    int i;
+
+    spin_stop = 0;
+    for (i = 0; i < 2; ++i) {
+        spin_count[i] = 0;
+        sys_ppu_thread_create(&spin_thread[i], Spinner, (uint64_t)i, 3071, 16 * 1024,
+                              SYS_PPU_THREAD_CREATE_JOINABLE, "bench spinner");
+    }
+    spin_start_ticks = SDL_GetPerformanceCounter();
+}
+
+/* Returns the PPU load in thread-milliseconds since SpinStart() */
+static double SpinStop(void)
+{
+    const double ms = (double)(SDL_GetPerformanceCounter() - spin_start_ticks) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+    uint64_t status;
+    double rate;
+
+    spin_stop = 1;
+    sys_ppu_thread_join(spin_thread[0], &status);
+    sys_ppu_thread_join(spin_thread[1], &status);
+    rate = (double)(spin_count[0] + spin_count[1]) / ms;
+    if (spin_idle_rate == 0.0) {
+        spin_idle_rate = rate;
+        return 0.0;
+    }
+    return 2.0 * ms * (1.0 - rate / spin_idle_rate);
+}
+
+static void RunLoad(const char *name, const char *what)
+{
+    size_t size;
+    void *data = ReadClip(name, &size);
+    Mix_Chunk *chunk;
+    double load;
+
+    if (!data) {
+        return;
+    }
+    if (spin_idle_rate == 0.0) {
+        SpinStart();
+        SDL_Delay(1000);
+        SpinStop();
+    }
+    SpinStart();
+    chunk = Mix_LoadWAV_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    load = SpinStop();
+    if (chunk) {
+        SDL_Log("DECODE %-12s %-38s PPU load %6.2f ms per second of audio", name, what,
+                load / ((double)chunk->alen / (MIX_FREQ * 2 * 2)));
+        Mix_FreeChunk(chunk);
+    }
+    SDL_free(data);
+}
+#endif /* __PS3__ */
+
+/* The source WAV as native stereo 16-bit samples */
+static Sint16 *source;
+static int source_frames;
+
+static SDL_bool LoadSource(void)
+{
+    size_t size;
+    void *data = ReadClip("music.wav", &size);
+    SDL_AudioSpec spec;
+    Uint8 *buf;
+    Uint32 len, i;
+
+    if (!data) {
+        return SDL_FALSE;
+    }
+    if (!SDL_LoadWAV_RW(SDL_RWFromConstMem(data, (int)size), 1, &spec, &buf, &len)) {
+        SDL_free(data);
+        return SDL_FALSE;
+    }
+    SDL_free(data);
+    source = (Sint16 *)buf;
+    source_frames = (int)(len / 4);
+    for (i = 0; i < len / 2; ++i) {
+        source[i] = (Sint16)SDL_SwapLE16((Uint16)source[i]);
+    }
+    return SDL_TRUE;
+}
+
+/* Signal to noise ratio of decoded stereo samples against the source from
+   frame start, over count frames at the given offset. Mono decodes are
+   compared with the average of the source channels. */
+static double SNR(const Sint16 *dec, int start, int offset, int count, SDL_bool mono)
+{
+    double sig = 0.0, err = 0.0;
+    int i;
+
+    for (i = 0; i < count; ++i) {
+        const Sint16 *s = source + (start + offset + i) * 2;
+        const double s0 = mono ? (s[0] + s[1]) / 2.0 : s[0], s1 = mono ? s0 : s[1];
+        const double d0 = dec[i * 2] - s0, d1 = dec[i * 2 + 1] - s1;
+        sig += s0 * s0 + s1 * s1;
+        err += d0 * d0 + d1 * d1;
+    }
+    return 10.0 * SDL_log10(sig / (err > 0.0 ? err : 1e-9));
+}
+
+/* The SNR over window frames at the offset within +-range frames where the
+   first 4096 frames match best */
+static double CompareWindow(const Sint16 *dec, int dec_frames, int start, int window, int range, SDL_bool mono, int *best_offset)
+{
+    const int probe = window < 4096 ? window : 4096;
+    double best = -1000.0;
+    int offset;
+
+    *best_offset = 0;
+    if (window > dec_frames) {
+        return best;
+    }
+    for (offset = -range; offset <= range; ++offset) {
+        double snr;
+
+        if (start + offset < 0 || start + offset + window > source_frames) {
+            continue;
+        }
+        snr = SNR(dec, start, offset, probe, mono);
+        if (snr > best) {
+            best = snr;
+            *best_offset = offset;
+        }
+    }
+    return best > -1000.0 ? SNR(dec, start, *best_offset, window, mono) : best;
+}
+
+static double Compare(const Sint16 *dec, int dec_frames, int start, int range, SDL_bool mono, int *best_offset)
+{
+    return CompareWindow(dec, dec_frames, start, 48000, range, mono, best_offset);
+}
+
+/* Decodes a whole MP3 and checks where it lines up with the source, its
+   length, and the duration SDL_mixer reports */
+static void CheckMP3(const char *name, const char *what, SDL_bool mono)
+{
+    size_t size;
+    void *data = ReadClip(name, &size);
+    Mix_Chunk *chunk;
+    Mix_Music *music;
+    double snr, duration = -1.0;
+    int offset, frames;
+
+    if (!data) {
+        return;
+    }
+    chunk = Mix_LoadWAV_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    music = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    if (music) {
+        duration = Mix_MusicDuration(music);
+        Mix_FreeMusic(music);
+    }
+    if (!chunk) {
+        SDL_Log("DECODE %-12s %s", name, Mix_GetError());
+        SDL_free(data);
+        return;
+    }
+    frames = (int)(chunk->alen / 4);
+    snr = Compare((const Sint16 *)chunk->abuf + 48000 * 2, frames - 48000, 48000, 2400, mono, &offset);
+    SDL_Log("DECODE %-12s %-38s SNR %5.1f dB, offset %+d, %d frames (source %d), duration %.4f s",
+            name, what, snr, offset, frames, source_frames, duration);
+    Mix_FreeChunk(chunk);
+    SDL_free(data);
+}
+
+/* Captures what the mixer plays, after a seek */
+static Sint16 *capture;
+static int capture_frames, capture_max;
+static SDL_atomic_t capturing;
+
+static void SDLCALL CaptureMix(void *udata, Uint8 *stream, int len)
+{
+    const Sint16 *s = (const Sint16 *)stream;
+    int frames = len / 4, i = 0;
+
+    (void)udata;
+    if (!SDL_AtomicGet(&capturing)) {
+        return;
+    }
+    /* Skip the silence before the music starts */
+    if (capture_frames == 0) {
+        while (i < frames && s[i * 2] == 0 && s[i * 2 + 1] == 0) {
+            ++i;
+        }
+    }
+    for (; i < frames && capture_frames < capture_max; ++i, ++capture_frames) {
+        capture[capture_frames * 2] = s[i * 2];
+        capture[capture_frames * 2 + 1] = s[i * 2 + 1];
+    }
+}
+
+static void CheckSeek(const char *name, double position)
+{
+    size_t size;
+    void *data = ReadClip(name, &size);
+    Mix_Music *music;
+    double snr;
+    int offset;
+
+    if (!data) {
+        return;
+    }
+    music = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    if (!music) {
+        SDL_Log("DECODE %-12s %s", name, Mix_GetError());
+        SDL_free(data);
+        return;
+    }
+    capture_max = 48000 + 4800;
+    capture = (Sint16 *)SDL_malloc(capture_max * 4);
+    capture_frames = 0;
+    SDL_AtomicSet(&capturing, 1);
+    Mix_FadeInMusicPos(music, 0, 0, position);
+    while (capture_frames < capture_max) {
+        SDL_Delay(10);
+    }
+    SDL_AtomicSet(&capturing, 0);
+    Mix_HaltMusic();
+    snr = Compare(capture, capture_frames, (int)(position * 48000), 2400, SDL_FALSE, &offset);
+    SDL_Log("DECODE %-12s %-38s SNR %5.1f dB, offset %+d", name, "playing from a seek", snr, offset);
+    SDL_free(capture);
+    Mix_FreeMusic(music);
+    SDL_free(data);
+}
+
+/* Plays the last half second twice: it should run straight into the start */
+static void CheckLoop(const char *name)
+{
+    size_t size;
+    void *data = ReadClip(name, &size);
+    Mix_Music *music;
+    double end_snr, start_snr;
+    int end_offset, start_offset;
+
+    if (!data) {
+        return;
+    }
+    music = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    if (!music) {
+        SDL_Log("DECODE %-12s %s", name, Mix_GetError());
+        SDL_free(data);
+        return;
+    }
+    capture_max = 48000;
+    capture = (Sint16 *)SDL_malloc(capture_max * 4);
+    capture_frames = 0;
+    SDL_AtomicSet(&capturing, 1);
+    Mix_FadeInMusicPos(music, 2, 0, (source_frames - 24000) / 48000.0);
+    while (capture_frames < capture_max) {
+        SDL_Delay(10);
+    }
+    SDL_AtomicSet(&capturing, 0);
+    Mix_HaltMusic();
+    end_snr = CompareWindow(capture, 23000, source_frames - 24000, 23000, 100, SDL_FALSE, &end_offset);
+    start_snr = CompareWindow(capture + 24000 * 2, 24000, 0, 23000, 100, SDL_FALSE, &start_offset);
+    SDL_Log("DECODE %-12s %-38s end SNR %5.1f dB offset %+d, then start SNR %5.1f dB offset %+d",
+            name, "looping", end_snr, end_offset, start_snr, start_offset);
+    SDL_free(capture);
+    Mix_FreeMusic(music);
+    SDL_free(data);
+}
+
+/* Plays music while an MP3 sound effect is decoded, so two decoders share the
+   SPU: the music has to stay in place, without gaps, and the effect has to
+   decode correctly */
+static void CheckTwoDecoders(const char *music_name, const char *chunk_name)
+{
+    size_t music_size, chunk_size;
+    void *music_data = ReadClip(music_name, &music_size);
+    void *chunk_data = ReadClip(chunk_name, &chunk_size);
+    Mix_Music *music;
+    Mix_Chunk *chunk;
+    double load_ms, snr;
+    int offset, second;
+
+    if (!music_data || !chunk_data) {
+        SDL_free(music_data);
+        SDL_free(chunk_data);
+        return;
+    }
+    music = Mix_LoadMUS_RW(SDL_RWFromConstMem(music_data, (int)music_size), 1);
+    if (!music) {
+        SDL_Log("DECODE %-12s %s", music_name, Mix_GetError());
+        return;
+    }
+    capture_max = 48000 * 3;
+    capture = (Sint16 *)SDL_malloc(capture_max * 4);
+    capture_frames = 0;
+    SDL_AtomicSet(&capturing, 1);
+    Mix_FadeInMusicPos(music, 0, 0, 5.0);
+    while (capture_frames < 4800) {
+        SDL_Delay(1);
+    }
+    {
+        const Uint64 start = SDL_GetPerformanceCounter();
+        chunk = Mix_LoadWAV_RW(SDL_RWFromConstMem(chunk_data, (int)chunk_size), 1);
+        load_ms = (double)(SDL_GetPerformanceCounter() - start) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+    }
+    SDL_Log("DECODE %-12s %-38s loaded in %.0f ms while %.2f s of music played", chunk_name, "effect loaded during music",
+            load_ms, capture_frames / 48000.0);
+    while (capture_frames < capture_max) {
+        SDL_Delay(10);
+    }
+    SDL_AtomicSet(&capturing, 0);
+    Mix_HaltMusic();
+
+    for (second = 0; second < 2; ++second) {
+        snr = Compare(capture + second * 48000 * 2, capture_frames - second * 48000, 5 * 48000 + second * 48000, 2400, SDL_FALSE, &offset);
+        SDL_Log("DECODE %-12s %-38s second %d: SNR %5.1f dB, offset %+d", music_name, "music during the load", second + 1, snr, offset);
+    }
+    if (chunk) {
+        snr = Compare((const Sint16 *)chunk->abuf + 48000 * 2, (int)(chunk->alen / 4) - 48000, 48000, 2400, SDL_FALSE, &offset);
+        SDL_Log("DECODE %-12s %-38s SNR %5.1f dB, offset %+d, %u frames", chunk_name, "effect decoded alongside",
+                snr, offset, chunk->alen / 4);
+        Mix_FreeChunk(chunk);
+    } else {
+        SDL_Log("DECODE %-12s %s", chunk_name, Mix_GetError());
+    }
+    SDL_free(capture);
+    Mix_FreeMusic(music);
+    SDL_free(music_data);
+    SDL_free(chunk_data);
+}
+
 int main(int argc, char *argv[])
 {
     int freq, channels;
     Uint16 format;
 
+    SDL_SetHint("SDL_MIXER_DEBUG_MUSIC_INTERFACES", "1");
     if (SDL_Init(SDL_INIT_AUDIO) < 0) {
         SDL_Log("DECODE SDL_Init failed: %s", SDL_GetError());
         return 1;
@@ -181,7 +539,7 @@ int main(int argc, char *argv[])
 
     RunClip("music.wav", "WAV 16 bit (no decoding)");
     RunClip("music.ogg", "Ogg Vorbis q5 (~160 kbit/s)");
-    RunClip("music.mp3", "MP3 192 kbit/s (mpg123)");
+    RunClip("music.mp3", "MP3 192 kbit/s");
     RunClip("music.opus", "Opus 128 kbit/s");
     RunOpusBreakdown();
     RunClip("music.flac", "FLAC");
@@ -189,6 +547,27 @@ int main(int argc, char *argv[])
     RunClip("music44.mp3", "MP3 192 kbit/s 44.1 kHz (+ resampling)");
     RunClip("music4.mod", "MOD 4 channels (modplug)");
     RunClip("music8.mod", "MOD 8 channels (modplug)");
+#ifdef __PS3__
+    RunLoad("music.mp3", "MP3 192 kbit/s");
+    RunLoad("music.ogg", "Ogg Vorbis q5 (for comparison)");
+#endif
+
+    if (LoadSource()) {
+        CheckMP3("music.mp3", "MP3 192 kbit/s CBR", SDL_FALSE);
+        CheckMP3("music_vbr.mp3", "MP3 VBR", SDL_FALSE);
+        CheckMP3("music_noxing.mp3", "MP3 without a LAME header", SDL_FALSE);
+        CheckMP3("music_mono.mp3", "MP3 mono", SDL_TRUE);
+        CheckMP3("music22.mp3", "MP3 22.05 kHz (MPEG-2)", SDL_FALSE);
+        Mix_SetPostMix(CaptureMix, NULL);
+        CheckSeek("music.mp3", 0.0);
+        CheckSeek("music.mp3", 12.345);
+        CheckSeek("music_vbr.mp3", 20.0);
+        CheckLoop("music.mp3");
+        CheckLoop("music_vbr.mp3");
+        CheckTwoDecoders("music.mp3", "music_vbr.mp3");
+        Mix_SetPostMix(NULL, NULL);
+        SDL_FreeWAV((Uint8 *)source);
+    }
 
     SDL_Log("DECODE done");
     Mix_CloseAudio();
