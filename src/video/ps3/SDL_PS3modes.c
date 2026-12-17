@@ -26,6 +26,7 @@
 #include "../SDL_sysvideo.h"
 #include "SDL_PS3video.h"
 #include "SDL_PS3modes_c.h"
+#include "SDL_PS3mouse_c.h"
 
 #include <sysutil/sysutil_sysparam.h>
 
@@ -151,15 +152,30 @@ void PS3_GetDisplayModes(_THIS, SDL_VideoDisplay *display)
     }
 }
 
+/* The cursor must be hidden while the video output changes */
+static int PS3_ConfigureVideoOut(CellVideoOutConfiguration *vconfig)
+{
+    int result;
+
+    PS3_SuspendCursor();
+    if (cellVideoOutConfigure(CELL_VIDEO_OUT_PRIMARY, vconfig, NULL, 0) != CELL_OK) {
+        result = -1;
+    } else {
+        result = PS3_WaitVideoOutReady();
+    }
+    PS3_ResumeCursor();
+    return result;
+}
+
 int PS3_SetDisplayMode(_THIS, SDL_VideoDisplay *display, SDL_DisplayMode *mode)
 {
     PS3_DisplayModeData *modedata = (PS3_DisplayModeData *)mode->driverdata;
 
     deprintf(2, "Setting video out resolution %u", (unsigned int)modedata->vconfig.resolutionId);
-    if (cellVideoOutConfigure(CELL_VIDEO_OUT_PRIMARY, &modedata->vconfig, NULL, 0) != CELL_OK) {
+    if (PS3_ConfigureVideoOut(&modedata->vconfig) < 0) {
         return SDL_SetError("Couldn't set the video mode");
     }
-    return PS3_WaitVideoOutReady();
+    return 0;
 }
 
 /* The pitch the video output reads the display buffers with, which must
@@ -176,10 +192,10 @@ int PS3_SetDisplayPitch(SDL_VideoDisplay *display, Uint32 pitch)
         return 0;
     }
     modedata->vconfig.pitch = pitch;
-    if (cellVideoOutConfigure(CELL_VIDEO_OUT_PRIMARY, &modedata->vconfig, NULL, 0) != CELL_OK) {
+    if (PS3_ConfigureVideoOut(&modedata->vconfig) < 0) {
         return SDL_SetError("Couldn't set the display pitch");
     }
-    return PS3_WaitVideoOutReady();
+    return 0;
 }
 
 void PS3_QuitModes(_THIS)

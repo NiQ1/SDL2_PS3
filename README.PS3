@@ -71,7 +71,13 @@ Implementation notes:
     buttons: 0 cross, 1 circle, 2 square, 3 triangle, 4 select, 5 start,
              6 L3, 7 R3, 8 L1, 9 R1, 10 up, 11 down, 12 left, 13 right,
              14 L2, 15 R2
-- Keyboard and mouse through libio.
+- Keyboard and mouse through libio, one of each. Held keys repeat, and the
+  lock keys follow the keyboard's lights. The mouse has relative mode and
+  warping. The cursor is the RSX's hardware cursor, drawn over whatever the
+  game shows; it appears only while a mouse is connected, so games played
+  with a controller don't get one. The default arrow is twice as large at
+  1080 lines. Cursors are up to 64x64, larger ones are cut.
+  SDL_ShowCursor(SDL_DISABLE) hides it.
 
 
 SPU usage:

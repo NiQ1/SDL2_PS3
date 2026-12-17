@@ -96,6 +96,9 @@ typedef struct SDL_WindowData
     SDL_bool first_flip;
 } SDL_WindowData;
 
+/* Where the window's contents appear on the screen */
+extern void PS3_GetWindowScreenRect(SDL_Window *window, SDL_Rect *rect);
+
 #endif /* SDL_PS3video_h_ */
 
 /* vi: set ts=4 sw=4 expandtab: */

@@ -40,6 +40,7 @@
 #include "SDL_PS3video.h"
 #include "SDL_PS3events_c.h"
 #include "SDL_PS3modes_c.h"
+#include "SDL_PS3mouse_c.h"
 #include "SDL_PS3_mm.h"
 
 #include <stdlib.h> /* memalign() */
@@ -243,6 +244,35 @@ static void PS3_DestroyWindow(_THIS, SDL_Window *window)
     }
 }
 
+/* A framebuffer is scaled to fit the screen, keeping its aspect ratio. The
+   renderer draws the window unscaled in the middle of the screen. */
+void PS3_GetWindowScreenRect(SDL_Window *window, SDL_Rect *rect)
+{
+    const SDL_WindowData *wdata = (const SDL_WindowData *)window->driverdata;
+    const SDL_VideoDisplay *display = SDL_GetDisplayForWindow(window);
+    const int screen_w = display ? display->current_mode.w : 0;
+    const int screen_h = display ? display->current_mode.h : 0;
+    int w, h;
+
+    if (wdata && wdata->fb_pixels) {
+        w = wdata->fb_w;
+        h = wdata->fb_h;
+        if (w * screen_h > h * screen_w) {
+            rect->w = screen_w;
+            rect->h = (h * screen_w) / w;
+        } else {
+            rect->h = screen_h;
+            rect->w = (w * screen_h) / h;
+        }
+    } else {
+        SDL_GetWindowSizeInPixels(window, &w, &h);
+        rect->w = w;
+        rect->h = h;
+    }
+    rect->x = SDL_max((screen_w - rect->w) / 2, 0);
+    rect->y = SDL_max((screen_h - rect->h) / 2, 0);
+}
+
 static int PS3_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format, void **pixels, int *pitch)
 {
     SDL_WindowData *wdata = (SDL_WindowData *)window->driverdata;
@@ -279,6 +309,9 @@ static int PS3_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format
     *format = SDL_PIXELFORMAT_ARGB8888;
     *pixels = wdata->fb_pixels;
     *pitch = wdata->fb_pitch;
+
+    /* The window's contents moved on the screen */
+    PS3_RefreshCursor();
     return 0;
 }
 
@@ -289,22 +322,18 @@ static int PS3_UpdateWindowFramebuffer(_THIS, SDL_Window *window, const SDL_Rect
     CellGcmContextData *context = devdata->gcm_context;
     CellGcmTransferScale scale;
     CellGcmTransferSurface surface;
+    SDL_Rect out;
     int out_x, out_y, out_w, out_h;
 
     if (!wdata || !wdata->fb_pixels) {
         return SDL_SetError("No framebuffer");
     }
 
-    /* Scale the framebuffer to fit the screen, keeping its aspect ratio */
-    if (wdata->fb_w * wdata->display_h > wdata->fb_h * wdata->display_w) {
-        out_w = wdata->display_w;
-        out_h = (wdata->fb_h * wdata->display_w) / wdata->fb_w;
-    } else {
-        out_h = wdata->display_h;
-        out_w = (wdata->fb_w * wdata->display_h) / wdata->fb_h;
-    }
-    out_x = (wdata->display_w - out_w) / 2;
-    out_y = (wdata->display_h - out_h) / 2;
+    PS3_GetWindowScreenRect(window, &out);
+    out_x = out.x;
+    out_y = out.y;
+    out_w = out.w;
+    out_h = out.h;
 
     SDL_zero(scale);
     scale.conversion = CELL_GCM_TRANSFER_CONVERSION_TRUNCATE;
