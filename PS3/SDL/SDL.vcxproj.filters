@@ -10,6 +10,12 @@
     <Filter Include="Header Files\audio\ps3">
       <UniqueIdentifier>{b147a4e0-de2a-571d-b575-9ffde8650cdb}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Header Files\core">
+      <UniqueIdentifier>{857c5b71-b30f-4f0a-82e6-eda3d91749dd}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\core\ps3">
+      <UniqueIdentifier>{371c9f2a-3839-4b59-8eb5-26aa4db69854}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Header Files\events">
       <UniqueIdentifier>{67f61376-0a98-52c8-bf14-54709d34c14f}</UniqueIdentifier>
     </Filter>
@@ -1108,6 +1114,9 @@
     </ClInclude>
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3_heap.h">
       <Filter>Header Files\video\ps3</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\core\ps3\SDL_ps3spurs.h">
+      <Filter>Header Files\core\ps3</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3_mm.h">
       <Filter>Header Files\video\ps3</Filter>
