@@ -306,6 +306,17 @@ static SDL_bool PS3AUDIO_RunSPUJob(void)
     return sent;
 }
 
+/* SPUs can't reach PPU thread stacks, which lv2 keeps in a segment of
+   their own, so buffers there are left to the PPU */
+#define PS3AUDIO_STACK_SEGMENT 0xD
+
+static SDL_bool PS3AUDIO_CanDMA(const void *p, size_t len)
+{
+    const Uint64 start = (Uint64)(uintptr_t)p;
+
+    return (start >> 28) != PS3AUDIO_STACK_SEGMENT && ((start + len - 1) >> 28) != PS3AUDIO_STACK_SEGMENT;
+}
+
 SDL_bool SDL_PlatformMixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_AudioFormat format, Uint32 len, int volume)
 {
     /* SDL_MixAudioFormat() keeps the scaled sample in 16 bits, which only
@@ -324,7 +335,7 @@ SDL_bool SDL_PlatformMixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_AudioForma
     } else {
         return SDL_FALSE;
     }
-    if (!PS3AUDIO_LockSPU()) {
+    if (!PS3AUDIO_CanDMA(dst, len) || !PS3AUDIO_CanDMA(src, len) || !PS3AUDIO_LockSPU()) {
         return SDL_FALSE;
     }
 
@@ -356,7 +367,11 @@ SDL_bool SDL_PlatformResampleAudio(int chans, int inrate, int outrate,
         inrate <= 0 || outrate <= 0 || paddinglen < 5 ||
         (Uint32)outrate / PS3AUDIO_Gcd((Uint32)inrate, (Uint32)outrate) > PS3AUDIO_SPU_MAX_PHASES ||
         ((uintptr_t)lpadding & 3) || ((uintptr_t)rpadding & 3) ||
-        ((uintptr_t)inbuf & 3) || ((uintptr_t)outbuf & 3)) {
+        ((uintptr_t)inbuf & 3) || ((uintptr_t)outbuf & 3) ||
+        !PS3AUDIO_CanDMA(lpadding, (size_t)paddinglen * chans * sizeof(float)) ||
+        !PS3AUDIO_CanDMA(rpadding, (size_t)paddinglen * chans * sizeof(float)) ||
+        (inframes > 0 && !PS3AUDIO_CanDMA(inbuf, (size_t)inframes * chans * sizeof(float))) ||
+        !PS3AUDIO_CanDMA(outbuf, (size_t)outframes * chans * sizeof(float))) {
         return SDL_FALSE;
     }
     if (!PS3AUDIO_LockSPU()) {
