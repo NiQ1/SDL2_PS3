@@ -34,11 +34,12 @@ Linking an application:
 
 SDL.a plus these Cell SDK libraries:
   libgcm_cmd.a libgcm_sys_stub.a libsysutil_stub.a
-  libsysmodule_stub.a libio_stub.a libaudio_stub.a libm.a
+  libsysmodule_stub.a libio_stub.a libaudio_stub.a libspurs_stub.a libm.a
 The other libraries, in this order (PS3_Debug/PS3_Release next to the .sln):
   SDL_image.a SDL_mixer.a SDL_ttf.a SDL_net.a opusfile.a libopus.a
   libvorbis.a libogg.a libflac.a mpg123.a libmodplug.a freetype.a tiff.a
   libpng.a jpeg-9f.a zlib.a, then SDL.a and the Cell SDK libraries above.
+SDL_mixer also needs libadec_stub.a (the firmware MP3 decoder).
 SDL_net also needs libnet_stub.a. SDLNet_Init() loads CELL_SYSMODULE_NET and
 starts the network stack unless the application already did, and
 SDLNet_Quit() only shuts down what SDLNet_Init() started.
@@ -53,11 +54,16 @@ Implementation notes:
 - Timers use the PPU time base.
 - Video: one fullscreen window. The display modes are the ones the TV
   supports. Opening the XMB sends focus lost/gained window events.
-- Rendering: the RSX renderer draws to two display buffers in RSX memory and
-  flips on vsync. Plain texture copies are done by the RSX; blending, color
-  modulation, rotation, geometry, lines, rects and render targets are drawn by
-  the CPU into RSX memory.
-- Audio: libaudio, 48 kHz stereo float. SDL converts other formats.
+- Rendering: the RSX renderer draws everything on the RSX with shaders:
+  points, lines, rects, copies (blended, color modulated, rotated, flipped)
+  and geometry, merging consecutive draws with the same state. It draws to
+  two display buffers in RSX memory and flips on vsync. Textures can be
+  render targets. The common 32 and 16 bit formats are read by the RSX
+  directly, without converting updates, and YUV textures (IYUV, YV12, NV12,
+  NV21, YUY2, UYVY) are converted to RGB by the RSX while drawing. Large
+  texture updates are copied with SPUs (see "SPU usage" below).
+- Audio: libaudio, 48 kHz stereo float. SDL converts other formats; mixing
+  and resampling are done on an SPU (see "SPU usage" below).
 - Controllers: libpad with hotplug (pads can be connected at any time),
   pressure sensitive L2/R2 as axes and rumble. The game controller mapping
   is provided by the driver. Raw joystick layout:
@@ -68,10 +74,52 @@ Implementation notes:
 - Keyboard and mouse through libio.
 
 
+SPU usage:
+
+SDL uses SPUs for audio mixing and resampling (SDL_MixAudioFormat(), which
+SDL_mixer uses for all its channels, and audio conversion), and for copying
+large texture updates for the renderer. SDL_mixer also decodes MP3 music
+with the firmware decoder on SDL's audio SPUs. The work runs as SPURS tasks
+in SDL's SPURS instances, which hold their SPUs from first use until they
+are no longer needed, and the CPU takes over if the SPUs can't be used.
+
+By default audio and the renderer have separate SPURS instances, with 1 SPU
+for audio and 2 for the renderer, so neither waits for the other. They can
+share one instance instead, which holds fewer SPUs; the renderer's copies
+then give way to audio work. Games that use SPUs themselves can choose with
+these hints (SDL_SetHint() before initializing SDL), or turn the SPU work
+off:
+
+  SDL_PS3_AUDIO_SPU     "1" (default): mix and resample audio on an SPU
+                        "0": on the CPU. Can be changed at any time.
+  SDL_PS3_RENDER_SPU    "1" (default): copy texture updates with SPUs
+                        "0": with the CPU. Read when the renderer is created.
+  SDL_PS3_SPURS_SHARED  "0" (default): separate instances for audio and the
+                        renderer; "1": one shared instance. Read when SDL's
+                        first SPURS instance is created.
+  SDL_PS3_AUDIO_SPUS    SPUs of the audio instance when separate, "1" to "6"
+                        (default "1")
+  SDL_PS3_RENDER_SPUS   SPUs of the renderer's instance when separate, "1" to
+                        "6" (default "2"); "0" also turns the SPU copies off
+  SDL_PS3_SPURS_SPUS    SPUs of the shared instance, "1" to "6" (default "2")
+
+The SPU counts are read when an instance is created. Each SPU costs 256 KB
+of memory. More than 2 SPUs for the renderer adds little speed. The hints
+are documented in SDL_hints.h as SDL_HINT_PS3_*.
+
+SDL_PS3AcquireSPURS() and SDL_PS3ReleaseSPURS() (SDL_system.h) give the
+audio instance (the shared one if shared) to other code, so that its SPU
+work can share SDL's SPUs instead of holding SPUs of its own.
+
+SPUs can't access PPU thread stacks, so audio and texture data on a stack
+is always handled by the CPU.
+
+
 Notes:
 
-- This is work in progress! It compiles and links, but hasn't been tested
-  on hardware since the update to SDL 2.32.
+- This is work in progress. Video, rendering, audio, controllers and the
+  satellite libraries are tested on a devkit with the programs in PS3/
+  (testsdl and the bench* and rendercompare test programs).
 - SDL2_image: BMP, GIF, JPG (jpeg-9f), LBM, PCX, PNG (libpng), PNM, QOI, SVG,
   TGA, TIF (libtiff), XCF, XPM and XV, plus IMG_SavePNG/IMG_SaveJPG.
   WebP, AVIF and JPEG XL are not supported.
@@ -82,10 +130,14 @@ Notes:
     override it.
   * MAD is not supported due to it being GPL-licensed, which would put this entire
     work under the GPL.
-	mpg123 can be used for MP3 playback.
+  * MP3 music (MPEG-1 Layer III, 32/44.1/48 kHz) is decoded by the firmware's
+    decoder (libadec) on SDL's audio SPUs, which leaves the PPU mostly free.
+    It trims the encoder delay and padding from LAME/Xing headers, so MP3s
+    start, end, seek and loop sample-exactly. Other MP3s, or all of them if
+    the firmware decoder can't be used, are decoded by mpg123 on the PPU.
   * Mikmod is not supported. Modplug can be used instead to play MOD files.
   * Native MIDI is not supported (no support in the PS3 hardware).
   * The decoders are libvorbis (OGG), opusfile (Opus), libFLAC (FLAC),
-    mpg123 (MP3), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
+    libadec and mpg123 (MP3), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
     built in. They are selected with MUSIC_* defines in the project files.
 - SDL2_ttf is built without HarfBuzz.
