@@ -35,6 +35,7 @@ Linking an application:
 SDL.a plus these Cell SDK libraries:
   libgcm_cmd.a libgcm_sys_stub.a libsysutil_stub.a libsysutil_game_stub.a
   libsysmodule_stub.a libio_stub.a libaudio_stub.a libspurs_stub.a libm.a
+  (and libmic_stub.a if SDL was built with microphone support)
 The other libraries, in this order (PS3_Debug/PS3_Release next to the .sln):
   SDL_image.a SDL_mixer.a SDL_ttf.a SDL_net.a opusfile.a libopus.a
   libvorbis.a libogg.a libflac.a mpg123.a libmodplug.a freetype.a tiff.a
@@ -67,6 +68,17 @@ Implementation notes:
   texture updates are copied with SPUs (see "SPU usage" below).
 - Audio: libaudio, 48 kHz stereo float. SDL converts other formats; mixing
   and resampling are done on an SPU (see "SPU usage" below).
+- Audio capture (optional): libmic, from the microphone chosen in the
+  system's audio device settings (a USB or Bluetooth headset, or the
+  PlayStation Eye), with the system's echo cancellation and noise reduction.
+  It's off by default, so games that don't use it don't carry it; build SDL
+  with SDL_AUDIO_DRIVER_PS3_MICROPHONE defined and link with libmic_stub.a
+  to turn it on. With MSBuild, pass /p:SDLPS3Microphone=true to the game's
+  (or the solution's) build: the game's project builds SDL.vcxproj through
+  its project reference, and a property given only to SDL.vcxproj is lost
+  when that rebuilds it. Without it, there are no capture devices. It's one default capture device; if the microphone
+  is unplugged, or the user switches to another one, the device is lost and
+  has to be opened again.
 - Controllers: libpad with hotplug (pads can be connected at any time),
   pressure sensitive L2/R2 as axes, rumble, and the accelerometer through
   the game controller sensor functions (no gyroscope: the controller only
