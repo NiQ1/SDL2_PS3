@@ -92,6 +92,16 @@ Implementation notes:
   SDL_HINT_ENABLE_SCREEN_KEYBOARD "0" keeps it closed, for games that only
   want text from a USB keyboard. SDL_HINT_SCREEN_KEYBOARD_PROMPT sets the
   prompt above the text ("Enter text" by default, "" for none).
+- Message boxes: SDL_ShowMessageBox() uses the system's message dialog,
+  also before video is initialized. It has an OK button or Yes and No
+  buttons, which can't be relabeled, so up to 2 buttons are supported: with
+  2, No is the one with SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT (otherwise
+  Yes is the one with RETURNKEY_DEFAULT, otherwise they're in order). Back
+  picks the ESCAPEKEY_DEFAULT button, if there's one. The title is shown
+  above the message. The dialog has the system's dark background, which
+  darkens the game's last frame behind it; SDL_HINT_PS3_MESSAGEBOX_TRANSPARENT
+  "1" draws it straight over the frame instead. The frame takes two extra display
+  buffers of RSX memory while the dialog is open.
 - Files: SDL_GetBasePath() is the game's USRDIR (the program's directory
   when it's started from the debugger), from the game content utility.
   SDL_GetPrefPath() is in general game data, which the XMB's Game Data

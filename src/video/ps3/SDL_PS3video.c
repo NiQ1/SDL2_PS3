@@ -40,6 +40,7 @@
 #include "SDL_PS3video.h"
 #include "SDL_PS3events_c.h"
 #include "SDL_PS3keyboard_c.h"
+#include "SDL_PS3messagebox.h"
 #include "SDL_PS3modes_c.h"
 #include "SDL_PS3mouse_c.h"
 #include "SDL_PS3_mm.h"
@@ -49,6 +50,7 @@
 #include <cell/gcm.h>
 #include <cell/sysmodule.h>
 #include <sys/timer.h>
+#include <sysutil/sysutil_sysparam.h>
 
 #define PS3VID_DRIVER_NAME "ps3"
 
@@ -62,23 +64,159 @@ int32_t _cellGcmInitBody(CellGcmContextData **ctx, const uint32_t cmdSize, const
 static int PS3_VideoInit(_THIS);
 static void PS3_VideoQuit(_THIS);
 
-static int PS3_InitGPU(SDL_DeviceData *devdata)
+/* libgcm can only be initialized once in a process, so the RSX stays set up
+   when video is quit, to be used again when it's initialized again */
+static CellGcmContextData *ps3_gcm_context;
+
+/* The display buffer being shown, copied while a system dialog is open */
+static int ps3_displayed_id = -1; /* -1 if there's none */
+static Uint32 ps3_displayed_offset;
+
+/* Display buffer IDs neither the window framebuffer nor the renderer uses */
+#define PS3_DIALOG_DISPLAY_BUFFER 6
+
+static int PS3_InitGPU(void)
 {
-    /* Allocate a 1 MB buffer, aligned to a 1 MB boundary, to be our shared IO memory with the RSX. */
-    devdata->io_buffer = memalign(PS3_IO_MAP_ALIGN, PS3_IO_BUFFER_SIZE);
-    if (!devdata->io_buffer) {
+    void *io_buffer;
+
+    if (ps3_gcm_context) {
+        return 0;
+    }
+
+    /* Allocate a 1 MB buffer, aligned to a 1 MB boundary, to be our shared IO
+       memory with the RSX. The RSX uses it until the process exits. */
+    io_buffer = memalign(PS3_IO_MAP_ALIGN, PS3_IO_BUFFER_SIZE);
+    if (!io_buffer) {
         return SDL_OutOfMemory();
     }
 
     /* Set up the command buffer and shared IO memory */
-    if (_cellGcmInitBody(&devdata->gcm_context, PS3_COMMAND_SIZE, PS3_IO_BUFFER_SIZE, devdata->io_buffer) != CELL_OK) {
-        devdata->gcm_context = NULL;
+    if (_cellGcmInitBody(&ps3_gcm_context, PS3_COMMAND_SIZE, PS3_IO_BUFFER_SIZE, io_buffer) != CELL_OK) {
+        ps3_gcm_context = NULL;
+        free(io_buffer);
         return SDL_SetError("Couldn't initialize the RSX");
     }
+
+    /* Wait for vertical sync to flip */
+    cellGcmSetFlipMode(CELL_GCM_DISPLAY_VSYNC);
 
     /* The rest of the RSX local memory is managed by our heap */
     rsxHeapInit();
     return 0;
+}
+
+void PS3_SetDisplayedBuffer(int id, Uint32 offset)
+{
+    ps3_displayed_id = id;
+    ps3_displayed_offset = offset;
+}
+
+static void PS3_FreeDialogBuffers(PS3_DialogFrames *frames)
+{
+    int i;
+
+    for (i = 0; i < 2; ++i) {
+        if (frames->buffers[i]) {
+            rsxFree(frames->buffers[i]);
+            frames->buffers[i] = NULL;
+        }
+    }
+    if (frames->black) {
+        rsxFree(frames->black);
+        frames->black = NULL;
+    }
+}
+
+static int PS3_AllocDialogBuffer(PS3_DialogFrames *frames, int i)
+{
+    if (!frames->buffers[i]) {
+        frames->buffers[i] = rsxMemalign(64, frames->pitch * frames->height);
+        if (!frames->buffers[i]) {
+            return SDL_SetError("Couldn't allocate RSX memory for the display buffer");
+        }
+    }
+    if (cellGcmAddressToOffset(frames->buffers[i], &frames->offsets[i]) != CELL_OK ||
+        cellGcmSetDisplayBuffer(PS3_DIALOG_DISPLAY_BUFFER + i, frames->offsets[i], frames->pitch, frames->width, frames->height) != CELL_OK) {
+        return SDL_SetError("Couldn't set up the display buffer");
+    }
+    return 0;
+}
+
+static void PS3_FlipDialog(int id)
+{
+    int i;
+
+    cellGcmResetFlipStatus();
+    cellGcmSetFlip(ps3_gcm_context, (Uint8)id);
+    rsxFlushBuffer(ps3_gcm_context);
+    for (i = 0; i < 100 && cellGcmGetFlipStatus() != 0; ++i) {
+        sys_timer_usleep(1000);
+    }
+}
+
+int PS3_BeginDialogFrames(PS3_DialogFrames *frames)
+{
+    CellVideoOutConfiguration config;
+    CellVideoOutResolution resolution;
+
+    SDL_zerop(frames);
+    if (PS3_InitGPU() < 0) {
+        return -1;
+    }
+    if (cellVideoOutGetConfiguration(CELL_VIDEO_OUT_PRIMARY, &config, NULL) != CELL_OK ||
+        cellVideoOutGetResolution(config.resolutionId, &resolution) != CELL_OK) {
+        return SDL_SetError("Couldn't get the video mode");
+    }
+    frames->width = resolution.width;
+    frames->height = resolution.height;
+    frames->pitch = config.pitch;
+
+    /* The system draws its dialog into the buffer flipped to, so the game's
+       frame is copied into two buffers, to flip between, a fresh copy each
+       time. The game's frame stays as it was. */
+    if (PS3_AllocDialogBuffer(frames, 0) < 0 || PS3_AllocDialogBuffer(frames, 1) < 0) {
+        PS3_FreeDialogBuffers(frames);
+        return -1;
+    }
+    if (ps3_displayed_id >= 0) {
+        frames->shows_frame = SDL_TRUE;
+        frames->frame_id = ps3_displayed_id;
+        frames->source_offset = ps3_displayed_offset;
+        return 0;
+    }
+
+    /* Nothing has been shown: copies of a black screen */
+    frames->black = rsxMemalign(64, frames->pitch * frames->height);
+    if (!frames->black || cellGcmAddressToOffset(frames->black, &frames->source_offset) != CELL_OK) {
+        PS3_FreeDialogBuffers(frames);
+        return SDL_SetError("Couldn't allocate RSX memory for the display buffer");
+    }
+    SDL_memset(frames->black, 0, frames->pitch * frames->height);
+    return 0;
+}
+
+void PS3_PresentDialogFrame(PS3_DialogFrames *frames)
+{
+    cellGcmSetTransferImage(ps3_gcm_context, CELL_GCM_TRANSFER_LOCAL_TO_LOCAL,
+                            frames->offsets[frames->current], frames->pitch, 0, 0,
+                            frames->source_offset, frames->pitch, 0, 0,
+                            frames->width, frames->height, 4);
+    PS3_FlipDialog(PS3_DIALOG_DISPLAY_BUFFER + frames->current);
+    frames->current ^= 1;
+}
+
+void PS3_EndDialogFrames(PS3_DialogFrames *frames)
+{
+    static Uint32 ref_value = 0;
+
+    /* Back to the game's frame, without the dialog */
+    if (frames->shows_frame) {
+        PS3_FlipDialog(frames->frame_id);
+    }
+    /* With the black screen, nothing valid is shown until the game shows a
+       frame */
+    rsxFinish(ps3_gcm_context, ++ref_value);
+    PS3_FreeDialogBuffers(frames);
 }
 
 static int PS3_VideoInit(_THIS)
@@ -94,14 +232,15 @@ static int PS3_VideoInit(_THIS)
         }
     }
 
-    if (PS3_InitGPU(devdata) < 0) {
+    if (PS3_InitGPU() < 0) {
         return -1;
     }
+    devdata->gcm_context = ps3_gcm_context;
     if (PS3_InitModes(_this) < 0) {
         return -1;
     }
 
-    /* Wait for vertical sync to flip */
+    /* Wait for vertical sync to flip; a renderer may have changed it */
     cellGcmSetFlipMode(CELL_GCM_DISPLAY_VSYNC);
 
     PS3_InitSysEvent(_this);
@@ -121,7 +260,6 @@ static void PS3_VideoQuit(_THIS)
         cellSysmoduleUnloadModule(CELL_SYSMODULE_IO);
         devdata->io_module_loaded = SDL_FALSE;
     }
-    /* The RSX keeps using the IO buffer until the process exits, so it isn't freed */
 }
 
 static void PS3_WaitFlip(void)
@@ -143,6 +281,9 @@ static void PS3_FreeDisplayBuffers(_THIS, SDL_WindowData *wdata)
 {
     int i;
 
+    if (wdata->display_buffers[0]) {
+        PS3_SetDisplayedBuffer(-1, 0);
+    }
     for (i = 0; i < PS3_NUM_DISPLAY_BUFFERS; ++i) {
         if (wdata->display_buffers[i]) {
             rsxFree(wdata->display_buffers[i]);
@@ -372,6 +513,7 @@ static int PS3_UpdateWindowFramebuffer(_THIS, SDL_Window *window, const SDL_Rect
     cellGcmSetTransferScaleMode(context, CELL_GCM_TRANSFER_MAIN_TO_LOCAL, CELL_GCM_TRANSFER_SURFACE);
     cellGcmSetTransferScaleSurface(context, &scale, &surface);
     cellGcmSetFlip(context, wdata->current_buffer);
+    PS3_SetDisplayedBuffer(wdata->current_buffer, wdata->display_offsets[wdata->current_buffer]);
     rsxFlushBuffer(context);
     cellGcmSetWaitFlip(context);
 
@@ -432,7 +574,7 @@ static SDL_VideoDevice *PS3_CreateDevice(void)
 VideoBootStrap PS3_bootstrap = {
     PS3VID_DRIVER_NAME, "SDL PS3 video driver",
     PS3_CreateDevice,
-    NULL /* no ShowMessageBox implementation */
+    PS3_ShowMessageBox
 };
 
 #endif /* SDL_VIDEO_DRIVER_PS3 */

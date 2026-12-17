@@ -2143,6 +2143,7 @@ static int PS3_RenderPresent(SDL_Renderer *renderer)
 
     PS3_EmitFence(data);
     cellGcmSetFlip(data->context, (Uint8)data->current_screen);
+    PS3_SetDisplayedBuffer(data->current_screen, data->screen_offsets[data->current_screen]);
     cellGcmFlush(data->context);
 
     /* Don't draw into the other display buffer until this flip happened */
@@ -2248,6 +2249,9 @@ static void PS3_FreeScreens(PS3_RenderData *data)
 {
     int i;
 
+    if (data->screen_pixels[0]) {
+        PS3_SetDisplayedBuffer(-1, 0);
+    }
     for (i = 0; i < PS3_NUM_SCREENS; ++i) {
         if (data->screen_pixels[i]) {
             PS3_FreeMemoryNow(data, data->screen_pixels[i], SDL_TRUE, data->screen_tiles[i]);
