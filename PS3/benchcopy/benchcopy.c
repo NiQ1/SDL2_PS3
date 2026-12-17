@@ -7,8 +7,9 @@
   library's memcpy, whole and row by row like SDL_UpdateTexture(), and
   copies with VMX loads and stores, with and without zeroing each cache line
   of the destination first so it isn't read from memory before being
-  overwritten, and copies by 1 to 6 SPUs with DMA. Needs no input and quits
-  when done; results go to the log. spucopy_spu.h is made by build_spu.bat
+  overwritten, and copies by 1 to 6 SPUs with DMA. Then it times some of
+  them again with an idle SPURS instance, to see whether one costs memory
+  bandwidth while it has no work. Needs no input and quits when done; results go to the log. spucopy_spu.h is made by build_spu.bat
   from spucopy.spu.c.
 
   This software is provided 'as-is', without any express or implied warranty.
@@ -20,9 +21,11 @@
   freely.
 */
 #include "SDL.h"
+#include "SDL_system.h"
 
 #include <altivec.h>
 #include <cell/gcm.h>
+#include <cell/spurs.h>
 #include <ppu_intrinsics.h>
 #include <stdlib.h>
 #include <string.h>
@@ -115,6 +118,28 @@ static void Measure(const char *name, CopyFunc copy, void *dst, const void *src)
     total = SDL_GetPerformanceCounter() - start;
     ms = (double)total * 1000.0 / (double)SDL_GetPerformanceFrequency() / REPEATS;
     SDL_Log("BENCH %-44s %6.2f ms per 1080p image, %5.2f GB/s", name, ms, SIZE / (ms / 1000.0) / 1e9);
+}
+
+/* The CPU copy speed in GB/s, the best of a few runs, so other activity
+   shows less than any steady cost */
+static double MeasureQuiet(CopyFunc copy, void *dst, const void *src)
+{
+    double best = 0.0;
+    int run, i;
+
+    for (run = 0; run < 3; ++run) {
+        const Uint64 start = SDL_GetPerformanceCounter();
+        double ms;
+
+        for (i = 0; i < REPEATS; ++i) {
+            copy(dst, src, SIZE);
+        }
+        ms = (double)(SDL_GetPerformanceCounter() - start) * 1000.0 / (double)SDL_GetPerformanceFrequency() / REPEATS;
+        if (SIZE / (ms / 1000.0) / 1e9 > best) {
+            best = SIZE / (ms / 1000.0) / 1e9;
+        }
+    }
+    return best;
 }
 
 /* Must match spucopy.spu.c */
@@ -223,6 +248,34 @@ static void MeasureSPU(int spus, void *dst, const void *src)
     sys_spu_image_close(&image);
 }
 
+/* A SPURS instance of its own, set up like SDL's but with more SPUs */
+static CellSpurs *CreateSPURS(int spus)
+{
+    CellSpurs *spurs = (CellSpurs *)memalign(CELL_SPURS_ALIGN, sizeof(CellSpurs));
+    CellSpursAttribute attr;
+
+    if (!spurs) {
+        return NULL;
+    }
+    if (cellSpursAttributeInitialize(&attr, spus, 100, 1000, false) != CELL_OK ||
+        cellSpursAttributeSetNamePrefix(&attr, "bench", 5) != CELL_OK ||
+        cellSpursInitializeWithAttribute(spurs, &attr) != CELL_OK) {
+        free(spurs);
+        return NULL;
+    }
+    return spurs;
+}
+
+/* Times copies by the CPU and by 4 SPUs: the SPU copies are always done by
+   4, so that up to 2 SPUs are free for SPURS */
+static void MeasureIdle(const char *state, Uint8 *mapped, Uint8 *plain, const Uint8 *src)
+{
+    SDL_Log("BENCH idle: %-35s VMX into RSX memory %5.2f GB/s, VMX %5.2f GB/s, memcpy %5.2f GB/s",
+            state, MeasureQuiet(CopyVMXZero, mapped, src), MeasureQuiet(CopyVMXZero, plain, src),
+            MeasureQuiet(CopyMemcpy, plain, src));
+    MeasureSPU(4, mapped, src);
+}
+
 int main(int argc, char *argv[])
 {
     SDL_Window *window;
@@ -276,6 +329,33 @@ int main(int argc, char *argv[])
     MeasureSPU(2, mapped, src);
     MeasureSPU(4, mapped, src);
     MeasureSPU(6, mapped, src);
+
+    {
+        CellSpurs *spurs;
+
+        MeasureIdle("no SPURS", mapped, plain, src);
+        if (SDL_PS3AcquireSPURS()) {
+            MeasureIdle("SDL's SPURS (1 SPU), no work", mapped, plain, src);
+            SDL_PS3ReleaseSPURS();
+        } else {
+            SDL_Log("BENCH couldn't create SDL's SPURS: %s", SDL_GetError());
+        }
+        MeasureIdle("no SPURS", mapped, plain, src);
+        spurs = CreateSPURS(2);
+        if (spurs) {
+            MeasureIdle("SPURS with 2 SPUs, no work", mapped, plain, src);
+            cellSpursFinalize(spurs);
+            free(spurs);
+        } else {
+            SDL_Log("BENCH couldn't create a SPURS instance of 2 SPUs");
+        }
+        MeasureIdle("no SPURS", mapped, plain, src);
+
+        /* Mixing once starts SDL's audio task, which then waits for work
+           until SDL_Quit() */
+        SDL_MixAudioFormat(plain, plain + SIZE / 2, AUDIO_S16SYS, 4096, SDL_MIX_MAXVOLUME);
+        MeasureIdle("SDL's SPURS, audio task waiting", mapped, plain, src);
+    }
     SDL_Log("BENCH done");
 
     cellGcmUnmapEaIoAddress(mapped);
