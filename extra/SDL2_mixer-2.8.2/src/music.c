@@ -37,6 +37,7 @@
 #include "music_opus.h"
 #include "music_minimp3.h"
 #include "music_mpg123.h"
+#include "music_ps3adec.h"
 #include "music_drflac.h"
 #include "music_flac.h"
 #include "music_wavpack.h"
@@ -180,6 +181,9 @@ static Mix_MusicInterface *s_music_interfaces[] =
 #endif
 #ifdef MUSIC_OPUS
     &Mix_MusicInterface_Opus,
+#endif
+#ifdef MUSIC_MP3_PS3ADEC
+    &Mix_MusicInterface_PS3ADEC,
 #endif
 #ifdef MUSIC_MP3_MINIMP3
     &Mix_MusicInterface_MINIMP3,
