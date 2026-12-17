@@ -112,7 +112,7 @@
     <Filter Include="Source Files\filesystem">
       <UniqueIdentifier>{a404c83d-25cc-53a9-8d01-84a0356a10e0}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\filesystem\dummy">
+    <Filter Include="Source Files\filesystem\ps3">
       <UniqueIdentifier>{2df78927-8129-5243-a5b8-d21324a264a0}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files\haptic">
@@ -294,8 +294,8 @@
     <ClCompile Include="..\..\src\file\SDL_rwops.c">
       <Filter>Source Files\file</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\filesystem\dummy\SDL_sysfilesystem.c">
-      <Filter>Source Files\filesystem\dummy</Filter>
+    <ClCompile Include="..\..\src\filesystem\ps3\SDL_sysfilesystem.c">
+      <Filter>Source Files\filesystem\ps3</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\haptic\SDL_haptic.c">
       <Filter>Source Files\haptic</Filter>
