@@ -428,6 +428,18 @@ extern "C" {
 #define SDL_HINT_ENABLE_SCREEN_KEYBOARD "SDL_ENABLE_SCREEN_KEYBOARD"
 
 /**
+ * A variable setting the prompt the on-screen keyboard shows, for example
+ * "Enter your name"
+ *
+ * The variable is UTF-8 text. When it isn't set, the prompt is
+ * "Enter text"; set it to "" for no prompt.
+ *
+ * It's read each time the on-screen keyboard is shown. It's currently used
+ * on the PS3, whose keyboard dialog shows a prompt above the text.
+ */
+#define SDL_HINT_SCREEN_KEYBOARD_PROMPT "SDL_SCREEN_KEYBOARD_PROMPT"
+
+/**
  * A variable controlling verbosity of the logging of SDL events pushed onto
  * the internal queue.
  *

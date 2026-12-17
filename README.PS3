@@ -83,6 +83,15 @@ Implementation notes:
   with a controller don't get one. The default arrow is twice as large at
   1080 lines. Cursors are up to 64x64, larger ones are cut.
   SDL_ShowCursor(SDL_DISABLE) hides it.
+- On-screen keyboard: SDL_StartTextInput() opens the system's keyboard
+  dialog, with the panels for the system's language. When the user enters
+  the text, it arrives as SDL_TEXTINPUT, followed by a Return key press; if
+  they cancel, an Escape key press. SDL_StopTextInput() closes it, and
+  anything typed is discarded. The game has to keep presenting frames, which
+  the dialog is drawn over; the controllers go to the dialog while it's open.
+  SDL_HINT_ENABLE_SCREEN_KEYBOARD "0" keeps it closed, for games that only
+  want text from a USB keyboard. SDL_HINT_SCREEN_KEYBOARD_PROMPT sets the
+  prompt above the text ("Enter text" by default, "" for none).
 - Files: SDL_GetBasePath() is the game's USRDIR (the program's directory
   when it's started from the debugger), from the game content utility.
   SDL_GetPrefPath() is in general game data, which the XMB's Game Data

@@ -31,6 +31,7 @@
 #include "SDL_PS3mouse_c.h"
 
 #include <sysutil/sysutil_common.h>
+#include <sysutil/sysutil_oskdialog.h>
 
 /* The system utility callback slot SDL uses */
 #define PS3_SYSUTIL_CALLBACK_SLOT 0
@@ -55,6 +56,11 @@ static void PS3_SysutilCallback(uint64_t status, uint64_t param, void *userdata)
             SDL_SendWindowEvent(window, SDL_WINDOWEVENT_FOCUS_GAINED, 0, 0);
         }
         break;
+    case CELL_SYSUTIL_OSKDIALOG_LOADED:
+    case CELL_SYSUTIL_OSKDIALOG_FINISHED:
+    case CELL_SYSUTIL_OSKDIALOG_UNLOADED:
+        PS3_ScreenKeyboardEvent((SDL_VideoDevice *)userdata, status);
+        break;
     default:
         break;
     }
@@ -76,6 +82,8 @@ void PS3_InitSysEvent(_THIS)
 
 void PS3_QuitSysEvent(_THIS)
 {
+    /* The dialog's closing is reported through the callback */
+    PS3_QuitScreenKeyboard(_this);
     cellSysutilUnregisterCallback(PS3_SYSUTIL_CALLBACK_SLOT);
     PS3_QuitKeyboard(_this);
     PS3_QuitMouse(_this);

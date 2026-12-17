@@ -65,6 +65,7 @@ typedef struct SDL_DeviceData
     Uint32 keyboard_led;
     SDL_Scancode keyboard_repeat_key; /* held key to repeat, if any */
     Uint64 keyboard_repeat_time;      /* when to repeat it next */
+    SDL_bool keyboard_intercepted;    /* a system dialog has the keyboard */
 
     SDL_bool mouse_connected;
     Uint8 mouse_buttons;
