@@ -44,6 +44,18 @@ struct SDL_PrivateAudioData
     SDL_bool queue_created;
     SDL_bool queue_set;
     Uint8 *mixbuf;                 /* one block, copied into the port ring in PlayDevice */
+
+#ifdef SDL_AUDIO_DRIVER_PS3_MICROPHONE
+    /* Capture, from the microphone the user chose in the system's settings */
+    SDL_bool mic_module_loaded;    /* we loaded CELL_SYSMODULE_MIC and must unload it */
+    SDL_bool mic_initialized;      /* we called cellMicInit() and must call cellMicEnd() */
+    SDL_bool mic_open;
+    SDL_bool mic_started;
+    sys_event_queue_t mic_queue;   /* libmic's DATA and DETACH events */
+    sys_ipc_key_t mic_queue_key;
+    SDL_bool mic_queue_created;
+    SDL_bool mic_queue_set;
+#endif
 };
 
 /* Stops the SPU that mixes and resamples, if it was started */

@@ -59,6 +59,13 @@
       <AdditionalIncludeDirectories>../../include/;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
+  <!-- Microphone capture, off by default. Pass /p:SDLPS3Microphone=true to the
+       game's or the solution's build, so that it reaches this project too. -->
+  <ItemDefinitionGroup Condition="'$(SDLPS3Microphone)'=='true'">
+    <ClCompile>
+      <PreprocessorDefinitions>SDL_AUDIO_DRIVER_PS3_MICROPHONE=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\src\SDL.c" />
     <ClCompile Include="..\..\src\SDL_assert.c" />

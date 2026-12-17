@@ -151,6 +151,12 @@
 /* Enable the PS3 drivers */
 #define SDL_AUDIO_DRIVER_PS3 1
 #define SDL_AUDIO_PLATFORM_ACCELERATION 1 /* mixing and resampling on an SPU */
+/* Microphone capture through libmic is off by default, to keep it out of
+   games that don't need it. To build it in, define this when building SDL
+   (with MSBuild, pass /p:SDLPS3Microphone=true to the game's build, which
+   builds SDL.vcxproj through its project reference), and link the game with
+   libmic_stub.a. */
+/* #define SDL_AUDIO_DRIVER_PS3_MICROPHONE 1 */
 #define SDL_JOYSTICK_PS3 1
 #define SDL_JOYSTICK_VIRTUAL 1
 #define SDL_HIDAPI_DISABLED 1
