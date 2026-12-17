@@ -24,34 +24,40 @@
 
 /* Mixing and resampling on an SPU (see spu/SDL_ps3_spuaudio.spu.c).
 
-   One SPU thread does the jobs, started the first time it's needed. Each job
-   is done while the calling thread waits, as the callers expect the work to
-   be done when they return; the SPU does it several times faster. Only one
-   thread uses the SPU at a time, and the others do their work on the PPU
-   meanwhile instead of waiting. */
+   A SPURS task in SDL's SPURS instance (see SDL_PS3AcquireSPURS()) does the
+   jobs, started the first time it's needed, so the SPU is shared with any
+   other workloads there, such as SDL_mixer's MP3 decoder. Each job is done
+   while the calling thread waits, as the callers expect the work to be done
+   when they return; the SPU does it several times faster. Only one thread
+   uses the SPU at a time, and the others do their work on the PPU meanwhile
+   instead of waiting. */
 
 #include "SDL_audio.h"
 #include "SDL_atomic.h"
 #include "SDL_hints.h"
+#include "SDL_system.h"
+#include "SDL_timer.h"
 #include "../SDL_audio_c.h"
 #include "SDL_ps3audio.h"
 
 #include <ppu_intrinsics.h>
 #include <stdlib.h>
-#include <sys/spu_image.h>
-#include <sys/spu_thread.h>
-#include <sys/spu_thread_group.h>
+#include <cell/spurs.h>
 
 #include "SDL_spuaudio_ps3_compiled.h"
 
-#define PS3AUDIO_SPU_PRIORITY   100
+#define PS3AUDIO_SPU_PRIORITY   1    /* SPURS priority (1-15); ahead of other workloads */
+#define PS3AUDIO_SPU_STACK      (16 * 1024) /* must match the SPU program */
+#define PS3AUDIO_SPU_START_WAIT 1000 /* ms for the task to answer when started */
 #define PS3AUDIO_SPU_MIN_MIX    1024 /* bytes; less is quicker on the PPU */
 #define PS3AUDIO_SPU_MIN_FRAMES 128  /* resampled frames; less is quicker on the PPU */
 #define PS3AUDIO_SPU_MAX_CHANS  8
 #define PS3AUDIO_SPU_MAX_PHASES 1024 /* see the SPU program */
 
+#define PS3AUDIO_JOB_NOP      0
 #define PS3AUDIO_JOB_MIX      1
 #define PS3AUDIO_JOB_RESAMPLE 2
+#define PS3AUDIO_JOB_QUIT     3
 
 /* Must match the SPU program */
 typedef struct
@@ -69,7 +75,8 @@ typedef struct
     Uint32 outrate;
     Uint32 inframes;
     Uint32 outframes;
-    Uint32 pad[15];
+    Uint32 number; /* reported back when done */
+    Uint32 pad[14];
 } PS3AUDIO_SPUJob;
 
 typedef struct
@@ -93,32 +100,119 @@ static SDL_SpinLock spu_lock; /* held by the thread using the SPU */
 static PS3AUDIO_SPUState spu_state;
 static PS3AUDIO_SPUJob *spu_job;
 static PS3AUDIO_SPUDone *spu_done;
-static sys_spu_image_t spu_image;
-static sys_spu_thread_group_t spu_group;
-static sys_spu_thread_t spu_thread;
+static struct CellSpurs *spu_spurs;
+static CellSpursTaskset2 *spu_taskset;
+static CellSpursTaskId spu_task;
+static SDL_bool spu_task_created;
+static void *spu_context;
 static Uint32 spu_number;
+
+/* Sends the job in spu_job and waits up to timeout ms (forever if 0) for it */
+static SDL_bool PS3AUDIO_SendSPUJob(Uint32 timeout)
+{
+    const Uint64 start = timeout ? SDL_GetTicks64() : 0;
+    Uint32 number = ++spu_number;
+
+    if (number == 0) {
+        number = spu_number = 1;
+    }
+    spu_job->number = number;
+    __sync(); /* the job and its data are in memory before the SPU reads them */
+    if (cellSpursSendSignal((CellSpursTaskset *)spu_taskset, spu_task) != CELL_OK) {
+        return SDL_FALSE;
+    }
+    while (spu_done->done != number) {
+        if (timeout && SDL_GetTicks64() - start > timeout) {
+            return SDL_FALSE;
+        }
+    }
+    __lwsync(); /* the results are read after the SPU wrote them */
+    return SDL_TRUE;
+}
 
 static void PS3AUDIO_StopSPU(void)
 {
-    if (spu_state == PS3AUDIO_SPU_RUNNING && spu_job) {
-        int cause, status;
+    if (spu_task_created) {
+        const Uint64 start = SDL_GetTicks64();
+        int exit_code;
 
-        sys_spu_thread_write_snr(spu_thread, 0, 0); /* quit */
-        sys_spu_thread_group_join(spu_group, &cause, &status);
-        sys_spu_thread_group_destroy(spu_group);
-        sys_spu_image_close(&spu_image);
+        spu_job->job = PS3AUDIO_JOB_QUIT;
+        __sync();
+        cellSpursSendSignal((CellSpursTaskset *)spu_taskset, spu_task);
+        while (cellSpursTryJoinTask2(spu_taskset, spu_task, &exit_code) != CELL_OK) {
+            if (SDL_GetTicks64() - start > PS3AUDIO_SPU_START_WAIT) {
+                /* It never ran; leave it rather than wait forever */
+                spu_taskset = NULL;
+                spu_spurs = NULL;
+                spu_context = NULL;
+                spu_job = NULL;
+                spu_done = NULL;
+                break;
+            }
+            SDL_Delay(1);
+        }
+        spu_task_created = SDL_FALSE;
     }
+    if (spu_taskset) {
+        cellSpursDestroyTaskset2(spu_taskset);
+        free(spu_taskset);
+        spu_taskset = NULL;
+    }
+    if (spu_spurs) {
+        SDL_PS3ReleaseSPURS();
+        spu_spurs = NULL;
+    }
+    free(spu_context);
     free(spu_job);
     free(spu_done);
+    spu_context = NULL;
     spu_job = NULL;
     spu_done = NULL;
 }
 
+/* The LS blocks to keep when the task is switched out: its writable segment
+   (the code can be loaded again from the ELF) and its stack. The volatile
+   area between them holds nothing worth keeping between jobs. */
+static SDL_bool PS3AUDIO_GetSPUSavePattern(CellSpursTaskLsPattern *pattern)
+{
+    const Uint8 *elf = PS3_SPUAudio;
+    const Uint32 phoff = SDL_SwapBE32(*(const Uint32 *)(elf + 28));
+    const Uint16 phentsize = SDL_SwapBE16(*(const Uint16 *)(elf + 42));
+    const Uint16 phnum = SDL_SwapBE16(*(const Uint16 *)(elf + 44));
+    CellSpursTaskLsPattern part;
+    Uint16 i;
+
+    if (cellSpursTaskGenerateLsPattern(pattern, 0x40000 - PS3AUDIO_SPU_STACK, PS3AUDIO_SPU_STACK) != CELL_OK) {
+        return SDL_FALSE;
+    }
+    for (i = 0; i < phnum; ++i) {
+        const Uint8 *ph = elf + phoff + (Uint32)i * phentsize;
+        const Uint32 type = SDL_SwapBE32(*(const Uint32 *)(ph + 0));
+        const Uint32 vaddr = SDL_SwapBE32(*(const Uint32 *)(ph + 8));
+        const Uint32 memsz = SDL_SwapBE32(*(const Uint32 *)(ph + 20));
+        const Uint32 flags = SDL_SwapBE32(*(const Uint32 *)(ph + 24));
+        Uint32 start, end;
+
+        if (type != 1 /* PT_LOAD */ || !(flags & 2 /* PF_W */) || memsz == 0) {
+            continue;
+        }
+        start = vaddr & ~2047U;
+        end = (vaddr + memsz + 2047) & ~2047U;
+        if (cellSpursTaskGenerateLsPattern(&part, start, end - start) != CELL_OK) {
+            return SDL_FALSE;
+        }
+        pattern->u64[0] |= part.u64[0];
+        pattern->u64[1] |= part.u64[1];
+    }
+    return SDL_TRUE;
+}
+
 static PS3AUDIO_SPUState PS3AUDIO_StartSPU(void)
 {
-    sys_spu_thread_group_attribute_t group_attr;
-    sys_spu_thread_attribute_t thread_attr;
-    sys_spu_thread_argument_t args;
+    CellSpursTasksetAttribute2 taskset_attr;
+    CellSpursTaskAttribute2 task_attr;
+    CellSpursTaskArgument args;
+    Uint32 context_size;
 
     spu_job = (PS3AUDIO_SPUJob *)memalign(128, sizeof(PS3AUDIO_SPUJob));
     spu_done = (PS3AUDIO_SPUDone *)memalign(128, sizeof(PS3AUDIO_SPUDone));
@@ -128,25 +222,47 @@ static PS3AUDIO_SPUState PS3AUDIO_StartSPU(void)
     SDL_memset(spu_job, 0, sizeof(PS3AUDIO_SPUJob));
     SDL_memset(spu_done, 0, sizeof(PS3AUDIO_SPUDone));
 
-    if (sys_spu_image_import(&spu_image, PS3_SPUAudio, SYS_SPU_IMAGE_PROTECT) != CELL_OK) {
+    spu_spurs = SDL_PS3AcquireSPURS();
+    if (!spu_spurs) {
         goto failed;
     }
-    sys_spu_thread_group_attribute_initialize(group_attr);
-    sys_spu_thread_group_attribute_name(group_attr, "SDL PS3 audio");
-    if (sys_spu_thread_group_create(&spu_group, 1, PS3AUDIO_SPU_PRIORITY, &group_attr) != CELL_OK) {
-        sys_spu_image_close(&spu_image);
+    spu_taskset = (CellSpursTaskset2 *)memalign(CELL_SPURS_TASKSET2_ALIGN, sizeof(CellSpursTaskset2));
+    if (!spu_taskset) {
         goto failed;
     }
-    sys_spu_thread_attribute_initialize(thread_attr);
-    sys_spu_thread_attribute_name(thread_attr, "SDL PS3 audio mixer");
-    args.arg1 = (Uint64)(uintptr_t)spu_job;
-    args.arg2 = (Uint64)(uintptr_t)spu_done;
-    args.arg3 = 0;
-    args.arg4 = 0;
-    if (sys_spu_thread_initialize(&spu_thread, spu_group, 0, &spu_image, &thread_attr, &args) != CELL_OK ||
-        sys_spu_thread_group_start(spu_group) != CELL_OK) {
-        sys_spu_thread_group_destroy(spu_group);
-        sys_spu_image_close(&spu_image);
+    cellSpursTasksetAttribute2Initialize(&taskset_attr);
+    taskset_attr.name = "SDL audio";
+    SDL_memset(taskset_attr.priority, PS3AUDIO_SPU_PRIORITY, sizeof(taskset_attr.priority));
+    taskset_attr.maxContention = 1;
+    if (cellSpursCreateTaskset2(spu_spurs, spu_taskset, &taskset_attr) != CELL_OK) {
+        free(spu_taskset);
+        spu_taskset = NULL;
+        goto failed;
+    }
+
+    cellSpursTaskAttribute2Initialize(&task_attr);
+    if (!PS3AUDIO_GetSPUSavePattern(&task_attr.lsPattern) ||
+        cellSpursTaskGetContextSaveAreaSize(&context_size, &task_attr.lsPattern) != CELL_OK) {
+        goto failed;
+    }
+    spu_context = memalign(CELL_SPURS_TASK_CONTEXT_ALIGN, context_size);
+    if (!spu_context) {
+        goto failed;
+    }
+    task_attr.sizeContext = context_size;
+    task_attr.eaContext = (Uint64)(uintptr_t)spu_context;
+    task_attr.name = "SDL audio mixer";
+    SDL_zero(args);
+    args.u64[0] = (Uint64)(uintptr_t)spu_job;
+    args.u64[1] = (Uint64)(uintptr_t)spu_done;
+    if (cellSpursCreateTask2(spu_taskset, &spu_task, PS3_SPUAudio, &args, &task_attr) != CELL_OK) {
+        goto failed;
+    }
+    spu_task_created = SDL_TRUE;
+
+    /* Make sure it's working before giving it real jobs */
+    spu_job->job = PS3AUDIO_JOB_NOP;
+    if (!PS3AUDIO_SendSPUJob(PS3AUDIO_SPU_START_WAIT)) {
         goto failed;
     }
     return PS3AUDIO_SPU_RUNNING;
@@ -180,20 +296,14 @@ static SDL_bool PS3AUDIO_LockSPU(void)
     return SDL_TRUE;
 }
 
-/* Does the job in spu_job, waits for it and gives the SPU back */
-static void PS3AUDIO_RunSPUJob(void)
+/* Does the job in spu_job, waits for it and gives the SPU back. Returns
+   SDL_FALSE if it couldn't be sent. */
+static SDL_bool PS3AUDIO_RunSPUJob(void)
 {
-    Uint32 number = ++spu_number;
+    const SDL_bool sent = PS3AUDIO_SendSPUJob(0);
 
-    if (number == 0) { /* 0 makes the thread quit */
-        number = spu_number = 1;
-    }
-    __sync(); /* the job and its data are in memory before the SPU reads them */
-    sys_spu_thread_write_snr(spu_thread, 0, number);
-    while (spu_done->done != number) {
-    }
-    __lwsync(); /* the results are read after the SPU wrote them */
     SDL_AtomicUnlock(&spu_lock);
+    return sent;
 }
 
 SDL_bool SDL_PlatformMixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_AudioFormat format, Uint32 len, int volume)
@@ -224,8 +334,7 @@ SDL_bool SDL_PlatformMixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_AudioForma
     spu_job->dst = (Uint64)(uintptr_t)dst;
     spu_job->len = len;
     spu_job->volume = volume;
-    PS3AUDIO_RunSPUJob();
-    return SDL_TRUE;
+    return PS3AUDIO_RunSPUJob();
 }
 
 static Uint32 PS3AUDIO_Gcd(Uint32 a, Uint32 b)
@@ -264,8 +373,7 @@ SDL_bool SDL_PlatformResampleAudio(int chans, int inrate, int outrate,
     spu_job->outrate = (Uint32)outrate;
     spu_job->inframes = (Uint32)inframes;
     spu_job->outframes = (Uint32)outframes;
-    PS3AUDIO_RunSPUJob();
-    return SDL_TRUE;
+    return PS3AUDIO_RunSPUJob();
 }
 
 void PS3AUDIO_QuitSPU(void)
