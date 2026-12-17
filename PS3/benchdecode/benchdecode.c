@@ -7,9 +7,10 @@
   the same decoders, a mixer block at a time. The clips are read into memory
   first, so file access isn't timed.
 
-  Opus is also split into libopus and opusfile's conversion. MP3 decoding is
-  checked against the source WAV (alignment, length, duration, and seeking
-  while playing through the audio device), and its PPU load is measured.
+  Opus is also split into libopus and opusfile's conversion. MP3 and Opus
+  decoding are checked against the source WAV (alignment, length, duration,
+  and seeking and looping while playing through the audio device, with loop
+  tags too), and their PPU load is measured.
 
   The clips (30 seconds of stereo tones and noise at 48 kHz, plus some at
   other rates and settings, and generated 4 and 8 channel MODs) are made on
@@ -329,7 +330,7 @@ static double Compare(const Sint16 *dec, int dec_frames, int start, int range, S
 
 /* Decodes a whole MP3 and checks where it lines up with the source, its
    length, and the duration SDL_mixer reports */
-static void CheckMP3(const char *name, const char *what, SDL_bool mono)
+static void CheckClip(const char *name, const char *what, SDL_bool mono)
 {
     size_t size;
     void *data = ReadClip(name, &size);
@@ -420,8 +421,9 @@ static void CheckSeek(const char *name, double position)
     SDL_free(data);
 }
 
-/* Plays the last half second twice: it should run straight into the start */
-static void CheckLoop(const char *name)
+/* Plays the half second before the loop end twice: it should run straight
+   into the loop start, the start of the music unless it has loop tags */
+static void CheckLoopRange(const char *name, int loop_start, int loop_end)
 {
     size_t size;
     void *data = ReadClip(name, &size);
@@ -442,16 +444,16 @@ static void CheckLoop(const char *name)
     capture = (Sint16 *)SDL_malloc(capture_max * 4);
     capture_frames = 0;
     SDL_AtomicSet(&capturing, 1);
-    Mix_FadeInMusicPos(music, 2, 0, (source_frames - 24000) / 48000.0);
+    Mix_FadeInMusicPos(music, 2, 0, (loop_end - 24000) / 48000.0);
     while (capture_frames < capture_max) {
         SDL_Delay(10);
     }
     SDL_AtomicSet(&capturing, 0);
     Mix_HaltMusic();
-    end_snr = CompareWindow(capture, 23000, source_frames - 24000, 23000, 100, SDL_FALSE, &end_offset);
-    start_snr = CompareWindow(capture + 24000 * 2, 24000, 0, 23000, 100, SDL_FALSE, &start_offset);
+    end_snr = CompareWindow(capture, 23000, loop_end - 24000, 23000, 100, SDL_FALSE, &end_offset);
+    start_snr = CompareWindow(capture + 24000 * 2, 24000, loop_start, 23000, 100, SDL_FALSE, &start_offset);
     SDL_Log("DECODE %-12s %-38s end SNR %5.1f dB offset %+d, then start SNR %5.1f dB offset %+d",
-            name, "looping", end_snr, end_offset, start_snr, start_offset);
+            name, loop_start ? "looping by its loop tags" : "looping", end_snr, end_offset, start_snr, start_offset);
     SDL_free(capture);
     Mix_FreeMusic(music);
     SDL_free(data);
@@ -460,6 +462,11 @@ static void CheckLoop(const char *name)
 /* Plays music while an MP3 sound effect is decoded, so two decoders share the
    SPU: the music has to stay in place, without gaps, and the effect has to
    decode correctly */
+static void CheckLoop(const char *name)
+{
+    CheckLoopRange(name, 0, source_frames);
+}
+
 static void CheckTwoDecoders(const char *music_name, const char *chunk_name)
 {
     size_t music_size, chunk_size;
@@ -550,20 +557,25 @@ int main(int argc, char *argv[])
 #ifdef __PS3__
     RunLoad("music.mp3", "MP3 192 kbit/s");
     RunLoad("music.ogg", "Ogg Vorbis q5 (for comparison)");
+    RunLoad("music.opus", "Opus 128 kbit/s");
 #endif
 
     if (LoadSource()) {
-        CheckMP3("music.mp3", "MP3 192 kbit/s CBR", SDL_FALSE);
-        CheckMP3("music_vbr.mp3", "MP3 VBR", SDL_FALSE);
-        CheckMP3("music_noxing.mp3", "MP3 without a LAME header", SDL_FALSE);
-        CheckMP3("music_mono.mp3", "MP3 mono", SDL_TRUE);
-        CheckMP3("music22.mp3", "MP3 22.05 kHz (MPEG-2)", SDL_FALSE);
+        CheckClip("music.mp3", "MP3 192 kbit/s CBR", SDL_FALSE);
+        CheckClip("music_vbr.mp3", "MP3 VBR", SDL_FALSE);
+        CheckClip("music_noxing.mp3", "MP3 without a LAME header", SDL_FALSE);
+        CheckClip("music_mono.mp3", "MP3 mono", SDL_TRUE);
+        CheckClip("music22.mp3", "MP3 22.05 kHz (MPEG-2)", SDL_FALSE);
+        CheckClip("music.opus", "Opus 128 kbit/s", SDL_FALSE);
         Mix_SetPostMix(CaptureMix, NULL);
         CheckSeek("music.mp3", 0.0);
         CheckSeek("music.mp3", 12.345);
         CheckSeek("music_vbr.mp3", 20.0);
         CheckLoop("music.mp3");
         CheckLoop("music_vbr.mp3");
+        CheckSeek("music.opus", 12.345);
+        CheckLoop("music.opus");
+        CheckLoopRange("music_loop.opus", 480000, 960000);
         CheckTwoDecoders("music.mp3", "music_vbr.mp3");
         Mix_SetPostMix(NULL, NULL);
         SDL_FreeWAV((Uint8 *)source);

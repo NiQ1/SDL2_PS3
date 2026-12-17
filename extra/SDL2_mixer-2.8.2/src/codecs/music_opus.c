@@ -43,7 +43,7 @@ typedef struct {
     void (*op_free)(OggOpusFile *);
     const OpusHead *(*op_head)(const OggOpusFile *,int);
     int (*op_seekable)(const OggOpusFile *);
-    int (*op_read)(OggOpusFile *, opus_int16 *,int,int *);
+    int (*op_read_float)(OggOpusFile *, float *,int,int *);
     int (*op_pcm_seek)(OggOpusFile *,ogg_int64_t);
     ogg_int64_t (*op_pcm_tell)(const OggOpusFile *);
     ogg_int64_t (*op_pcm_total)(const OggOpusFile *, int);
@@ -79,7 +79,7 @@ static int OPUS_Load(void)
         FUNCTION_LOADER(op_free, void (*)(OggOpusFile *))
         FUNCTION_LOADER(op_head, const OpusHead *(*)(const OggOpusFile *,int))
         FUNCTION_LOADER(op_seekable, int (*)(const OggOpusFile *))
-        FUNCTION_LOADER(op_read, int (*)(OggOpusFile *, opus_int16 *,int,int *))
+        FUNCTION_LOADER(op_read_float, int (*)(OggOpusFile *, float *,int,int *))
         FUNCTION_LOADER(op_pcm_seek, int (*)(OggOpusFile *,ogg_int64_t))
         FUNCTION_LOADER(op_pcm_tell, ogg_int64_t (*)(const OggOpusFile *))
         FUNCTION_LOADER(op_pcm_total, ogg_int64_t (*)(const OggOpusFile *, int))
@@ -187,7 +187,9 @@ static int OPUS_UpdateSection(OPUS_music *music)
         music->stream = NULL;
     }
 
-    music->stream = SDL_NewAudioStream(AUDIO_S16SYS, (Uint8)op_info->channel_count, 48000,
+    /* Float, which libopus decodes to: opusfile's 16 bit output costs more
+       than the decoding, as it dithers each sample */
+    music->stream = SDL_NewAudioStream(AUDIO_F32SYS, (Uint8)op_info->channel_count, 48000,
                                        music_spec.format, music_spec.channels, music_spec.freq);
     if (!music->stream) {
         SDL_free(music->buffer);
@@ -196,7 +198,7 @@ static int OPUS_UpdateSection(OPUS_music *music)
         return -1;
     }
 
-    new_buffer_size = (int)music_spec.samples * (int)sizeof(opus_int16) * op_info->channel_count;
+    new_buffer_size = (int)music_spec.samples * (int)sizeof(float) * op_info->channel_count;
 
     /* Note: never shrink the buffer, we just decoded data in there. */
     if (new_buffer_size > music->buffer_size) {
@@ -375,9 +377,9 @@ static int OPUS_GetSome(void *context, void *data, int bytes, SDL_bool *done)
     }
 
     section = music->section;
-    samples = opus.op_read(music->of, (opus_int16 *)music->buffer, music->buffer_size / (int)sizeof(opus_int16), &section);
+    samples = opus.op_read_float(music->of, (float *)music->buffer, music->buffer_size / (int)sizeof(float), &section);
     if (samples < 0) {
-        return set_op_error("op_read", samples);
+        return set_op_error("op_read_float", samples);
     }
 
     if (section != music->section) {
@@ -388,14 +390,14 @@ static int OPUS_GetSome(void *context, void *data, int bytes, SDL_bool *done)
     }
 
     if (music->op_info->mapping_family == 1) {
-        remap_channels_vorbis_s16((Sint16 *)music->buffer,
+        remap_channels_vorbis_flt((float *)music->buffer,
                                   samples * music->op_info->channel_count,
                                   music->op_info->channel_count);
     }
 
     pcmPos = opus.op_pcm_tell(music->of);
     if (music->loop && (music->play_count != 1) && (pcmPos >= music->loop_end)) {
-        samples -= (int)((pcmPos - music->loop_end) * music->op_info->channel_count) * (int)sizeof(Sint16);
+        samples -= (int)(pcmPos - music->loop_end); /* in frames, like op_read_float() returns */
         result = opus.op_pcm_seek(music->of, music->loop_start);
         if (result < 0) {
             return set_op_error("ov_pcm_seek", result);
@@ -410,7 +412,7 @@ static int OPUS_GetSome(void *context, void *data, int bytes, SDL_bool *done)
     }
 
     if (samples > 0) {
-        filled = samples * music->op_info->channel_count * 2;
+        filled = samples * music->op_info->channel_count * (int)sizeof(float);
         if (SDL_AudioStreamPut(music->stream, music->buffer, filled) < 0) {
             return -1;
         }
