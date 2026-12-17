@@ -55,7 +55,6 @@ typedef struct SDL_DeviceData
 {
     /* Context to keep track of the RSX command buffer */
     CellGcmContextData *gcm_context;
-    void *io_buffer; /* main memory shared with the RSX: command buffer + IO */
 
     SDL_bool io_module_loaded;
 
@@ -70,6 +69,28 @@ typedef struct SDL_DeviceData
     SDL_bool mouse_connected;
     Uint8 mouse_buttons;
 } SDL_DeviceData;
+
+/* Records the display buffer flipped to, or -1 when it's freed */
+extern void PS3_SetDisplayedBuffer(int id, Uint32 offset);
+
+/* System dialogs are drawn into the display buffers as they're flipped to,
+   so a blocking dialog keeps flipping to copies of the game's frame, or to
+   a black screen if there's none */
+typedef struct PS3_DialogFrames
+{
+    SDL_bool shows_frame; /* otherwise it's black */
+    int frame_id;         /* the game's frame */
+    void *black;          /* a black frame, if there's none */
+    Uint32 source_offset; /* the frame that's copied */
+    void *buffers[2];
+    Uint32 offsets[2];
+    int current;
+    Uint32 width, height, pitch;
+} PS3_DialogFrames;
+
+extern int PS3_BeginDialogFrames(PS3_DialogFrames *frames);
+extern void PS3_PresentDialogFrame(PS3_DialogFrames *frames);
+extern void PS3_EndDialogFrames(PS3_DialogFrames *frames);
 
 typedef struct SDL_DisplayModeData
 {

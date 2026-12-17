@@ -2197,6 +2197,21 @@ extern "C" {
 #define SDL_HINT_PS3_GAMEDATA    "SDL_PS3_GAMEDATA"
 
 /**
+ * A variable controlling whether message boxes on the PS3 darken the game's
+ * last frame behind them
+ *
+ * The variable can be set to the following values:
+ *
+ * - "0": The message box has the system's dark background, over the game's
+ *   last frame (default)
+ * - "1": The message box is drawn straight over the game's last frame
+ *
+ * Before video is initialized, or before anything is shown, the message box
+ * is on a black screen. It's read each time a message box is shown.
+ */
+#define SDL_HINT_PS3_MESSAGEBOX_TRANSPARENT    "SDL_PS3_MESSAGEBOX_TRANSPARENT"
+
+/**
  * A variable to control whether the return key on the soft keyboard should
  * hide the soft keyboard on Android and iOS.
  *

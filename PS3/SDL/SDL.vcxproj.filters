@@ -564,6 +564,9 @@
     <ClCompile Include="..\..\src\video\ps3\SDL_PS3modes.c">
       <Filter>Source Files\video\ps3</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\video\ps3\SDL_PS3messagebox.c">
+      <Filter>Source Files\video\ps3</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\video\ps3\SDL_PS3mouse.c">
       <Filter>Source Files\video\ps3</Filter>
     </ClCompile>
@@ -1128,6 +1131,9 @@
       <Filter>Header Files\video\ps3</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3modes_c.h">
+      <Filter>Header Files\video\ps3</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\video\ps3\SDL_PS3messagebox.h">
       <Filter>Header Files\video\ps3</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3mouse_c.h">

@@ -181,6 +181,7 @@
     <ClCompile Include="..\..\src\video\ps3\SDL_PS3events.c" />
     <ClCompile Include="..\..\src\video\ps3\SDL_PS3keyboard.c" />
     <ClCompile Include="..\..\src\video\ps3\SDL_PS3modes.c" />
+    <ClCompile Include="..\..\src\video\ps3\SDL_PS3messagebox.c" />
     <ClCompile Include="..\..\src\video\ps3\SDL_PS3mouse.c" />
     <ClCompile Include="..\..\src\video\ps3\SDL_PS3video.c" />
     <ClCompile Include="..\..\src\video\yuv2rgb\yuv_rgb_std.c" />
@@ -371,6 +372,7 @@
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3events_c.h" />
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3keyboard_c.h" />
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3modes_c.h" />
+    <ClInclude Include="..\..\src\video\ps3\SDL_PS3messagebox.h" />
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3mouse_c.h" />
     <ClInclude Include="..\..\src\video\ps3\SDL_PS3video.h" />
     <ClInclude Include="..\..\src\video\yuv2rgb\yuv_rgb.h" />
