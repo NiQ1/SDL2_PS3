@@ -24,10 +24,15 @@
 #ifdef SDL_VIDEO_DRIVER_PS3
 
 #include "SDL_events.h"
+#include "SDL_hints.h"
 #include "SDL_timer.h"
 #include "../../events/SDL_keyboard_c.h"
 
 #include <cell/keyboard.h>
+#include <sys/memory.h>
+#include <sys/timer.h>
+#include <sysutil/sysutil_common.h>
+#include <sysutil/sysutil_oskdialog.h>
 
 #include "SDL_PS3keyboard_c.h"
 #include "SDL_PS3video.h"
@@ -37,6 +42,21 @@
 #define PS3_KEY_REPEAT_DELAY    500 /* ms */
 #define PS3_KEY_REPEAT_INTERVAL 33  /* ms */
 #define PS3_MKEY_CTRL           0x11 /* left and right Ctrl bits of mkey */
+
+/* The on-screen keyboard dialog. It's opened and closed asynchronously, and
+   there's one in the system, so it can't be reopened before it's unloaded. */
+#define PS3_OSK_PROMPT_SIZE    128 /* characters the dialog shows */
+#define PS3_OSK_DEFAULT_PROMPT "Enter text"
+static struct
+{
+    SDL_bool loaded;   /* from cellOskDialogLoadAsync() until it's unloaded */
+    SDL_bool shown;    /* the game has it shown */
+    SDL_bool finished; /* the user is done, or it was aborted: to unload */
+    SDL_bool abort;    /* hidden by the game: the text is discarded */
+    SDL_bool reopen;   /* shown again while it was closing */
+    Uint16 text[CELL_OSKDIALOG_STRING_SIZE + 1];
+    Uint16 prompt[PS3_OSK_PROMPT_SIZE + 1]; /* kept while it's loading */
+} ps3_osk;
 
 // Copied from PSL1GHT because it's opaque in Cell SDK
 /*! \brief Keyboard Modifier Key State. */
@@ -146,6 +166,17 @@ static void checkKeyboardConnected(_THIS)
 
     CellKbInfo kbInfo;
     cellKbGetInfo(&kbInfo);
+
+    // While a system dialog (like the on-screen keyboard) has the keyboard,
+    // reading it gives nothing, so the held keys are released and stop
+    // repeating. They're pressed again when the game gets it back.
+    if ((kbInfo.info & CELL_KB_INFO_INTERCEPTED) && !data->keyboard_intercepted) {
+        data->keyboard_intercepted = SDL_TRUE;
+        data->keyboard_repeat_key = SDL_SCANCODE_UNKNOWN;
+        SDL_ResetKeyboard();
+    } else if (!(kbInfo.info & CELL_KB_INFO_INTERCEPTED)) {
+        data->keyboard_intercepted = SDL_FALSE;
+    }
 
     if (kbInfo.status[0] == 1 && !data->keyboard_connected) // Connected
     {
@@ -266,12 +297,126 @@ static void updateKeys(_THIS, const CellKbData *Keys)
     }
 }
 
+static void openScreenKeyboard(_THIS)
+{
+    SDL_DeviceData *data =
+        (SDL_DeviceData *) _this->driverdata;
+    static Uint16 empty[1] = { 0 };
+    const char *prompt = SDL_GetHint(SDL_HINT_SCREEN_KEYBOARD_PROMPT);
+    CellOskDialogInputFieldInfo field;
+    CellOskDialogParam param;
+    Uint16 *ucs2;
+    int result;
+
+    // The prompt above the text, in UCS-2 like all the dialog's text
+    SDL_zeroa(ps3_osk.prompt);
+    ucs2 = (Uint16 *)SDL_iconv_string("UCS-2-INTERNAL", "UTF-8", prompt ? prompt : PS3_OSK_DEFAULT_PROMPT,
+                                      SDL_strlen(prompt ? prompt : PS3_OSK_DEFAULT_PROMPT) + 1);
+    if (ucs2) {
+        size_t i;
+        for (i = 0; i < PS3_OSK_PROMPT_SIZE && ucs2[i]; ++i) {
+            ps3_osk.prompt[i] = ucs2[i];
+        }
+        SDL_free(ucs2);
+    }
+
+    // Text input events have no line breaks: Return is a key
+    SDL_zero(field);
+    field.message = ps3_osk.prompt;
+    field.init_text = empty;
+    field.limit_length = CELL_OSKDIALOG_STRING_SIZE;
+
+    // The system's panels for its language, both the full keyboard and the
+    // phone style one, in the middle of the screen
+    SDL_zero(param);
+    param.allowOskPanelFlg = CELL_OSKDIALOG_PANELMODE_DEFAULT;
+    param.firstViewPanel = CELL_OSKDIALOG_PANELMODE_DEFAULT;
+    param.controlPoint.x = 0.0f;
+    param.controlPoint.y = 0.0f;
+    param.prohibitFlgs = CELL_OSKDIALOG_NO_RETURN;
+
+    cellOskDialogSetKeyLayoutOption(CELL_OSKDIALOG_10KEY_PANEL | CELL_OSKDIALOG_FULLKEY_PANEL);
+    cellOskDialogSetLayoutMode(CELL_OSKDIALOG_LAYOUTMODE_X_ALIGN_CENTER | CELL_OSKDIALOG_LAYOUTMODE_Y_ALIGN_CENTER);
+    if (data->keyboard_connected) {
+        // Typing on the keyboard shows only the text field
+        cellOskDialogSetInitialInputDevice(CELL_OSKDIALOG_INPUT_DEVICE_KEYBOARD);
+    }
+
+    result = cellOskDialogLoadAsync(SYS_MEMORY_CONTAINER_ID_INVALID, &param, &field);
+    if (result != CELL_OK) {
+        SDL_SetError("cellOskDialogLoadAsync() failed: 0x%.8x", result);
+        return;
+    }
+    ps3_osk.loaded = SDL_TRUE;
+    ps3_osk.shown = SDL_TRUE;
+    ps3_osk.finished = SDL_FALSE;
+    ps3_osk.abort = SDL_FALSE;
+}
+
+/* Gets the text when the dialog's done, as SDL's other on-screen keyboards
+   do: the text, then Return, or Escape if it was canceled */
+static void pumpScreenKeyboard(_THIS)
+{
+    CellOskDialogCallbackReturnParam output;
+
+    if (ps3_osk.finished) {
+        ps3_osk.finished = SDL_FALSE;
+
+        SDL_zero(output);
+        SDL_zeroa(ps3_osk.text);
+        output.numCharsResultString = CELL_OSKDIALOG_STRING_SIZE;
+        output.pResultString = ps3_osk.text;
+        if (cellOskDialogUnloadAsync(&output) != CELL_OK || ps3_osk.abort) {
+            output.result = CELL_OSKDIALOG_INPUT_FIELD_RESULT_ABORT;
+        }
+        ps3_osk.shown = SDL_FALSE;
+        ps3_osk.abort = SDL_FALSE;
+
+        switch (output.result) {
+        case CELL_OSKDIALOG_INPUT_FIELD_RESULT_OK:
+        {
+            size_t length = 0;
+            char *utf8;
+
+            while (ps3_osk.text[length]) {
+                ++length;
+            }
+            utf8 = SDL_iconv_string("UTF-8", "UCS-2-INTERNAL", (const char *)ps3_osk.text, (length + 1) * sizeof(Uint16));
+            if (utf8) {
+                if (*utf8) {
+                    SDL_SendKeyboardText(utf8);
+                }
+                SDL_free(utf8);
+            }
+            SDL_SendKeyboardKeyAutoRelease(SDL_SCANCODE_RETURN);
+            break;
+        }
+        case CELL_OSKDIALOG_INPUT_FIELD_RESULT_NO_INPUT_TEXT:
+            SDL_SendKeyboardKeyAutoRelease(SDL_SCANCODE_RETURN);
+            break;
+        case CELL_OSKDIALOG_INPUT_FIELD_RESULT_CANCELED:
+            SDL_SendKeyboardKeyAutoRelease(SDL_SCANCODE_ESCAPE);
+            break;
+        default:
+            // Hidden by the game
+            break;
+        }
+    }
+
+    // Shown again by the game while it was closing
+    if (ps3_osk.reopen && !ps3_osk.loaded) {
+        ps3_osk.reopen = SDL_FALSE;
+        openScreenKeyboard(_this);
+    }
+}
+
 void
 PS3_PumpKeyboard(_THIS)
 {
     SDL_DeviceData *data =
         (SDL_DeviceData *) _this->driverdata;
 
+    pumpScreenKeyboard(_this);
     checkKeyboardConnected(_this);
 
     if (data->keyboard_connected) {
@@ -302,6 +447,78 @@ PS3_PumpKeyboard(_THIS)
             }
         }
     }
+}
+
+SDL_bool PS3_HasScreenKeyboardSupport(_THIS)
+{
+    return SDL_TRUE;
+}
+
+void PS3_ShowScreenKeyboard(_THIS, SDL_Window *window)
+{
+    if (ps3_osk.shown) {
+        // Still shown
+        ps3_osk.abort = SDL_FALSE;
+    } else if (ps3_osk.loaded) {
+        // It's closing: it's opened again once it's unloaded
+        ps3_osk.reopen = SDL_TRUE;
+    } else {
+        openScreenKeyboard(_this);
+    }
+}
+
+void PS3_HideScreenKeyboard(_THIS, SDL_Window *window)
+{
+    ps3_osk.reopen = SDL_FALSE;
+    if (ps3_osk.shown) {
+        ps3_osk.shown = SDL_FALSE;
+        ps3_osk.abort = SDL_TRUE;
+        // Before the dialog's loaded this fails; it's aborted when it is
+        cellOskDialogAbort();
+    }
+}
+
+SDL_bool PS3_IsScreenKeyboardShown(_THIS, SDL_Window *window)
+{
+    return (ps3_osk.shown || ps3_osk.reopen) ? SDL_TRUE : SDL_FALSE;
+}
+
+void PS3_ScreenKeyboardEvent(_THIS, Uint64 status)
+{
+    switch (status) {
+    case CELL_SYSUTIL_OSKDIALOG_LOADED:
+        if (ps3_osk.abort) {
+            cellOskDialogAbort();
+        }
+        break;
+    case CELL_SYSUTIL_OSKDIALOG_FINISHED:
+        // It's unloaded outside the callback, as the SDK's samples do
+        ps3_osk.finished = SDL_TRUE;
+        break;
+    case CELL_SYSUTIL_OSKDIALOG_UNLOADED:
+        ps3_osk.loaded = SDL_FALSE;
+        break;
+    default:
+        break;
+    }
+}
+
+void PS3_QuitScreenKeyboard(_THIS)
+{
+    int i;
+
+    if (!ps3_osk.loaded) {
+        return;
+    }
+
+    // Closes the dialog, waiting up to a second for it
+    PS3_HideScreenKeyboard(_this, NULL);
+    for (i = 0; i < 60 && ps3_osk.loaded; ++i) {
+        cellSysutilCheckCallback();
+        pumpScreenKeyboard(_this);
+        sys_timer_usleep(16 * 1000);
+    }
+    SDL_zero(ps3_osk);
 }
 
 void

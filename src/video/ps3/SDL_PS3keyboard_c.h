@@ -27,4 +27,13 @@ extern void PS3_PumpKeyboard(_THIS);
 extern void PS3_InitKeyboard(_THIS);
 extern void PS3_QuitKeyboard(_THIS);
 
+/* The on-screen keyboard, the system's dialog */
+extern SDL_bool PS3_HasScreenKeyboardSupport(_THIS);
+extern void PS3_ShowScreenKeyboard(_THIS, SDL_Window *window);
+extern void PS3_HideScreenKeyboard(_THIS, SDL_Window *window);
+extern SDL_bool PS3_IsScreenKeyboardShown(_THIS, SDL_Window *window);
+/* Passes the dialog's system utility events on */
+extern void PS3_ScreenKeyboardEvent(_THIS, Uint64 status);
+extern void PS3_QuitScreenKeyboard(_THIS);
+
 /* vi: set ts=4 sw=4 expandtab: */

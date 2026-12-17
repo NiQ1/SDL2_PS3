@@ -39,6 +39,7 @@
 
 #include "SDL_PS3video.h"
 #include "SDL_PS3events_c.h"
+#include "SDL_PS3keyboard_c.h"
 #include "SDL_PS3modes_c.h"
 #include "SDL_PS3mouse_c.h"
 #include "SDL_PS3_mm.h"
@@ -383,11 +384,6 @@ static int PS3_UpdateWindowFramebuffer(_THIS, SDL_Window *window, const SDL_Rect
     return 0;
 }
 
-static SDL_bool PS3_HasScreenKeyboardSupport(_THIS)
-{
-    return SDL_FALSE;
-}
-
 static void PS3_DeleteDevice(SDL_VideoDevice *device)
 {
     SDL_free(device->driverdata);
@@ -422,8 +418,11 @@ static SDL_VideoDevice *PS3_CreateDevice(void)
     device->CreateWindowFramebuffer = PS3_CreateWindowFramebuffer;
     device->UpdateWindowFramebuffer = PS3_UpdateWindowFramebuffer;
     device->DestroyWindowFramebuffer = PS3_DestroyWindowFramebuffer;
-    device->HasScreenKeyboardSupport = PS3_HasScreenKeyboardSupport;
     device->PumpEvents = PS3_PumpEvents;
+    device->HasScreenKeyboardSupport = PS3_HasScreenKeyboardSupport;
+    device->ShowScreenKeyboard = PS3_ShowScreenKeyboard;
+    device->HideScreenKeyboard = PS3_HideScreenKeyboard;
+    device->IsScreenKeyboardShown = PS3_IsScreenKeyboardShown;
 
     device->free = PS3_DeleteDevice;
 
