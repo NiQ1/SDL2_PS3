@@ -53,6 +53,7 @@ typedef struct PS3_PadSlot
     SDL_JoystickID instance_id;
     Uint32 capabilities; /* CELL_PAD_CAPABILITY_* */
     SDL_bool press_mode; /* pressure sensitive buttons are enabled */
+    SDL_bool sensor_mode; /* the motion sensors are reported */
 } PS3_PadSlot;
 
 struct joystick_hwdata
@@ -109,6 +110,7 @@ static void PS3_JoystickDetect(void)
             pads[i].instance_id = SDL_GetNextJoystickInstanceID();
             pads[i].capabilities = info.device_capability[i];
             pads[i].press_mode = SDL_FALSE;
+            pads[i].sensor_mode = SDL_FALSE;
             if (pads[i].capabilities & CELL_PAD_CAPABILITY_PRESS_MODE) {
                 /* Pressure sensitive buttons give us analog L2/R2 */
                 if (cellPadSetPortSetting(i, CELL_PAD_SETTING_PRESS_ON) == CELL_PAD_OK) {
@@ -202,6 +204,12 @@ static int PS3_JoystickOpen(SDL_Joystick *joystick, int device_index)
     joystick->nballs = 0;
     joystick->nbuttons = PS3_PAD_NBUTTONS;
 
+    /* The accelerometer only: like SDL's HIDAPI driver for the same
+       controller, there's no gyroscope, since it only measures yaw */
+    if (pads[port].capabilities & CELL_PAD_CAPABILITY_SENSOR_MODE) {
+        SDL_PrivateJoystickAddSensor(joystick, SDL_SENSOR_ACCEL, 100.0f);
+    }
+
     cellPadClearBuf(port);
     return 0;
 }
@@ -248,7 +256,29 @@ static int PS3_JoystickSendEffect(SDL_Joystick *joystick, const void *data, int 
 
 static int PS3_JoystickSetSensorsEnabled(SDL_Joystick *joystick, SDL_bool enabled)
 {
-    return SDL_Unsupported();
+    const int port = joystick->hwdata->port;
+    uint32_t setting = pads[port].press_mode ? CELL_PAD_SETTING_PRESS_ON : 0;
+
+    if (!(pads[port].capabilities & CELL_PAD_CAPABILITY_SENSOR_MODE)) {
+        return SDL_Unsupported();
+    }
+    /* The sensors change all the time, so they're only read when wanted */
+    if (enabled) {
+        setting |= CELL_PAD_SETTING_SENSOR_ON;
+    }
+    if (cellPadSetPortSetting(port, setting) != CELL_PAD_OK) {
+        return SDL_SetError("cellPadSetPortSetting() failed");
+    }
+    pads[port].sensor_mode = enabled;
+    return 0;
+}
+
+/* The accelerometer reads 512 at rest and 113 more for each g along its
+   axis; it reads the pull of gravity, where SDL wants the force that holds
+   the controller against it */
+static float PS3_ConvertAccel(Uint16 value)
+{
+    return -((float)((int)(value & 0x3FF) - 512) / 113.0f) * SDL_STANDARD_GRAVITY;
 }
 
 /* Sticks and pressure values go from 0 to 255 */
@@ -317,6 +347,17 @@ static void PS3_JoystickUpdate(SDL_Joystick *joystick)
         const Uint8 state = (data.button[buttons[i].offset] & buttons[i].mask) ? SDL_PRESSED : SDL_RELEASED;
         SDL_PrivateJoystickButton(joystick, (Uint8)i, state);
     }
+
+    /* libpad's axes are SDL's: right, up and towards the player (checked
+       by holding the controller in each direction) */
+    if (pads[port].sensor_mode && data.len > CELL_PAD_BTN_OFFSET_SENSOR_Z) {
+        float accel[3];
+
+        accel[0] = PS3_ConvertAccel(data.button[CELL_PAD_BTN_OFFSET_SENSOR_X]);
+        accel[1] = PS3_ConvertAccel(data.button[CELL_PAD_BTN_OFFSET_SENSOR_Y]);
+        accel[2] = PS3_ConvertAccel(data.button[CELL_PAD_BTN_OFFSET_SENSOR_Z]);
+        SDL_PrivateJoystickSensor(joystick, SDL_SENSOR_ACCEL, 0, accel, SDL_arraysize(accel));
+    }
 }
 
 static void PS3_JoystickClose(SDL_Joystick *joystick)
@@ -326,6 +367,9 @@ static void PS3_JoystickClose(SDL_Joystick *joystick)
         if (pads[joystick->hwdata->port].capabilities & CELL_PAD_CAPABILITY_ACTUATOR) {
             SDL_zero(param);
             cellPadSetActDirect(joystick->hwdata->port, &param);
+        }
+        if (pads[joystick->hwdata->port].sensor_mode) {
+            PS3_JoystickSetSensorsEnabled(joystick, SDL_FALSE);
         }
         SDL_free(joystick->hwdata);
         joystick->hwdata = NULL;

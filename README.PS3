@@ -33,7 +33,7 @@ still produced, and building with /p:TrackFileAccess=false avoids it.
 Linking an application:
 
 SDL.a plus these Cell SDK libraries:
-  libgcm_cmd.a libgcm_sys_stub.a libsysutil_stub.a
+  libgcm_cmd.a libgcm_sys_stub.a libsysutil_stub.a libsysutil_game_stub.a
   libsysmodule_stub.a libio_stub.a libaudio_stub.a libspurs_stub.a libm.a
 The other libraries, in this order (PS3_Debug/PS3_Release next to the .sln):
   SDL_image.a SDL_mixer.a SDL_ttf.a SDL_net.a opusfile.a libopus.a
@@ -68,8 +68,10 @@ Implementation notes:
 - Audio: libaudio, 48 kHz stereo float. SDL converts other formats; mixing
   and resampling are done on an SPU (see "SPU usage" below).
 - Controllers: libpad with hotplug (pads can be connected at any time),
-  pressure sensitive L2/R2 as axes and rumble. The game controller mapping
-  is provided by the driver. Raw joystick layout:
+  pressure sensitive L2/R2 as axes, rumble, and the accelerometer through
+  the game controller sensor functions (no gyroscope: the controller only
+  measures yaw, as with SDL's HIDAPI driver for it). The game controller
+  mapping is provided by the driver. Raw joystick layout:
     axes:    0 left X, 1 left Y, 2 right X, 3 right Y, 4 L2, 5 R2
     buttons: 0 cross, 1 circle, 2 square, 3 triangle, 4 select, 5 start,
              6 L3, 7 R3, 8 L1, 9 R1, 10 up, 11 down, 12 left, 13 right,
@@ -81,6 +83,14 @@ Implementation notes:
   with a controller don't get one. The default arrow is twice as large at
   1080 lines. Cursors are up to 64x64, larger ones are cut.
   SDL_ShowCursor(SDL_DISABLE) hides it.
+- Files: SDL_GetBasePath() is the game's USRDIR (the program's directory
+  when it's started from the debugger), from the game content utility.
+  SDL_GetPrefPath() is in general game data, which the XMB's Game Data
+  Utility lists: /dev_hdd0/game/<title ID>SDL/USRDIR/<org>/<app>/, named
+  after the title ID in the game's PARAM.SFO (SDL000000SDL without one).
+  SDL_HINT_PS3_GAMEDATA sets another name. Save data isn't used: only the
+  save data utility may access it, not the file functions games use with
+  these paths.
 
 
 SPU usage:

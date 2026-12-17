@@ -2171,6 +2171,20 @@ extern "C" {
 #define SDL_HINT_PS3_SPURS_SPUS    "SDL_PS3_SPURS_SPUS"
 
 /**
+ * A variable naming the game data SDL_GetPrefPath() uses on the PS3
+ *
+ * Game data is in /dev_hdd0/game/<name>/, where <name> is a 9 character
+ * product code and up to 22 more numerals, capital letters, underscores
+ * and hyphens.
+ *
+ * By default the name is the game's title ID from its PARAM.SFO followed
+ * by "SDL", or "SDL000000SDL" without a PARAM.SFO, as when the program is
+ * started from the debugger. It's read the first time SDL_GetPrefPath() is
+ * called.
+ */
+#define SDL_HINT_PS3_GAMEDATA    "SDL_PS3_GAMEDATA"
+
+/**
  * A variable to control whether the return key on the soft keyboard should
  * hide the soft keyboard on Android and iOS.
  *
