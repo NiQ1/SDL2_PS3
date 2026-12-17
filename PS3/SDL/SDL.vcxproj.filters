@@ -88,6 +88,12 @@
     <Filter Include="Source Files\audio\ps3">
       <UniqueIdentifier>{748dbe17-3879-52bc-8add-fc6ea71f11a7}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\core">
+      <UniqueIdentifier>{6e563d55-dd49-44e4-adb6-c6f9583443d7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\core\ps3">
+      <UniqueIdentifier>{d282b8b3-bbbf-459f-9dbe-72ba52fa6593}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files\cpuinfo">
       <UniqueIdentifier>{f3bf785b-a212-500e-aa2c-4a97e7d00a69}</UniqueIdentifier>
     </Filter>
@@ -242,6 +248,9 @@
     </ClCompile>
     <ClCompile Include="..\..\src\audio\ps3\SDL_ps3audio_spu.c">
       <Filter>Source Files\audio\ps3</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\core\ps3\SDL_ps3spurs.c">
+      <Filter>Source Files\core\ps3</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\cpuinfo\SDL_cpuinfo.c">
       <Filter>Source Files\cpuinfo</Filter>

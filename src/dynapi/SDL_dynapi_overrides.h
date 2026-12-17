@@ -898,3 +898,5 @@
 #define SDL_DestroyWindowSurface SDL_DestroyWindowSurface_REAL
 #define SDL_GDKGetDefaultUser SDL_GDKGetDefaultUser_REAL
 #define SDL_GameControllerGetSteamHandle SDL_GameControllerGetSteamHandle_REAL
+#define SDL_PS3AcquireSPURS SDL_PS3AcquireSPURS_REAL
+#define SDL_PS3ReleaseSPURS SDL_PS3ReleaseSPURS_REAL

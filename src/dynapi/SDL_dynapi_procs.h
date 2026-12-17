@@ -985,3 +985,7 @@ SDL_DYNAPI_PROC(int,SDL_DestroyWindowSurface,(SDL_Window *a),(a),return)
 SDL_DYNAPI_PROC(int,SDL_GDKGetDefaultUser,(XUserHandle *a),(a),return)
 #endif
 SDL_DYNAPI_PROC(Uint64,SDL_GameControllerGetSteamHandle,(SDL_GameController *a),(a),return)
+#if defined(__PS3__)
+SDL_DYNAPI_PROC(struct CellSpurs*,SDL_PS3AcquireSPURS,(void),(),return)
+SDL_DYNAPI_PROC(void,SDL_PS3ReleaseSPURS,(void),(),)
+#endif

@@ -631,6 +631,36 @@ extern DECLSPEC int SDLCALL SDL_GDKGetDefaultUser(XUserHandle * outUserHandle);
 
 #endif
 
+/* Functions used only by PS3 */
+#if defined(__PS3__)
+struct CellSpurs;
+
+/**
+ * Gets SDL's SPURS instance, creating it if needed.
+ *
+ * SDL does its SPU work (such as audio mixing) as workloads in this instance.
+ * Other code can add its own workloads to it, such as SPURS tasksets or
+ * libadec decoders opened with cellAdecOpenEx(), so that they share the same
+ * SPUs instead of taking more.
+ *
+ * Each successful call must be matched by a call to SDL_PS3ReleaseSPURS()
+ * after the caller has removed its workloads.
+ *
+ * \returns the CellSpurs instance, or NULL on failure; call SDL_GetError()
+ *          for more information.
+ */
+extern DECLSPEC struct CellSpurs * SDLCALL SDL_PS3AcquireSPURS(void);
+
+/**
+ * Releases a reference from SDL_PS3AcquireSPURS().
+ *
+ * The instance is finalized, giving its SPUs back, when the last reference is
+ * released.
+ */
+extern DECLSPEC void SDLCALL SDL_PS3ReleaseSPURS(void);
+
+#endif
+
 /* Ends C function definitions when using C++ */
 #ifdef __cplusplus
 }

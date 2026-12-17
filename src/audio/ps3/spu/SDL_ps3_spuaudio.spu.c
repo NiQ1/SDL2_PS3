@@ -19,11 +19,16 @@
   3. This notice may not be removed or altered from any source distribution.
 */
 
-/* SPU program that mixes and resamples audio for SDL on the PS3.
+/* SPURS task that mixes and resamples audio for SDL on the PS3.
 
-   The SPU thread waits for a signal from the PPU, reads the job from main
-   memory, does it, and reports back by writing the job number into main
-   memory. A signal of 0 ends the thread.
+   The task waits for a SPURS signal from the PPU, reads the job from main
+   memory, does it, and reports back by writing the job's number into main
+   memory. While it waits, SPURS can run other workloads on the SPU.
+
+   Only the program, its coefficient table and the stack are saved when the
+   task is switched out (CELL_SPU_LS_PARAM limits the heap and stack). The
+   buffers for the data, which don't outlive a job, are in the volatile area
+   between them, which isn't saved.
 
    - Mixing does what SDL_MixAudioFormat() does for AUDIO_S16MSB (with the
      same results) and AUDIO_F32MSB.
@@ -41,12 +46,15 @@
 #include <stdint.h>
 #include <spu_intrinsics.h>
 #include <spu_mfcio.h>
-#include <sys/spu_thread.h>
+#include <stdlib.h>
+#include <cell/spurs/task.h>
 
 #include "../../SDL_audio_resampler_filter.h"
 
+#define JOB_NOP      0
 #define JOB_MIX      1
 #define JOB_RESAMPLE 2
+#define JOB_QUIT     3
 
 #define MAX_CHANNELS 8
 #define TAPS         10 /* input frames s-4 to s+5 for an output frame after frame s */
@@ -74,7 +82,8 @@ typedef struct
     uint32_t outrate;
     uint32_t inframes;
     uint32_t outframes;
-    uint32_t pad[15];
+    uint32_t number;    /* reported back when done */
+    uint32_t pad[14];
 } AudioJob;
 
 typedef struct
@@ -83,21 +92,37 @@ typedef struct
     uint32_t pad[31];
 } AudioDone;
 
+/* No heap; a 16 KB stack. The rest of the LS is the volatile area. */
+CELL_SPU_LS_PARAM(0, 16 * 1024);
+
 static AudioJob job __attribute__((aligned(128)));
 static AudioDone done __attribute__((aligned(128)));
 
-/* Mixing. The source has a spare block on each side, as it's read shifted. */
-static uint8_t mix_src_buf[16 + MIX_PIECE + 32 + 16] __attribute__((aligned(128)));
-#define mix_src (mix_src_buf + 16)
-static uint8_t mix_dst[MIX_PIECE + 32] __attribute__((aligned(128)));
-
-/* Resampling */
+/* Kept between jobs: the resampling coefficients for the last rates */
 static float coefs[MAX_PHASES][TAPS] __attribute__((aligned(16)));
 static uint32_t phase_inrate, phase_outrate, phases;
-static uint8_t raw[IN_BYTES + TAPS * MAX_CHANNELS * 4 + 64] __attribute__((aligned(128)));
-static uint8_t edge[2][TAPS * MAX_CHANNELS * 4 + 32] __attribute__((aligned(128)));
-static vec_float4 frames[(IN_FRAMES + TAPS) * 2]; /* each frame in 1 or 2 vectors */
-static uint8_t out[OUT_BYTES + 32] __attribute__((aligned(128)));
+
+/* Buffers for a job, in the volatile area */
+typedef struct
+{
+    /* Mixing. The source has a spare block on each side, as it's read shifted. */
+    uint8_t mix_src_buf[16 + MIX_PIECE + 32 + 16] __attribute__((aligned(128)));
+    uint8_t mix_dst[MIX_PIECE + 32] __attribute__((aligned(128)));
+
+    /* Resampling */
+    uint8_t raw[IN_BYTES + TAPS * MAX_CHANNELS * 4 + 64] __attribute__((aligned(128)));
+    uint8_t edge[2][TAPS * MAX_CHANNELS * 4 + 32] __attribute__((aligned(128)));
+    vec_float4 frames[(IN_FRAMES + TAPS) * 2]; /* each frame in 1 or 2 vectors */
+    uint8_t out[OUT_BYTES + 32] __attribute__((aligned(128)));
+} Buffers;
+
+static Buffers *buffers;
+#define mix_src (buffers->mix_src_buf + 16)
+#define mix_dst (buffers->mix_dst)
+#define raw     (buffers->raw)
+#define edge    (buffers->edge)
+#define frames  (buffers->frames)
+#define out     (buffers->out)
 
 static void Wait(unsigned int tag)
 {
@@ -388,25 +413,34 @@ static void Resample(void)
     }
 }
 
-int main(uint64_t job_ea, uint64_t done_ea)
+int cellSpursTaskMain(qword argTask, uint64_t argTaskset)
 {
-    for (;;) {
-        const uint32_t number = spu_read_signal1();
+    const uint64_t job_ea = spu_extract((vec_ullong2)argTask, 0);
+    const uint64_t done_ea = spu_extract((vec_ullong2)argTask, 1);
+    void *area;
+    uint32_t size;
 
-        if (number == 0) {
-            break;
-        }
+    (void)argTaskset;
+    if (cellSpursGetTaskVolatileArea(&area, &size) != CELL_OK ||
+        size < sizeof(Buffers) + 128) {
+        return 1; /* the PPU sees no answer and does the work itself */
+    }
+    buffers = (Buffers *)(((uintptr_t)area + 127) & ~(uintptr_t)127);
+
+    for (;;) {
+        cellSpursWaitSignal();
         mfc_get(&job, job_ea, sizeof(job), 0, 0, 0);
         Wait(0);
-        if (job.job == JOB_MIX) {
+        if (job.job == JOB_QUIT) {
+            break;
+        } else if (job.job == JOB_MIX) {
             Mix();
         } else if (job.job == JOB_RESAMPLE) {
             Resample();
         }
-        done.done = number;
+        done.done = job.number;
         mfc_put(&done, done_ea, sizeof(done), 0, 0, 0);
         Wait(0);
     }
-    sys_spu_thread_exit(0);
     return 0;
 }
