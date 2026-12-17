@@ -246,6 +246,36 @@ static void RunCVT(const char *name, int channels, int freq, int out_freq)
     SDL_free(results[1]);
 }
 
+/* Buffers on the stack, which SPUs can't reach: these have to be done on
+   the PPU rather than crash the SPU */
+static void RunStack(void)
+{
+    Uint8 sound[4096], mix[4096], expected[4096];
+    Uint8 cvt_buf[4096 * 4];
+    SDL_AudioCVT cvt;
+
+    FillSound(sound, 1024, AUDIO_S16MSB, 2);
+    SDL_memset(mix, 0, sizeof(mix));
+    SDL_memset(expected, 0, sizeof(expected));
+    SetSPU(SDL_FALSE);
+    SDL_MixAudioFormat(expected, sound, AUDIO_S16MSB, sizeof(sound), 77);
+    SetSPU(SDL_TRUE);
+    SDL_MixAudioFormat(mix, sound, AUDIO_S16MSB, sizeof(sound), 77);
+    if (SDL_memcmp(mix, expected, sizeof(mix)) != 0) {
+        SDL_Log("AUDIO mix from the stack: WRONG RESULT");
+        ++failures;
+    } else {
+        SDL_Log("AUDIO mix from the stack: ok");
+    }
+
+    SDL_BuildAudioCVT(&cvt, AUDIO_S16SYS, 2, 22050, AUDIO_F32SYS, 2, 48000);
+    cvt.len = 1024;
+    cvt.buf = cvt_buf;
+    FillSound(cvt.buf, 256, AUDIO_S16SYS, 2);
+    SDL_ConvertAudio(&cvt);
+    SDL_Log("AUDIO resample on the stack: ok, %d bytes", cvt.len_cvt);
+}
+
 /* A real device: SDL resamples on its audio thread, and the callback mixes,
    while the main thread mixes too, so the two take turns with the SPU */
 static int callbacks;
@@ -331,6 +361,7 @@ int main(int argc, char *argv[])
     RunMix("8 channels F32MSB", AUDIO_F32MSB, 0, 0, SDL_MIX_MAXVOLUME * 3 / 4, MIX_BLOCK);
     RunMix("8 channels F32MSB unaligned", AUDIO_F32MSB, 4, 12, 50, MIX_BLOCK - 1);
 
+    RunStack();
     RunDevice();
     /* The SPU starts again after the audio subsystem quit */
     RunMix("8 channels S16MSB after quitting", AUDIO_S16MSB, 0, 0, 64, MIX_BLOCK);
