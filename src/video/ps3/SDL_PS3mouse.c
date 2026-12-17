@@ -128,11 +128,29 @@ PS3_PumpMouse(_THIS)
     }
 }
 
+/* The mouse only reports movement, so relative mode is what it does anyway:
+   SDL stops keeping the position in the window and reports the movement */
+static int PS3_SetRelativeMouseMode(SDL_bool enabled)
+{
+    (void)enabled;
+    return 0;
+}
+
+/* There's no pointer of the system's to move, so SDL's position is moved */
+static void PS3_WarpMouse(SDL_Window *window, int x, int y)
+{
+    SDL_SendMouseMotion(window, 0, 0, x, y);
+}
+
 void
 PS3_InitMouse(_THIS)
 {
     SDL_DeviceData *data =
         (SDL_DeviceData *) _this->driverdata;
+    SDL_Mouse *mouse = SDL_GetMouse();
+
+    mouse->SetRelativeMouseMode = PS3_SetRelativeMouseMode;
+    mouse->WarpMouse = PS3_WarpMouse;
 
     // Support only one mouse for now
     cellMouseInit(1);

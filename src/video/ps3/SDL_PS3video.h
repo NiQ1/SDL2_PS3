@@ -24,6 +24,7 @@
 #define SDL_PS3video_h_
 
 #include "../SDL_sysvideo.h"
+#include "SDL_scancode.h"
 
 #include <cell/gcm.h>
 #include <sysutil/sysutil_sysparam.h>
@@ -60,6 +61,10 @@ typedef struct SDL_DeviceData
 
     SDL_bool keyboard_connected;
     Uint32 keyboard_mapping;
+    Uint32 keyboard_mkey; /* modifier keys and LEDs of the last report */
+    Uint32 keyboard_led;
+    SDL_Scancode keyboard_repeat_key; /* held key to repeat, if any */
+    Uint64 keyboard_repeat_time;      /* when to repeat it next */
 
     SDL_bool mouse_connected;
     Uint8 mouse_buttons;

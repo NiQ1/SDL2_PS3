@@ -24,12 +24,19 @@
 #ifdef SDL_VIDEO_DRIVER_PS3
 
 #include "SDL_events.h"
+#include "SDL_timer.h"
 #include "../../events/SDL_keyboard_c.h"
 
 #include <cell/keyboard.h>
 
 #include "SDL_PS3keyboard_c.h"
 #include "SDL_PS3video.h"
+
+/* The keyboard is read in packet mode, which reports the keys held down, so
+   key repeat is done here, like desktop systems do it by default */
+#define PS3_KEY_REPEAT_DELAY    500 /* ms */
+#define PS3_KEY_REPEAT_INTERVAL 33  /* ms */
+#define PS3_MKEY_CTRL           0x11 /* left and right Ctrl bits of mkey */
 
 // Copied from PSL1GHT because it's opaque in Cell SDK
 /*! \brief Keyboard Modifier Key State. */
@@ -147,15 +154,18 @@ static void checkKeyboardConnected(_THIS)
         // Old events in the queue are discarded
         cellKbClearBuf(0);
 
-        // Set raw keyboard code types to get scan codes
+        // Set raw keyboard code types to get scan codes, and packet mode to
+        // get all the keys held down, rather than just typed characters
         cellKbSetCodeType(0, CELL_KB_CODETYPE_RAW);
-        cellKbSetReadMode(0, CELL_KB_RMODE_INPUTCHAR);
+        cellKbSetReadMode(0, CELL_KB_RMODE_PACKET);
+        data->keyboard_repeat_key = SDL_SCANCODE_UNKNOWN;
 
         updateKeymap(_this);
     }
     else if (kbInfo.status[0] != 1 && data->keyboard_connected) // Disconnected
     {
         data->keyboard_connected = SDL_FALSE;
+        data->keyboard_repeat_key = SDL_SCANCODE_UNKNOWN;
 
         SDL_ResetKeyboard();
     }
@@ -182,6 +192,30 @@ static void updateModifiers(_THIS, const CellKbData *Keys)
     updateModifierKey((modstate & KMOD_RGUI) ? SDL_TRUE : SDL_FALSE, ((KbMkey*)(&Keys->mkey))->_KbMkeyU._KbMkeyS.r_win ? SDL_TRUE : SDL_FALSE, SDL_SCANCODE_RGUI);
 }
 
+/* Sends the text a key press types, if any. Ctrl with a key is a shortcut,
+   which types nothing, like on other platforms. */
+static void sendKeyText(SDL_DeviceData *data, SDL_Scancode scancode)
+{
+    Uint16 unicode;
+
+    if (data->keyboard_mkey & PS3_MKEY_CTRL) {
+        return;
+    }
+    unicode = cellKbCnvRawCode(data->keyboard_mapping, data->keyboard_mkey, data->keyboard_led, scancode);
+
+    // Ignore Keypad flag
+    unicode &= ~CELL_KB_KEYPAD;
+
+    // Exclude raw keys
+    if (unicode != 0 && unicode < CELL_KB_RAWDAT) {
+        char utf8[SDL_TEXTINPUTEVENT_TEXT_SIZE];
+
+        // Convert from Unicode to UTF-8
+        PS3_UnicodeToUtf8(unicode, utf8);
+        SDL_SendKeyboardText(utf8);
+    }
+}
+
 static void updateKeys(_THIS, const CellKbData *Keys)
 {
     SDL_DeviceData *data =
@@ -191,8 +225,10 @@ static void updateKeys(_THIS, const CellKbData *Keys)
     int numKeys = 0;
     Uint8 newkeystate[SDL_NUM_SCANCODES];
     const Uint8 * keystate = SDL_GetKeyboardState(&numKeys);
-    Uint16 unicode;
     SDL_Scancode scancode;
+
+    data->keyboard_mkey = Keys->mkey;
+    data->keyboard_led = Keys->led;
 
     for (scancode = 0; scancode < SDL_NUM_SCANCODES; ++scancode) {
         newkeystate[scancode] = SDL_RELEASED;
@@ -216,22 +252,15 @@ static void updateKeys(_THIS, const CellKbData *Keys)
             // Send new key state
             SDL_SendKeyboardKey(newkeystate[scancode], scancode);
 
-            // Send the text corresponding to the keypress
             if (newkeystate[scancode] == SDL_PRESSED) {
-                // Convert scancode
-                unicode = cellKbCnvRawCode(data->keyboard_mapping, Keys->mkey, Keys->led, scancode);
+                // Send the text corresponding to the keypress
+                sendKeyText(data, scancode);
 
-                // Ignore Keypad flag
-                unicode &= ~CELL_KB_KEYPAD;
-
-                // Exclude raw keys
-                if (unicode != 0 && unicode < CELL_KB_RAWDAT) {
-                    char utf8[SDL_TEXTINPUTEVENT_TEXT_SIZE];
-
-                    // Convert from Unicode to UTF-8
-                    PS3_UnicodeToUtf8(unicode, utf8);
-                    SDL_SendKeyboardText(utf8);
-                }
+                // The last key pressed repeats while it's held
+                data->keyboard_repeat_key = scancode;
+                data->keyboard_repeat_time = SDL_GetTicks64() + PS3_KEY_REPEAT_DELAY;
+            } else if (scancode == data->keyboard_repeat_key) {
+                data->keyboard_repeat_key = SDL_SCANCODE_UNKNOWN;
             }
         }
     }
@@ -250,8 +279,27 @@ PS3_PumpKeyboard(_THIS)
 
         // Read data from the keyboard buffer
         if (cellKbRead(0, &Keys) == 0 && Keys.len > 0) {
+            const KbLed *led = (const KbLed *)&Keys.led;
+
             updateModifiers(_this, &Keys);
             updateKeys(_this, &Keys);
+
+            // The lock keys follow the keyboard's lights, which may have
+            // been on before the game started
+            SDL_ToggleModState(KMOD_NUM, led->_KbLedU._KbLedS.num_lock ? SDL_TRUE : SDL_FALSE);
+            SDL_ToggleModState(KMOD_CAPS, led->_KbLedU._KbLedS.caps_lock ? SDL_TRUE : SDL_FALSE);
+            SDL_ToggleModState(KMOD_SCROLL, led->_KbLedU._KbLedS.scroll_lock ? SDL_TRUE : SDL_FALSE);
+        }
+
+        // Repeat the held key; SDL marks a press of a key that's down as a repeat
+        if (data->keyboard_repeat_key != SDL_SCANCODE_UNKNOWN) {
+            const Uint64 now = SDL_GetTicks64();
+
+            if (now >= data->keyboard_repeat_time) {
+                SDL_SendKeyboardKey(SDL_PRESSED, data->keyboard_repeat_key);
+                sendKeyText(data, data->keyboard_repeat_key);
+                data->keyboard_repeat_time = SDL_max(data->keyboard_repeat_time + PS3_KEY_REPEAT_INTERVAL, now);
+            }
         }
     }
 }
