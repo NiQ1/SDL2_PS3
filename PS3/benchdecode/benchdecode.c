@@ -21,6 +21,7 @@
   closing over and over. BENCHDECODE_FLAC_ONLY=1 runs only the FLAC checks:
   the SPU decoder against libFLAC on the clips in flac/ and on damaged ones,
   seeking, looping, its PPU load and many streams at once.
+  BENCHDECODE_OPUS_ONLY=1 does the same for Opus, with the clips in opus/.
 
   The clips (30 seconds of stereo tones and noise at 48 kHz, plus some at
   other rates and settings, and generated 4 and 8 channel MODs) are made on
@@ -710,6 +711,119 @@ static void RunFlac(void)
     SDL_free(data);
 }
 
+/* Opus: the SPU decoder against libopus on the PPU, and playing it */
+static void RunOpus(void)
+{
+    static const char *clips[] = {
+        "music.opus", "music_loop.opus",
+        "opus/o_mono.opus", "opus/o_256k.opus", "opus/o_32k.opus", "opus/o_16k.opus",
+        "opus/o_voip12.opus", "opus/o_silk40.opus", "opus/o_silk60.opus", "opus/o_silk60st.opus", "opus/o_hyb60st.opus", "opus/o_fd2_5.opus",
+        "opus/o_fd40.opus", "opus/o_fd60.opus", "opus/o_fd120.opus", "opus/o_sw16k.opus",
+        "opus/o_sw20k.opus", "opus/o_sw24k.opus", "opus/o_sw40k.opus", "opus/o_sw48k.opus",
+        "opus/o_alt.opus", "opus/o_mixed.opus", "opus/o_mixed60.opus", "opus/o_gain.opus", "opus/o_gainneg.opus",
+        "opus/o_tiny.opus", "opus/o_3ch.opus", "opus/o_6ch.opus",
+        "opus/e_bits1.opus", "opus/e_bits2.opus", "opus/e_raw.opus", "opus/e_half.opus", "opus/e_hole.opus"
+    };
+    Mix_Music *open_music[24];
+    size_t size;
+    void *data;
+    int k, opened = 0;
+
+    for (k = 0; k < (int)SDL_arraysize(clips); ++k) {
+        /* Which interface takes it, in the log */
+        data = ReadClip(clips[k], &size);
+        if (data) {
+            Mix_Music *m = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+            if (m) {
+                Mix_FreeMusic(m);
+            }
+            SDL_free(data);
+        }
+        CompareDecoders(clips[k], "Opus");
+    }
+#ifdef __PS3__
+    RunLoad("music.opus", "Opus 128 kbit/s");
+    RunLoad("opus/o_256k.opus", "Opus 256 kbit/s");
+    RunLoad("opus/o_mono.opus", "Opus 64 kbit/s mono");
+    RunLoad("opus/o_32k.opus", "Opus 32 kbit/s (hybrid)");
+    RunLoad("opus/o_voip12.opus", "Opus 12 kbit/s (SILK)");
+    SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "0");
+    RunLoad("music.opus", "Opus 128 kbit/s, libopus on the PPU");
+    RunLoad("opus/o_32k.opus", "Opus 32 kbit/s, libopus on the PPU");
+    SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "1");
+#endif
+    if (LoadSource()) {
+        CheckClip("music.opus", "Opus 128 kbit/s", SDL_FALSE);
+        CheckClip("opus/o_mono.opus", "Opus mono", SDL_TRUE);
+        CheckClip("opus/o_fd120.opus", "Opus 120 ms packets", SDL_FALSE);
+        Mix_SetPostMix(CaptureMix, NULL);
+        CheckSeek("music.opus", 0.0);
+        CheckSeek("music.opus", 12.345);
+        CheckSeek("opus/o_256k.opus", 20.0);
+        CheckSeek("opus/o_fd2_5.opus", 7.77);
+        CheckSeek("music.opus", 28.9);
+        CheckLoop("music.opus");
+        CheckLoopRange("music_loop.opus", 480000, 960000);
+        CheckTwoDecoders("music.opus", "opus/o_256k.opus");
+        CheckTwoDecoders("music.opus", "music.ogg");
+        Mix_SetPostMix(NULL, NULL);
+        SDL_FreeWAV((Uint8 *)source);
+    }
+
+    /* Many at once, then opening and closing over and over */
+    data = ReadClip("music.opus", &size);
+    if (!data) {
+        return;
+    }
+    for (k = 0; k < 24; ++k) {
+        open_music[k] = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+        if (open_music[k]) {
+            ++opened;
+        } else {
+            SDL_Log("DECODE open %d failed: %s", k, Mix_GetError());
+        }
+    }
+    SDL_Log("DECODE %d of 24 Opus open at once", opened);
+    for (k = 0; k < 24; ++k) {
+        if (open_music[k]) {
+            Mix_PlayMusic(open_music[k], 0);
+            SDL_Delay(50);
+        }
+    }
+    Mix_HaltMusic();
+    for (k = 0; k < 24; ++k) {
+        if (open_music[k]) {
+            Mix_FreeMusic(open_music[k]);
+        }
+    }
+    {
+        const Uint64 start = SDL_GetPerformanceCounter();
+        for (k = 0; k < 200; ++k) {
+            Mix_Music *m = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+            if (!m) {
+                SDL_Log("DECODE churn %d failed: %s", k, Mix_GetError());
+                break;
+            }
+            if (k % 20 == 0) {
+                Mix_PlayMusic(m, 0);
+                SDL_Delay(30);
+                Mix_HaltMusic();
+            }
+            Mix_FreeMusic(m);
+        }
+        SDL_Log("DECODE Opus churn: %d opened and freed, %.2f ms each", k,
+                (double)(SDL_GetPerformanceCounter() - start) * 1000.0 / SDL_GetPerformanceFrequency() / (k ? k : 1));
+    }
+    SDL_free(data);
+}
+
+static int SDLCALL RunOpusThread(void *unused)
+{
+    (void)unused;
+    RunOpus();
+    return 0;
+}
+
 /* music_flac.c puts a whole frame on the stack, more than the main thread
    has for 8 channels or long frames */
 static int SDLCALL RunFlacThread(void *unused)
@@ -816,6 +930,14 @@ int main(int argc, char *argv[])
                 }
             }
         }
+        SDL_Log("DECODE done");
+        Mix_CloseAudio();
+        Mix_Quit();
+        SDL_Quit();
+        return 0;
+    }
+    if (SDL_GetHintBoolean("BENCHDECODE_OPUS_ONLY", SDL_FALSE)) {
+        SDL_WaitThread(SDL_CreateThreadWithStackSize(RunOpusThread, "opus", 1024 * 1024, NULL), NULL);
         SDL_Log("DECODE done");
         Mix_CloseAudio();
         Mix_Quit();

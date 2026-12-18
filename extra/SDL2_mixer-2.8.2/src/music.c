@@ -40,6 +40,7 @@
 #include "music_ps3adec.h"
 #include "music_ps3vorbis.h"
 #include "music_ps3flac.h"
+#include "music_ps3opus.h"
 #include "music_drflac.h"
 #include "music_flac.h"
 #include "music_wavpack.h"
@@ -186,6 +187,9 @@ static Mix_MusicInterface *s_music_interfaces[] =
 #endif
 #ifdef MUSIC_OGG
     &Mix_MusicInterface_OGG,
+#endif
+#ifdef MUSIC_OPUS_PS3OPUS
+    &Mix_MusicInterface_PS3OPUS,
 #endif
 #ifdef MUSIC_OPUS
     &Mix_MusicInterface_Opus,

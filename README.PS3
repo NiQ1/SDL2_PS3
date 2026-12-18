@@ -215,6 +215,15 @@ Notes:
     the PPU instead. Note that libFLAC on the PPU puts a whole frame of
     audio on the stack of the thread that decodes it: 74 KB for 7.1 with the
     usual 4608 sample frames.
+  * Opus music is decoded on SDL's audio SPUs too, by an SPU build of
+    libopus's decoder (CELT and SILK) in opus.sprx: SDL_mixer's PS3OPUS
+    interface reads the Ogg pages and gives the decoder one packet at a
+    time, a few ahead of playback. It plays, seeks and loops (loop tags too)
+    as opusfile does, with the same pre-skip, output gain and 80 ms of
+    decoding before a seek's target, and the audio is within one or two
+    steps of libopus's (the SPU rounds floats differently). Files with more
+    than one stream one after another and more than 2 channels are decoded
+    by opusfile on the PPU instead.
   * SDL_mixer doesn't play AAC. The firmware has an AAC decoder
     (CELL_ADEC_TYPE_M4AAC, module CELL_SYSMODULE_ADEC_M4AAC: AAC LC in ADTS
     frames, with downmixing of multichannel streams) that could be used the
@@ -223,7 +232,7 @@ Notes:
   * Native MIDI is not supported (no support in the PS3 hardware).
   * The decoders are libvorbis (OGG), opusfile (Opus), libFLAC (FLAC),
     libadec and mpg123 (MP3 and MP2), an SPU build of libvorbis (OGG), an
-    SPU FLAC decoder, libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
+    SPU FLAC decoder, an SPU build of libopus (Opus), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
     built in. They are selected with MUSIC_* defines in the project files.
   * Decoder modules: mpg123, libvorbis, opusfile/libopus, libFLAC and
     libmodplug are built as PRX modules (mpg123.sprx, vorbis.sprx,
@@ -241,7 +250,7 @@ Notes:
   * SDL_MIXER_PS3_SPU_DECODING: "0" turns off decoding on the SPUs, so that
     everything is decoded on the PPU by the decoder modules (for MP3 and MP2,
     by mpg123.sprx; for Ogg Vorbis, by libvorbis in vorbis.sprx; for FLAC,
-    by libFLAC in flac.sprx). It's read
+    by libFLAC in flac.sprx; for Opus, by opusfile in opus.sprx). It's read
     whenever a file is opened. Default "1".
     SDL_mixer's SDL_MIXER_DISABLE_<decoder> hints (such as
     SDL_MIXER_DISABLE_PS3ADEC) still turn off single decoders, but are only
