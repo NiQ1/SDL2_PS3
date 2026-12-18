@@ -237,6 +237,16 @@ Notes:
     last part of a buffer at the end of the song isn't written there, and
     looping goes on out of step by it. Buffers of more than 4096 samples
     are left to Timidity on the PPU.
+  * MOD music (and the other formats libmodplug plays, such as XM, S3M and
+    IT) is mixed on an SPU: libmodplug plays the song on the PPU as usual
+    (patterns, effects and envelopes), and the channels' samples are mixed
+    by an SPU task of modplug.sprx, which reads them by DMA from where
+    libmodplug loaded them. That's nearly all of libmodplug's work, and
+    grows with the channels playing. The audio is the same as libmodplug's
+    on the PPU, sample for sample. music_modplug.c is used as it is:
+    modplug.sprx exports its own ModPlug_Load(), ModPlug_Unload() and
+    ModPlug_Read() (PS3/prx/modplug/ps3modplug.cpp). Reverb and more than
+    two output channels are mixed on the PPU.
   * SDL_mixer doesn't play AAC. The firmware has an AAC decoder
     (CELL_ADEC_TYPE_M4AAC, module CELL_SYSMODULE_ADEC_M4AAC: AAC LC in ADTS
     frames, with downmixing of multichannel streams) that could be used the
@@ -245,9 +255,9 @@ Notes:
   * Native MIDI is not supported (no support in the PS3 hardware).
   * The decoders are libvorbis (OGG), opusfile (Opus), libFLAC (FLAC),
     libadec and mpg123 (MP3 and MP2), an SPU build of libvorbis (OGG), an
-    SPU FLAC decoder, an SPU build of libopus (Opus), libmodplug (MOD) and Timidity (MIDI, with its player
-    also on an SPU); WAV, AIFF and VOC are
-    built in. They are selected with MUSIC_* defines in the project files.
+    SPU FLAC decoder, an SPU build of libopus (Opus), libmodplug (MOD, with its mixing on an
+    SPU) and Timidity (MIDI, with its player also on an SPU); WAV, AIFF and
+    VOC are built in. They are selected with MUSIC_* defines in the project files.
   * Decoder modules: mpg123, libvorbis, opusfile/libopus, libFLAC and
     libmodplug are built as PRX modules (mpg123.sprx, vorbis.sprx,
     opus.sprx, flac.sprx and modplug.sprx, from the *_prx projects in
@@ -264,8 +274,9 @@ Notes:
   * SDL_MIXER_PS3_SPU_DECODING: "0" turns off decoding on the SPUs, so that
     everything is decoded on the PPU by the decoder modules (for MP3 and MP2,
     by mpg123.sprx; for Ogg Vorbis, by libvorbis in vorbis.sprx; for FLAC,
-    by libFLAC in flac.sprx; for Opus, by opusfile in opus.sprx). It's read
-    whenever a file is opened. Default "1".
+    by libFLAC in flac.sprx; for Opus, by opusfile in opus.sprx; for MIDI,
+    by Timidity; for MOD, by libmodplug in modplug.sprx). It's read whenever
+    a file is opened (for MOD, whenever audio is mixed). Default "1".
     SDL_mixer's SDL_MIXER_DISABLE_<decoder> hints (such as
     SDL_MIXER_DISABLE_PS3ADEC) still turn off single decoders, but are only
     read when the format is first initialized.

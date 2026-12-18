@@ -32,6 +32,8 @@
 #include "SDL_loadso.h"
 #include "SDL_filesystem.h"
 #include "SDL_rwops.h"
+#include "SDL_hints.h"
+#include "SDL_system.h"
 #include "SDL_ps3prx.h"
 
 #include <cell/error.h>
@@ -67,6 +69,30 @@ static void *PS3_Realloc(void *mem, size_t size)
 static void PS3_Free(void *mem)
 {
     SDL_free(mem);
+}
+
+/* The SDL functions a module may ask for. A module can't link with SDL,
+   so this is how one that uses an SPU gets SDL's SPURS instance. */
+static const struct
+{
+    const char *name;
+    void *function;
+} PS3_ProgramFunctions[] = {
+    { "SDL_PS3AcquireSPURS", (void *)SDL_PS3AcquireSPURS },
+    { "SDL_PS3ReleaseSPURS", (void *)SDL_PS3ReleaseSPURS },
+    { "SDL_GetHintBoolean", (void *)SDL_GetHintBoolean },
+};
+
+static void *PS3_GetProgramFunction(const char *name)
+{
+    size_t i;
+
+    for (i = 0; i < SDL_arraysize(PS3_ProgramFunctions); ++i) {
+        if (SDL_strcmp(PS3_ProgramFunctions[i].name, name) == 0) {
+            return PS3_ProgramFunctions[i].function;
+        }
+    }
+    return NULL;
 }
 
 static Uint64 PS3_ReadBE(const Uint8 *bytes, int count)
@@ -167,6 +193,7 @@ void *SDL_LoadObject(const char *sofile)
     start.calloc_func = PS3_Calloc;
     start.realloc_func = PS3_Realloc;
     start.free_func = PS3_Free;
+    start.get_program_function = PS3_GetProgramFunction;
     result = sys_prx_start_module(id, sizeof(start), &start, &modres, 0, NULL);
     if (result != CELL_OK || modres != SYS_PRX_RESIDENT || !start.get_function) {
         SDL_SetError("Failed loading %s: it didn't start (0x%08x, %d)", path, (unsigned int)result, modres);

@@ -64,6 +64,7 @@ static void *(*prx_malloc)(size_t size);
 static void *(*prx_calloc)(size_t nmemb, size_t size);
 static void *(*prx_realloc)(void *mem, size_t size);
 static void (*prx_free)(void *mem);
+static void *(*prx_get_program_function)(const char *name);
 
 void *malloc(size_t size)
 {
@@ -92,6 +93,11 @@ void abort(void)
     }
 }
 
+void *SDL_PS3PRX_GetProgramFunction(const char *name)
+{
+    return prx_get_program_function(name);
+}
+
 static void *SDL_PS3PRX_GetFunction(const char *name)
 {
     const SDL_PS3PRXExport *entry;
@@ -116,6 +122,7 @@ int SDL_PS3PRX_Start(unsigned int args, void *argp)
     prx_calloc = start->calloc_func;
     prx_realloc = start->realloc_func;
     prx_free = start->free_func;
+    prx_get_program_function = start->get_program_function;
     start->get_function = SDL_PS3PRX_GetFunction;
     return SYS_PRX_RESIDENT;
 }
