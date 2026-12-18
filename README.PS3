@@ -196,6 +196,15 @@ Notes:
     MPEG-2 Layer II at half sample rates, so those go to mpg123. Note that
     on every platform SDL_mixer recognises MP1 and MP2 files only by an ID3
     tag or a .mp3, .mpg or .mpeg name (or Mix_LoadMUSType_RW() with MUS_MP3).
+  * Ogg Vorbis music is decoded on SDL's audio SPUs too, by an SPU decoder
+    in vorbis.sprx (libvorbis's own decoding code, built for the SPU), the
+    way the firmware decodes MP3: SDL_mixer's PS3VORBIS interface reads the
+    Ogg pages and gives the decoder one packet at a time, a few ahead of
+    playback. It plays, seeks and loops (loop tags too) sample-exactly like
+    libvorbis, and the audio is within one step of libvorbis's. Files with
+    more than one stream one after another, floor 0 (not used by any encoder
+    since 2001) and streams too big for the SPU's local store (in practice
+    5.1 and 7.1) are decoded by libvorbis on the PPU instead.
   * SDL_mixer doesn't play AAC. The firmware has an AAC decoder
     (CELL_ADEC_TYPE_M4AAC, module CELL_SYSMODULE_ADEC_M4AAC: AAC LC in ADTS
     frames, with downmixing of multichannel streams) that could be used the
@@ -203,7 +212,7 @@ Notes:
   * Mikmod is not supported. Modplug can be used instead to play MOD files.
   * Native MIDI is not supported (no support in the PS3 hardware).
   * The decoders are libvorbis (OGG), opusfile (Opus), libFLAC (FLAC),
-    libadec and mpg123 (MP3 and MP2), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
+    libadec and mpg123 (MP3 and MP2), an SPU build of libvorbis (OGG), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
     built in. They are selected with MUSIC_* defines in the project files.
   * Decoder modules: mpg123, libvorbis, opusfile/libopus, libFLAC and
     libmodplug are built as PRX modules (mpg123.sprx, vorbis.sprx,
@@ -220,7 +229,8 @@ Notes:
     to "1" to log when modules are loaded and unloaded.
   * SDL_MIXER_PS3_SPU_DECODING: "0" turns off decoding on the SPUs, so that
     everything is decoded on the PPU by the decoder modules (for MP3 and MP2,
-    by mpg123.sprx). It's read whenever a file is opened. Default "1".
+    by mpg123.sprx; for Ogg Vorbis, by libvorbis in vorbis.sprx). It's read
+    whenever a file is opened. Default "1".
     SDL_mixer's SDL_MIXER_DISABLE_<decoder> hints (such as
     SDL_MIXER_DISABLE_PS3ADEC) still turn off single decoders, but are only
     read when the format is first initialized.

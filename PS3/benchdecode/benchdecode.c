@@ -7,10 +7,18 @@
   the same decoders, a mixer block at a time. The clips are read into memory
   first, so file access isn't timed.
 
-  Opus is also split into libopus and opusfile's conversion. MP3, MP2 and
-  Opus decoding are checked against the source WAV (alignment, length, duration,
-  and seeking and looping while playing through the audio device, with loop
-  tags too), and their PPU load is measured.
+  Opus is also split into libopus and opusfile's conversion. MP3, MP2, Opus
+  and Ogg Vorbis decoding are checked against the source WAV (alignment,
+  length, duration, and seeking and looping while playing through the audio
+  device, with loop tags too), and their PPU load is measured. Ogg Vorbis
+  is also decoded with both the SPU decoder and libvorbis on the PPU, and
+  compared sample by sample.
+
+  BENCHDECODE_VORBIS_ONLY=1 runs only the Vorbis playback checks,
+  BENCHDECODE_VORBIS_SWEEP=1 compares the two Vorbis decoders on clips in
+  sweep/ (s_<rate>_<channels>_q<quality>.ogg), and BENCHDECODE_VORBIS_EDGE=1
+  tries damaged files (edge_*.ogg), 24 streams open at once and opening and
+  closing over and over.
 
   The clips (30 seconds of stereo tones and noise at 48 kHz, plus some at
   other rates and settings, and generated 4 and 8 channel MODs) are made on
@@ -388,6 +396,22 @@ static void SDLCALL CaptureMix(void *udata, Uint8 *stream, int len)
     }
 }
 
+/* Waits until frames have been captured; SDL_FALSE if the music stopped */
+static SDL_bool WaitCapture(const char *name, int frames)
+{
+    Uint32 start = SDL_GetTicks();
+
+    while (capture_frames < frames) {
+        if (SDL_GetTicks() - start > 10000) {
+            SDL_Log("DECODE %-12s STALLED at %d of %d frames, playing %d: %s", name, capture_frames, frames,
+                    Mix_PlayingMusic(), Mix_GetError());
+            return SDL_FALSE;
+        }
+        SDL_Delay(10);
+    }
+    return SDL_TRUE;
+}
+
 static void CheckSeek(const char *name, double position)
 {
     size_t size;
@@ -410,9 +434,7 @@ static void CheckSeek(const char *name, double position)
     capture_frames = 0;
     SDL_AtomicSet(&capturing, 1);
     Mix_FadeInMusicPos(music, 0, 0, position);
-    while (capture_frames < capture_max) {
-        SDL_Delay(10);
-    }
+    WaitCapture(name, capture_max);
     SDL_AtomicSet(&capturing, 0);
     Mix_HaltMusic();
     snr = Compare(capture, capture_frames, (int)(position * 48000), 2400, SDL_FALSE, &offset);
@@ -446,9 +468,7 @@ static void CheckLoopRange(const char *name, int loop_start, int loop_end)
     capture_frames = 0;
     SDL_AtomicSet(&capturing, 1);
     Mix_FadeInMusicPos(music, 2, 0, (loop_end - 24000) / 48000.0);
-    while (capture_frames < capture_max) {
-        SDL_Delay(10);
-    }
+    WaitCapture(name, capture_max);
     SDL_AtomicSet(&capturing, 0);
     Mix_HaltMusic();
     end_snr = CompareWindow(capture, 23000, loop_end - 24000, 23000, 100, SDL_FALSE, &end_offset);
@@ -493,8 +513,13 @@ static void CheckTwoDecoders(const char *music_name, const char *chunk_name)
     capture_frames = 0;
     SDL_AtomicSet(&capturing, 1);
     Mix_FadeInMusicPos(music, 0, 0, 5.0);
-    while (capture_frames < 4800) {
-        SDL_Delay(1);
+    if (!WaitCapture(music_name, 4800)) {
+        Mix_HaltMusic();
+        SDL_free(capture);
+        Mix_FreeMusic(music);
+        SDL_free(music_data);
+        SDL_free(chunk_data);
+        return;
     }
     {
         const Uint64 start = SDL_GetPerformanceCounter();
@@ -503,9 +528,7 @@ static void CheckTwoDecoders(const char *music_name, const char *chunk_name)
     }
     SDL_Log("DECODE %-12s %-38s loaded in %.0f ms while %.2f s of music played", chunk_name, "effect loaded during music",
             load_ms, capture_frames / 48000.0);
-    while (capture_frames < capture_max) {
-        SDL_Delay(10);
-    }
+    WaitCapture(music_name, capture_max);
     SDL_AtomicSet(&capturing, 0);
     Mix_HaltMusic();
 
@@ -525,6 +548,65 @@ static void CheckTwoDecoders(const char *music_name, const char *chunk_name)
     Mix_FreeMusic(music);
     SDL_free(music_data);
     SDL_free(chunk_data);
+}
+
+/* Decodes the clip with the PS3's SPU decoders and with the PPU ones, and
+   compares what they give sample by sample */
+static void CompareDecoders(const char *name, const char *what)
+{
+    size_t size;
+    void *data = ReadClip(name, &size);
+    Mix_Chunk *spu, *ppu;
+    Uint32 i, n, diffs = 0;
+    int max_diff = 0;
+
+    if (!data) {
+        return;
+    }
+    SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "1");
+    spu = Mix_LoadWAV_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    if (!spu) {
+        SDL_Log("DECODE %-12s SPU: %s", name, Mix_GetError());
+    }
+    SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "0");
+    ppu = Mix_LoadWAV_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "1");
+    if (spu && ppu) {
+        const Sint16 *a = (const Sint16 *)spu->abuf;
+        const Sint16 *b = (const Sint16 *)ppu->abuf;
+        n = SDL_min(spu->alen, ppu->alen) / 2;
+        for (i = 0; i < n; ++i) {
+            const int d = SDL_abs(a[i] - b[i]);
+            if (d) {
+                ++diffs;
+                if (d > max_diff) {
+                    max_diff = d;
+                }
+            }
+        }
+        SDL_Log("DECODE %-12s %-38s SPU %u frames, PPU %u frames, %u samples differ, by %d at most",
+                name, what, spu->alen / 4, ppu->alen / 4, diffs, max_diff);
+    }
+    if (spu) {
+        Mix_FreeChunk(spu);
+    }
+    if (ppu) {
+        Mix_FreeChunk(ppu);
+    }
+    SDL_free(data);
+}
+
+/* Seeking and looping Ogg Vorbis while playing */
+static void RunVorbisPlayback(void)
+{
+    CheckSeek("music.ogg", 0.0);
+    CheckSeek("music.ogg", 12.345);
+    CheckSeek("music_q10.ogg", 20.0);
+    CheckSeek("music_mono.ogg", 0.5);
+    CheckLoop("music.ogg");
+    CheckLoopRange("music_loop.ogg", 480000, 960000);
+    CheckTwoDecoders("music.ogg", "music_q0.ogg");
+    CheckTwoDecoders("music.ogg", "music.mp3");
 }
 
 int main(int argc, char *argv[])
@@ -553,6 +635,97 @@ int main(int argc, char *argv[])
     Mix_QuerySpec(&freq, &format, &channels);
     SDL_Log("DECODE mixer %d Hz, format 0x%04x, %d channels", freq, format, channels);
 
+    if (SDL_GetHintBoolean("BENCHDECODE_VORBIS_EDGE", SDL_FALSE)) {
+        static const char *edge[] = { "edge_bits1.ogg", "edge_bits2.ogg", "edge_bits3.ogg", "edge_bits4.ogg", "edge_half.ogg", "edge_headers.ogg", "edge_corrupt.ogg", "edge_hole.ogg", "edge_empty.ogg", "missing.ogg" };
+        Mix_Music *open_music[24];
+        size_t size;
+        void *data = ReadClip("music.ogg", &size);
+        int k, opened = 0;
+
+        for (k = 0; k < (int)SDL_arraysize(edge); ++k) {
+            CompareDecoders(edge[k], "edge case");
+        }
+        /* Many at once */
+        for (k = 0; k < 24; ++k) {
+            open_music[k] = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+            if (open_music[k]) {
+                ++opened;
+            } else {
+                SDL_Log("DECODE open %d failed: %s", k, Mix_GetError());
+            }
+        }
+        SDL_Log("DECODE %d of 24 open at once", opened);
+        for (k = 0; k < 24; ++k) {
+            if (open_music[k]) {
+                Mix_PlayMusic(open_music[k], 0);
+                SDL_Delay(50);
+            }
+        }
+        Mix_HaltMusic();
+        for (k = 0; k < 24; ++k) {
+            if (open_music[k]) {
+                Mix_FreeMusic(open_music[k]);
+            }
+        }
+        /* Opening and closing over and over */
+        {
+            const Uint64 start = SDL_GetPerformanceCounter();
+            for (k = 0; k < 200; ++k) {
+                Mix_Music *m = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+                if (!m) {
+                    SDL_Log("DECODE churn %d failed: %s", k, Mix_GetError());
+                    break;
+                }
+                if (k % 20 == 0) {
+                    Mix_PlayMusic(m, 0);
+                    SDL_Delay(30);
+                    Mix_HaltMusic();
+                }
+                Mix_FreeMusic(m);
+            }
+            SDL_Log("DECODE churn: %d opened and freed, %.2f ms each", k,
+                    (double)(SDL_GetPerformanceCounter() - start) * 1000.0 / SDL_GetPerformanceFrequency() / (k ? k : 1));
+        }
+        SDL_free(data);
+        SDL_Log("DECODE done");
+        Mix_CloseAudio();
+        Mix_Quit();
+        SDL_Quit();
+        return 0;
+    }
+    if (SDL_GetHintBoolean("BENCHDECODE_VORBIS_SWEEP", SDL_FALSE)) {
+        static const int rates[] = { 22050, 32000, 44100, 48000 };
+        static const int qualities[] = { -1, 0, 2, 5, 8, 10 };
+        int r, c, q;
+        for (r = 0; r < 4; ++r) {
+            for (c = 1; c <= 2; ++c) {
+                for (q = 0; q < 6; ++q) {
+                    char name[64];
+                    SDL_snprintf(name, sizeof(name), "sweep/s_%d_%d_q%d.ogg", rates[r], c, qualities[q]);
+                    CompareDecoders(name, "sweep");
+                }
+            }
+        }
+        SDL_Log("DECODE done");
+        Mix_CloseAudio();
+        Mix_Quit();
+        SDL_Quit();
+        return 0;
+    }
+    if (SDL_GetHintBoolean("BENCHDECODE_VORBIS_ONLY", SDL_FALSE)) {
+        if (LoadSource()) {
+            Mix_SetPostMix(CaptureMix, NULL);
+            RunVorbisPlayback();
+            Mix_SetPostMix(NULL, NULL);
+            SDL_FreeWAV((Uint8 *)source);
+        }
+        SDL_Log("DECODE done");
+        Mix_CloseAudio();
+        Mix_Quit();
+        SDL_Quit();
+        return 0;
+    }
+
     RunClip("music.wav", "WAV 16 bit (no decoding)");
     RunClip("music.ogg", "Ogg Vorbis q5 (~160 kbit/s)");
     RunClip("music.mp3", "MP3 192 kbit/s");
@@ -567,7 +740,9 @@ int main(int argc, char *argv[])
 #ifdef __PS3__
     RunLoad("music.mp3", "MP3 192 kbit/s");
     RunLoad("music.mp2", "MP2 224 kbit/s");
-    RunLoad("music.ogg", "Ogg Vorbis q5 (for comparison)");
+    RunLoad("music.ogg", "Ogg Vorbis q5");
+    RunLoad("music_q10.ogg", "Ogg Vorbis q10");
+    RunLoad("music_mono.ogg", "Ogg Vorbis q5 mono");
     RunLoad("music.opus", "Opus 128 kbit/s");
 #endif
 
@@ -583,6 +758,20 @@ int main(int argc, char *argv[])
         CheckClip("music24.mp2", "MP2 24 kHz (MPEG-2, not firmware)", SDL_FALSE);
         CheckClip("music.mp1", "MP1 (Layer I, not firmware)", SDL_FALSE);
         CheckClip("music.opus", "Opus 128 kbit/s", SDL_FALSE);
+        CheckClip("music.ogg", "Ogg Vorbis q5", SDL_FALSE);
+        CheckClip("music_q0.ogg", "Ogg Vorbis q0", SDL_FALSE);
+        CheckClip("music_q10.ogg", "Ogg Vorbis q10", SDL_FALSE);
+        CheckClip("music_mono.ogg", "Ogg Vorbis mono", SDL_TRUE);
+        CheckClip("music44.ogg", "Ogg Vorbis 44.1 kHz (length only)", SDL_FALSE);
+        CompareDecoders("music.ogg", "Ogg Vorbis q5");
+        CompareDecoders("music_q0.ogg", "Ogg Vorbis q0");
+        CompareDecoders("music_q10.ogg", "Ogg Vorbis q10");
+        CompareDecoders("music_mono.ogg", "Ogg Vorbis mono");
+        CompareDecoders("music44.ogg", "Ogg Vorbis 44.1 kHz");
+        CompareDecoders("music_6ch.ogg", "Ogg Vorbis 5.1");
+        CompareDecoders("music_8ch.ogg", "Ogg Vorbis 7.1");
+        CompareDecoders("music_tiny.ogg", "Ogg Vorbis 0.05 s");
+        CompareDecoders("music_chain.ogg", "Ogg Vorbis chained (PPU both)");
         Mix_SetPostMix(CaptureMix, NULL);
         CheckSeek("music.mp3", 0.0);
         CheckSeek("music.mp3", 12.345);
@@ -596,6 +785,7 @@ int main(int argc, char *argv[])
         CheckSeek("music.mp2", 12.345);
         CheckTwoDecoders("music.mp2", "music.mp3");
         CheckTwoDecoders("music.mp3", "music.mp2");
+        RunVorbisPlayback();
         Mix_SetPostMix(NULL, NULL);
         SDL_FreeWAV((Uint8 *)source);
     }
