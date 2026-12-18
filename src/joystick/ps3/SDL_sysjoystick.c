@@ -32,7 +32,10 @@
    buttons: 0 cross, 1 circle, 2 square, 3 triangle, 4 select, 5 start,
             6 L3, 7 R3, 8 L1, 9 R1, 10 up, 11 down, 12 left, 13 right, 14 L2, 15 R2
 
-   The PS button is reserved by the system and isn't reported. */
+   The PS button is reserved by the system and isn't reported.
+
+   Games can't read the battery level, but a pad on the USB cable is reported
+   as wired (see PS3_IsPadWired). */
 
 #include "SDL_events.h"
 #include "SDL_joystick.h"
@@ -41,11 +44,24 @@
 
 #include <cell/pad.h>
 #include <cell/sysmodule.h>
+#include <sys/syscall.h>
 
 #define PS3_PAD_NAME     "PS3 Controller"
 #define PS3_PAD_NAXES    6
 #define PS3_PAD_NBUTTONS 16
 #define PS3_MAX_PADS     CELL_PAD_MAX_PORT_NUM
+
+/* The system's HID manager, whose system calls aren't in the SDK; the
+   numbers come from RPCS3, and were checked on hardware. Its ports are
+   libpad's ports. */
+#define PS3_SYSCALL_HID_OPEN    500
+#define PS3_SYSCALL_HID_CLOSE   501
+#define PS3_SYSCALL_HID_IOCTL   503
+#define PS3_HID_DEVICE_PAD      1
+#define PS3_HID_DEVICE_INFO     2  /* 21 bytes: USB vendor and product IDs, then the connection */
+#define PS3_HID_INFO_SIZE       21
+#define PS3_HID_INFO_CONNECTION 4
+#define PS3_HID_CONNECTION_USB  1  /* 2 is Bluetooth */
 
 typedef struct PS3_PadSlot
 {
@@ -54,6 +70,7 @@ typedef struct PS3_PadSlot
     Uint32 capabilities; /* CELL_PAD_CAPABILITY_* */
     SDL_bool press_mode; /* pressure sensitive buttons are enabled */
     SDL_bool sensor_mode; /* the motion sensors are reported */
+    SDL_bool wired;       /* connected with the USB cable */
 } PS3_PadSlot;
 
 struct joystick_hwdata
@@ -64,6 +81,45 @@ struct joystick_hwdata
 static PS3_PadSlot pads[PS3_MAX_PADS];
 static SDL_bool pad_initialized = SDL_FALSE;
 static SDL_bool io_module_loaded = SDL_FALSE;
+
+static int PS3_HidOpen(int device_type, int port, uint32_t *handle)
+{
+    system_call_3(PS3_SYSCALL_HID_OPEN, (uint64_t)device_type, (uint64_t)port, (uint64_t)(uintptr_t)handle);
+    return_to_user_prog(int);
+}
+
+static int PS3_HidClose(uint32_t handle)
+{
+    system_call_1(PS3_SYSCALL_HID_CLOSE, (uint64_t)handle);
+    return_to_user_prog(int);
+}
+
+static int PS3_HidIoctl(uint32_t handle, uint32_t request, void *buffer, uint64_t size)
+{
+    system_call_4(PS3_SYSCALL_HID_IOCTL, (uint64_t)handle, (uint64_t)request, (uint64_t)(uintptr_t)buffer, size);
+    return_to_user_prog(int);
+}
+
+/* Whether the pad is on the USB cable. Plugging the cable in or out makes
+   the pad connect again, so this is only checked when it connects; if
+   anything fails, the pad isn't reported as wired. */
+static SDL_bool PS3_IsPadWired(int port)
+{
+    Uint8 info[PS3_HID_INFO_SIZE];
+    uint32_t handle;
+    SDL_bool wired = SDL_FALSE;
+
+    if (PS3_HidOpen(PS3_HID_DEVICE_PAD, port, &handle) != CELL_OK) {
+        return SDL_FALSE;
+    }
+    SDL_zeroa(info);
+    if (PS3_HidIoctl(handle, PS3_HID_DEVICE_INFO, info, sizeof(info)) == CELL_OK &&
+        info[PS3_HID_INFO_CONNECTION] == PS3_HID_CONNECTION_USB) {
+        wired = SDL_TRUE;
+    }
+    PS3_HidClose(handle);
+    return wired;
+}
 
 static int PS3_JoystickGetCount(void)
 {
@@ -111,6 +167,7 @@ static void PS3_JoystickDetect(void)
             pads[i].capabilities = info.device_capability[i];
             pads[i].press_mode = SDL_FALSE;
             pads[i].sensor_mode = SDL_FALSE;
+            pads[i].wired = PS3_IsPadWired(i);
             if (pads[i].capabilities & CELL_PAD_CAPABILITY_PRESS_MODE) {
                 /* Pressure sensitive buttons give us analog L2/R2 */
                 if (cellPadSetPortSetting(i, CELL_PAD_SETTING_PRESS_ON) == CELL_PAD_OK) {
@@ -203,6 +260,9 @@ static int PS3_JoystickOpen(SDL_Joystick *joystick, int device_index)
     joystick->nhats = 0;
     joystick->nballs = 0;
     joystick->nbuttons = PS3_PAD_NBUTTONS;
+    if (pads[port].wired) {
+        joystick->epowerlevel = SDL_JOYSTICK_POWER_WIRED;
+    }
 
     /* The accelerometer only: like SDL's HIDAPI driver for the same
        controller, there's no gyroscope, since it only measures yaw */
