@@ -102,7 +102,6 @@ typedef struct
     SDL_bool opened;
     SDL_sem *pcm_out;
     SDL_sem *seq_done;
-    SDL_atomic_t errors;
     Uint8 *au[ADEC_AHEAD]; /* frames being decoded */
     int au_next;
     int queued;           /* frames sent whose audio hasn't been taken */
@@ -338,11 +337,8 @@ static int32_t ADEC_Callback(CellAdecHandle handle, CellAdecMsgType type, int32_
     (void)data;
     switch (type) {
     case CELL_ADEC_MSG_TYPE_PCMOUT:
-        SDL_SemPost(music->pcm_out);
-        break;
-    case CELL_ADEC_MSG_TYPE_ERROR:
-        /* A frame that gives no audio */
-        SDL_AtomicIncRef(&music->errors);
+        /* Every frame gives one of these, even a broken one, which also
+           gives CELL_ADEC_MSG_TYPE_ERROR and has no audio */
         SDL_SemPost(music->pcm_out);
         break;
     case CELL_ADEC_MSG_TYPE_SEQDONE:
@@ -386,10 +382,6 @@ static int ReceiveFrame(ADEC_Music *music)
     }
     --music->queued;
     if (cellAdecGetPcmItem(music->handle, &item) != CELL_OK) {
-        if (SDL_AtomicGet(&music->errors) > 0) {
-            (void)SDL_AtomicDecRef(&music->errors);
-            return 0;
-        }
         return Mix_SetError("music_ps3adec: no audio from the decoder");
     }
     samples = (int)(item->size / (music->sample_size * music->channels));
@@ -452,7 +444,6 @@ static int ResetDecoder(ADEC_Music *music)
     }
     while (SDL_SemTryWait(music->pcm_out) == 0) {
     }
-    SDL_AtomicSet(&music->errors, 0);
     music->au_next = 0;
     return StartSequence(music);
 }
