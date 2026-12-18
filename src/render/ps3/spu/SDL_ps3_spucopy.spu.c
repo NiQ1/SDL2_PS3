@@ -45,6 +45,7 @@
 #include <spu_mfcio.h>
 #include <stdlib.h> /* CELL_SPU_LS_PARAM */
 #include <cell/spurs/task.h>
+#include <cell/spurs/event_flag.h>
 
 #define PIECE    (16384 - 128) /* with the blocks around it, fits in one DMA */
 #define NUM_BUFS 4
@@ -62,7 +63,8 @@ typedef struct
     uint32_t number; /* reported back when done */
     uint32_t quit;
     uint32_t yield_pieces; /* how often to give way to other work, 0 for never */
-    uint32_t pad[20];
+    uint64_t wake; /* event flag to set this task's bit in when done (the PPU sleeps), or 0 */
+    uint32_t pad[18];
 } CopyRequest;
 
 typedef struct
@@ -196,6 +198,9 @@ int cellSpursTaskMain(qword argTask, uint64_t argTaskset)
         done.done = request.number;
         mfc_put(&done, done_ea, sizeof(done), 0, 0, 0);
         Wait(0);
+        if (request.wake) {
+            cellSpursEventFlagSet(request.wake, (uint16_t)(1 << index));
+        }
     }
     return 0;
 }

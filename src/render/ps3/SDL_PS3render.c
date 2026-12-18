@@ -52,7 +52,10 @@
      (SDL_HINT_PS3_RENDER_SPUS), whose DMA is several times faster than the
      CPU. They're SPURS tasks, one per SPU, in SDL's SPURS instance for
      rendering, which is shared with audio if SDL_HINT_PS3_SPURS_SHARED says
-     so. The SPU program is spu/SDL_ps3_spucopy.spu.c.
+     so. The SPU program is spu/SDL_ps3_spucopy.spu.c. For large copies the
+     CPU sleeps while it waits, woken by a SPURS event flag the tasks set,
+     so the game's other threads can run; for smaller ones it spins, as
+     sleeping and waking up costs more than that.
    - The RSX writes a fence value into a label after each batch of commands;
      memory it may still be using (streaming buffer space, destroyed textures)
      is reused once it passed the fence that follows the last use.
@@ -108,6 +111,7 @@
 #define PS3_SPU_STACK        (16 * 1024) /* must match the SPU program */
 #define PS3_SPU_START_WAIT   1000        /* ms for the tasks to answer when started */
 #define PS3_SPU_MIN_COPY     (64 * 1024) /* smaller copies are quicker on the CPU */
+#define PS3_SPU_SLEEP_COPY   (128 * 1024) /* bytes from which the CPU sleeps while waiting */
 
 /* The YUV shaders come in the order of SDL_YUV_CONVERSION_MODE */
 typedef enum
@@ -144,7 +148,8 @@ typedef struct
     Uint32 number; /* reported back when done */
     Uint32 quit;
     Uint32 yield_pieces; /* how often to give way to other work, 0 for never */
-    Uint32 pad[20];
+    Uint64 wake; /* event flag each task sets its bit in when done, or 0 */
+    Uint32 pad[18];
 } PS3_SPUCopyRequest;
 
 typedef struct
@@ -158,6 +163,10 @@ typedef struct
     PS3_SPUCopyRequest request;
     PS3_SPUCopyDone done[PS3_MAX_SPUS];
 } PS3_SPUShared;
+
+/* The SPU program reads and writes them whole */
+SDL_COMPILE_TIME_ASSERT(PS3_SPUCopyRequest_size, sizeof(PS3_SPUCopyRequest) == 128);
+SDL_COMPILE_TIME_ASSERT(PS3_SPUCopyDone_size, sizeof(PS3_SPUCopyDone) == 128);
 
 typedef struct PS3_MemoryPool
 {
@@ -385,6 +394,7 @@ typedef struct
     CellSpurs *spurs;
     PS3_SPURSTasks *spu_tasks;
     PS3_SPUShared *spu_shared;
+    CellSpursEventFlag *spu_flag; /* NULL if the CPU spins instead */
     Uint32 spu_request;    /* number of the last request */
 
     PS3_DrawState drawstate;
@@ -816,12 +826,14 @@ static SDL_bool PS3_SupportsBlendMode(SDL_Renderer *renderer, SDL_BlendMode blen
 /* SPU copies */
 
 /* Has the SPUs copy the request in spu_shared, waiting up to timeout ms
-   (forever if 0) for them to finish */
-static SDL_bool PS3_RunSPUCopy(PS3_RenderData *data, Uint32 timeout)
+   (forever if 0) for them to finish, asleep if it's a long copy. With a
+   timeout the CPU spins, as the event flag has no timeout. */
+static SDL_bool PS3_RunSPUCopy(PS3_RenderData *data, Uint32 timeout, SDL_bool long_copy)
 {
     PS3_SPUShared *shared = data->spu_shared;
     const Uint64 start = timeout ? SDL_GetTicks64() : 0;
     const int count = PS3_GetSPURSTaskCount(data->spu_tasks);
+    const SDL_bool sleep = (data->spu_flag && long_copy && !timeout) ? SDL_TRUE : SDL_FALSE;
     Uint32 number = ++data->spu_request;
     int i;
 
@@ -830,10 +842,31 @@ static SDL_bool PS3_RunSPUCopy(PS3_RenderData *data, Uint32 timeout)
     }
     shared->request.number = number;
     shared->request.threads = (Uint32)count;
+    shared->request.wake = sleep ? (Uint64)(uintptr_t)data->spu_flag : 0;
     __sync(); /* the request and the pixels are in memory before the SPUs read them */
     for (i = 0; i < count; ++i) {
         if (!PS3_SignalSPURSTask(data->spu_tasks, i)) {
             return SDL_FALSE;
+        }
+    }
+    if (sleep) {
+        /* Until each task that isn't done yet sets its bit. A bit left over
+           from a copy that was seen to be done without waiting only means
+           another look. */
+        for (;;) {
+            uint16_t bits = 0;
+
+            for (i = 0; i < count; ++i) {
+                if (shared->done[i].done != number) {
+                    bits |= (uint16_t)(1 << i);
+                }
+            }
+            if (!bits) {
+                break;
+            }
+            if (cellSpursEventFlagWait(data->spu_flag, &bits, CELL_SPURS_EVENT_FLAG_AND) != CELL_OK) {
+                return SDL_FALSE; /* don't know when they'll be done */
+            }
         }
     }
     for (i = 0; i < count; ++i) {
@@ -856,8 +889,14 @@ static void PS3_StopSPUs(PS3_RenderData *data)
             /* They never ran; leave everything they use rather than wait forever */
             data->spurs = NULL;
             data->spu_shared = NULL;
+            data->spu_flag = NULL;
         }
         data->spu_tasks = NULL;
+    }
+    if (data->spu_flag) {
+        cellSpursEventFlagDetachLv2EventQueue(data->spu_flag);
+        free(data->spu_flag);
+        data->spu_flag = NULL;
     }
     if (data->spurs) {
         PS3_ReleaseSPURS(PS3_SPURS_RENDER);
@@ -887,6 +926,15 @@ static SDL_bool PS3_StartSPUs(PS3_RenderData *data)
     if (!data->spurs) {
         goto failed;
     }
+    /* Without the event flag the CPU spins while it waits */
+    data->spu_flag = (CellSpursEventFlag *)memalign(CELL_SPURS_EVENT_FLAG_ALIGN, sizeof(CellSpursEventFlag));
+    if (data->spu_flag &&
+        (cellSpursEventFlagInitializeIWL(data->spurs, data->spu_flag, CELL_SPURS_EVENT_FLAG_CLEAR_AUTO,
+                                         CELL_SPURS_EVENT_FLAG_SPU2PPU) != CELL_OK ||
+         cellSpursEventFlagAttachLv2EventQueue(data->spu_flag) != CELL_OK)) {
+        free(data->spu_flag);
+        data->spu_flag = NULL;
+    }
     /* Sharing with audio, the copies give way to it now and then rather
        than keep it waiting until they're done */
     data->spu_shared->request.yield_pieces = PS3_IsSPURSShared() ? PS3_SPU_YIELD_PIECES : 0;
@@ -907,7 +955,7 @@ static SDL_bool PS3_StartSPUs(PS3_RenderData *data)
        copy, which they all just answer */
     data->spu_shared->request.rows = 0;
     data->spu_shared->request.row_bytes = 1;
-    if (!PS3_RunSPUCopy(data, PS3_SPU_START_WAIT)) {
+    if (!PS3_RunSPUCopy(data, PS3_SPU_START_WAIT, SDL_FALSE)) {
         goto failed;
     }
     return SDL_TRUE;
@@ -944,7 +992,7 @@ static void PS3_CopyRows(PS3_RenderData *data, Uint8 *dst, Uint32 dst_pitch,
             request->row_bytes = row_bytes;
             request->rows = (Uint32)rows;
         }
-        if (PS3_RunSPUCopy(data, 0)) {
+        if (PS3_RunSPUCopy(data, 0, (row_bytes * (Uint32)rows >= PS3_SPU_SLEEP_COPY) ? SDL_TRUE : SDL_FALSE)) {
             return;
         }
     }
