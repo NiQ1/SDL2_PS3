@@ -41,7 +41,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>../../../../../src/loadso/ps3;../../../../../external/libvorbis-1.3.7/include;../../../../../external/libogg-1.3.5/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>../../../../../src/loadso/ps3;../../../../../src/audio/ps3;../../../../../external/libvorbis-1.3.7/include;../../../../../external/libogg-1.3.5/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>SDL_PS3PRX_NAME=SDL_vorbis;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>

@@ -19,12 +19,54 @@
   3. This notice may not be removed or altered from any source distribution.
 */
 
-/* What vorbis.sprx exports: the vorbisfile functions music_ogg.c loads */
+/* What vorbis.sprx exports: the vorbisfile functions music_ogg.c loads.
+
+   Its ov_read() is one that converts the decoded audio to 16-bit with VMX
+   (see SDL_ps3audio_convert.h): libvorbis's own conversion calls floor() for
+   every sample, which took more than 40% of the decoding time. */
 
 #include "SDL_ps3prx.h"
+#include "SDL_ps3audio_convert.h"
 
 #define OV_EXCLUDE_STATIC_CALLBACKS
 #include <vorbis/vorbisfile.h>
+
+/* ov_read() for signed 16-bit big-endian samples, which SDL_mixer asks for;
+   libvorbis's own does anything else */
+static long PS3_ov_read(OggVorbis_File *vf, char *buffer, int length, int bigendianp, int word, int sgned, int *bitstream)
+{
+    vorbis_info *vi;
+    float **pcm;
+    long frames;
+    int channels;
+
+    if (!bigendianp || word != 2 || !sgned) {
+        return ov_read(vf, buffer, length, bigendianp, word, sgned, bitstream);
+    }
+
+    /* Have libvorbis decode the next packet if it needs one, without taking
+       any of its audio, so that the channels are those of the stream (in a
+       chained file) the audio comes from */
+    frames = ov_read_float(vf, NULL, 0, bitstream);
+    if (frames < 0) {
+        return frames;
+    }
+    vi = ov_info(vf, -1);
+    if (!vi) {
+        return OV_EINVAL;
+    }
+    channels = vi->channels;
+    if (channels < 1 || channels > 255 || length < 2 * channels) {
+        return OV_EINVAL; /* as ov_read() */
+    }
+
+    frames = ov_read_float(vf, &pcm, length / (2 * channels), bitstream);
+    if (frames <= 0) {
+        return frames; /* 0 at the end */
+    }
+    PS3_ConvertPlanarF32ToS16((int16_t *)buffer, pcm, channels, (int)frames);
+    return frames * 2 * channels;
+}
 
 #define EXPORT(f) { #f, (void *)f }
 
@@ -34,7 +76,7 @@ const SDL_PS3PRXExport SDL_PS3PRX_exports[] = {
     EXPORT(ov_comment),
     EXPORT(ov_open_callbacks),
     EXPORT(ov_pcm_total),
-    EXPORT(ov_read),
+    { "ov_read", (void *)PS3_ov_read },
     EXPORT(ov_time_seek),
     EXPORT(ov_time_tell),
     EXPORT(ov_time_total),

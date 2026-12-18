@@ -68,6 +68,8 @@ extern SDL_bool SDL_PlatformMixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_Aud
 extern SDL_bool SDL_PlatformResampleAudio(int chans, int inrate, int outrate,
                                           const float *lpadding, const float *rpadding, int paddinglen,
                                           const float *inbuf, int inframes, float *outbuf, int outframes);
+/* Replaces any of the converters below with faster ones */
+extern void SDL_PlatformChooseAudioConverters(void);
 #endif
 
 /* These pointers get set during SDL_ChooseAudioConverters() to various SIMD implementations. */
