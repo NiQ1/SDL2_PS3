@@ -729,9 +729,12 @@ static void PS3_UpdateOutputArea(SDL_Renderer *renderer)
     data->drawstate.scissor_dirty = SDL_TRUE;
 }
 
+static void PS3_CheckDisplayMode(SDL_Renderer *renderer);
+
 static void PS3_WindowEvent(SDL_Renderer *renderer, const SDL_WindowEvent *event)
 {
     if (event->event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+        PS3_CheckDisplayMode(renderer);
         PS3_UpdateOutputArea(renderer);
     }
 }
@@ -1993,6 +1996,13 @@ static int PS3_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, v
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
 
+    /* A fullscreen window can change the video mode without changing its
+       size, so this is checked every time */
+    PS3_CheckDisplayMode(renderer);
+    if (!data->screen_pixels[0]) {
+        return SDL_SetError("No screen buffers for the video mode");
+    }
+
     PS3_ReclaimMemory(data);
 
     if (vertsize > 0) {
@@ -2130,6 +2140,10 @@ static void PS3_WaitFlip(void)
 static int PS3_RenderPresent(SDL_Renderer *renderer)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
+
+    if (!data->screen_pixels[0]) {
+        return SDL_SetError("No screen buffers for the video mode");
+    }
 
     PS3_ReclaimMemory(data);
 
@@ -2279,6 +2293,38 @@ static SDL_bool PS3_AllocScreens(PS3_RenderData *data, const SDL_DisplayMode *mo
         SDL_memset(data->screen_pixels[i], 0, (size_t)mode->h * data->screen_pitch);
     }
     return SDL_TRUE;
+}
+
+/* When the video mode changes (with a fullscreen window), the screens are
+   allocated again in its size, and the display pitch set to theirs */
+static void PS3_CheckDisplayMode(SDL_Renderer *renderer)
+{
+    PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
+    SDL_VideoDisplay *display = renderer->window ? SDL_GetDisplayForWindow(renderer->window) : NULL;
+    const SDL_DisplayMode *mode;
+
+    if (!display) {
+        return;
+    }
+    mode = &display->current_mode;
+    if (mode->w == data->screen_w && mode->h == data->screen_h && data->screen_pixels[0]) {
+        return;
+    }
+
+    /* Wait for everything, flips included, before freeing the screens */
+    PS3_WaitFence(data, PS3_EmitFence(data));
+    PS3_FreeScreens(data);
+    data->screen_w = mode->w;
+    data->screen_h = mode->h;
+    data->current_screen = 0;
+    data->first_flip = SDL_TRUE;
+    if (!PS3_AllocScreens(data, mode, SDL_TRUE) && !PS3_AllocScreens(data, mode, SDL_FALSE)) {
+        SDL_SetError("Out of RSX memory for the screen buffers");
+    } else {
+        PS3_SetDisplayPitch(display, data->screen_pitch);
+    }
+    PS3_ResetState(data);
+    PS3_UpdateOutputArea(renderer);
 }
 
 static void PS3_DestroyRenderer(SDL_Renderer *renderer)

@@ -340,6 +340,8 @@ void PS3_RefreshCursor(void)
     PS3_UpdateCursor();
 }
 
+static void updateMouseButtons(_THIS, const CellMouseData *mouse);
+
 static void checkMouseConnected(_THIS) {
     SDL_DeviceData *data =
         (SDL_DeviceData *) _this->driverdata;
@@ -358,8 +360,12 @@ static void checkMouseConnected(_THIS) {
     }
     else if (mouseinfo.status[0] != 1 && data->mouse_connected) // Disconnected
     {
+        CellMouseData released;
+
+        /* Buttons held when it was unplugged are released */
+        SDL_zero(released);
+        updateMouseButtons(_this, &released);
         data->mouse_connected = SDL_FALSE;
-        data->mouse_buttons = 0;
         PS3_UpdateCursor();
     }
 }
