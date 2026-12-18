@@ -31,6 +31,7 @@
 
 #include "SDL_loadso.h"
 #include "SDL_filesystem.h"
+#include "SDL_rwops.h"
 #include "SDL_ps3prx.h"
 
 #include <cell/error.h>
@@ -68,6 +69,51 @@ static void PS3_Free(void *mem)
     SDL_free(mem);
 }
 
+static Uint64 PS3_ReadBE(const Uint8 *bytes, int count)
+{
+    Uint64 value = 0;
+
+    while (count-- > 0) {
+        value = (value << 8) | *bytes++;
+    }
+    return value;
+}
+
+/* Checks that the file is a whole signed executable (SELF), because the
+   system can lock up for good when asked to load some broken files, such as
+   an empty one. The header starts with the magic "SCE\0", the version (2),
+   the key revision, the type (1 for SELF), the metadata offset, the header's
+   length and the data's length, all big-endian. */
+static int PS3_CheckModuleFile(const char *path)
+{
+    SDL_RWops *rw;
+    Uint8 header[32];
+    Sint64 size;
+    Uint64 header_len, data_len;
+    int ok;
+
+    rw = SDL_RWFromFile(path, "rb");
+    if (!rw) {
+        return SDL_SetError("Failed loading %s: %s", path, SDL_GetError());
+    }
+    size = SDL_RWsize(rw);
+    ok = (size >= (Sint64)sizeof(header) && SDL_RWread(rw, header, sizeof(header), 1) == 1);
+    SDL_RWclose(rw);
+    if (ok) {
+        header_len = PS3_ReadBE(&header[16], 8);
+        data_len = PS3_ReadBE(&header[24], 8);
+        ok = (SDL_memcmp(header, "SCE\0", 4) == 0 &&
+              PS3_ReadBE(&header[4], 4) == 2 &&
+              PS3_ReadBE(&header[10], 2) == 1 &&
+              header_len >= sizeof(header) && header_len <= (Uint64)size &&
+              data_len <= (Uint64)size - header_len);
+    }
+    if (!ok) {
+        return SDL_SetError("Failed loading %s: not a complete PRX module", path);
+    }
+    return 0;
+}
+
 void *SDL_LoadObject(const char *sofile)
 {
     PS3_LoadedObject *object;
@@ -99,6 +145,11 @@ void *SDL_LoadObject(const char *sofile)
     }
     if (!path) {
         SDL_OutOfMemory();
+        return NULL;
+    }
+
+    if (PS3_CheckModuleFile(path) < 0) {
+        SDL_free(path);
         return NULL;
     }
 
