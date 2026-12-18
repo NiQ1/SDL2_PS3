@@ -181,7 +181,9 @@ Notes:
   * FluidSynth is not supported (too complicated and probably too heavy for the PS3)
     Timidity is supported for MIDI playback. The patches are looked up in
     /app_home/timidity/timidity.cfg; TIMIDITY_CFG or Mix_SetTimidityCfg()
-    override it.
+    override it. Timidity reads only GUS patches (.pat) and ignores
+    "soundfont" lines, so convert an SF2 to patches and a timidity.cfg
+    beforehand, with a tool such as unsf.
   * MAD is not supported due to it being GPL-licensed, which would put this entire
     work under the GPL.
   * MP3 music (MPEG-1 Layer III, 32/44.1/48 kHz) is decoded by the firmware's
@@ -224,6 +226,17 @@ Notes:
     steps of libopus's (the SPU rounds floats differently). Files with more
     than one stream one after another and more than 2 channels are decoded
     by opusfile on the PPU instead.
+  * MIDI music is played on SDL's audio SPUs as well: Timidity loads the
+    song and its patches on the PPU as usual, and its player (events,
+    resampling, envelopes and mixing) runs on an SPU, reading the events and
+    the patches' samples from where Timidity loaded them. SDL_mixer's
+    PS3MIDI interface asks for a block of Timidity's buffer size at a time,
+    one ahead of playback. The audio is the same as Timidity's on the PPU,
+    sample for sample but for a step here and there where the SPU rounds
+    floats differently, except where Timidity on the PPU gets it wrong: the
+    last part of a buffer at the end of the song isn't written there, and
+    looping goes on out of step by it. Buffers of more than 4096 samples
+    are left to Timidity on the PPU.
   * SDL_mixer doesn't play AAC. The firmware has an AAC decoder
     (CELL_ADEC_TYPE_M4AAC, module CELL_SYSMODULE_ADEC_M4AAC: AAC LC in ADTS
     frames, with downmixing of multichannel streams) that could be used the
@@ -232,7 +245,8 @@ Notes:
   * Native MIDI is not supported (no support in the PS3 hardware).
   * The decoders are libvorbis (OGG), opusfile (Opus), libFLAC (FLAC),
     libadec and mpg123 (MP3 and MP2), an SPU build of libvorbis (OGG), an
-    SPU FLAC decoder, an SPU build of libopus (Opus), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
+    SPU FLAC decoder, an SPU build of libopus (Opus), libmodplug (MOD) and Timidity (MIDI, with its player
+    also on an SPU); WAV, AIFF and VOC are
     built in. They are selected with MUSIC_* defines in the project files.
   * Decoder modules: mpg123, libvorbis, opusfile/libopus, libFLAC and
     libmodplug are built as PRX modules (mpg123.sprx, vorbis.sprx,
