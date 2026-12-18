@@ -1,7 +1,8 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!-- opusfile, libopus and libogg as a PRX module (opus.sprx) that SDL_mixer loads with
-       SDL_LoadObject() when it needs it; see src/loadso/ps3/SDL_ps3prx.h -->
+       SDL_LoadObject() when it needs it; see src/loadso/ps3/SDL_ps3prx.h. It also has
+       the SPU Opus decoder (ps3opus.c, spu/), used by music_ps3opus.c. -->
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|PS3">
       <Configuration>Debug</Configuration>
@@ -45,7 +46,7 @@
       <PreprocessorDefinitions>SDL_PS3PRX_NAME=SDL_opus;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>$(SolutionDir)PS3_$(Configuration)\opusfile.a;$(SolutionDir)PS3_$(Configuration)\libopus.a;$(SolutionDir)PS3_$(Configuration)\libogg.a;$(SCE_PS3_ROOT)\target\ppu\lib\libm.a;$(SCE_PS3_ROOT)\target\ppu\lib\libc_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\liblv2_stub.a;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(SolutionDir)PS3_$(Configuration)\opusfile.a;$(SolutionDir)PS3_$(Configuration)\libopus.a;$(SolutionDir)PS3_$(Configuration)\libogg.a;$(SCE_PS3_ROOT)\target\ppu\lib\libm.a;$(SCE_PS3_ROOT)\target\ppu\lib\libc_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\liblv2_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libspurs_stub.a;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Message>Stripping and signing $(TargetName).sprx</Message>
@@ -68,9 +69,13 @@
   <ItemGroup>
     <ClCompile Include="..\..\..\..\..\src\loadso\ps3\SDL_ps3prx_module.c" />
     <ClCompile Include="opus_exports.c" />
+    <ClCompile Include="ps3opus.c" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\..\..\..\src\loadso\ps3\SDL_ps3prx.h" />
+    <ClInclude Include="ps3opus.h" />
+    <ClInclude Include="ps3opus_shared.h" />
+    <ClInclude Include="ps3opus_spu_compiled.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\..\external\opusfile-0.12\PS3\opusfile.vcxproj">
