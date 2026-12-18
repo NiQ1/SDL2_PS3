@@ -44,6 +44,7 @@ typedef enum
     MIX_MUSIC_GME,
     MIX_MUSIC_PS3ADEC,
     MIX_MUSIC_PS3VORBIS,
+    MIX_MUSIC_PS3FLAC,
     MIX_MUSIC_LAST
 } Mix_MusicAPI;
 

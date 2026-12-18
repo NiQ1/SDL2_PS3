@@ -18,7 +18,9 @@
   BENCHDECODE_VORBIS_SWEEP=1 compares the two Vorbis decoders on clips in
   sweep/ (s_<rate>_<channels>_q<quality>.ogg), and BENCHDECODE_VORBIS_EDGE=1
   tries damaged files (edge_*.ogg), 24 streams open at once and opening and
-  closing over and over.
+  closing over and over. BENCHDECODE_FLAC_ONLY=1 runs only the FLAC checks:
+  the SPU decoder against libFLAC on the clips in flac/ and on damaged ones,
+  seeking, looping, its PPU load and many streams at once.
 
   The clips (30 seconds of stereo tones and noise at 48 kHz, plus some at
   other rates and settings, and generated 4 and 8 channel MODs) are made on
@@ -609,6 +611,114 @@ static void RunVorbisPlayback(void)
     CheckTwoDecoders("music.ogg", "music.mp3");
 }
 
+/* FLAC: the SPU decoder against libFLAC, and playing it */
+static void RunFlac(void)
+{
+    static const char *clips[] = {
+        "music.flac", "music_loop.flac",
+        "flac/f_indep.flac", "flac/f_left_side.flac", "flac/f_right_side.flac", "flac/f_mid_side.flac",
+        "flac/f_l0.flac", "flac/f_l5.flac", "flac/f_l8.flac", "flac/f_l12.flac",
+        "flac/f_mono.flac", "flac/f_24.flac", "flac/f_24l12.flac", "flac/f_6ch.flac", "flac/f_8ch24.flac",
+        "flac/f_3ch.flac", "flac/f_44.flac", "flac/f_fs192.flac", "flac/f_fs16384.flac", "flac/f_tiny.flac",
+        "flac/f_nototal.flac", "flac/f_ogg.oga",
+        "flac/e_bits1.flac", "flac/e_bits2.flac", "flac/e_bits3.flac", "flac/e_half.flac",
+        "flac/e_hole.flac", "flac/e_junk.flac", "flac/e_noframes.flac"
+    };
+    Mix_Music *open_music[24];
+    size_t size;
+    void *data;
+    int k, opened = 0;
+
+    for (k = 0; k < (int)SDL_arraysize(clips); ++k) {
+        /* Which interface takes it, in the log */
+        data = ReadClip(clips[k], &size);
+        if (data) {
+            Mix_Music *m = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+            if (m) {
+                Mix_FreeMusic(m);
+            }
+            SDL_free(data);
+        }
+        CompareDecoders(clips[k], "FLAC");
+    }
+#ifdef __PS3__
+    RunLoad("music.flac", "FLAC 16 bit");
+    RunLoad("flac/f_24.flac", "FLAC 24 bit");
+    RunLoad("flac/f_l12.flac", "FLAC level 12");
+#endif
+    if (LoadSource()) {
+        CheckClip("music.flac", "FLAC", SDL_FALSE);
+        CheckClip("flac/f_mono.flac", "FLAC mono", SDL_TRUE);
+        Mix_SetPostMix(CaptureMix, NULL);
+        CheckSeek("music.flac", 0.0);
+        CheckSeek("music.flac", 12.345);
+        CheckSeek("flac/f_24.flac", 20.0);
+        CheckSeek("flac/f_fs192.flac", 7.77);
+        CheckSeek("music.flac", 28.9);
+        CheckLoop("music.flac");
+        CheckLoopRange("music_loop.flac", 480000, 960000);
+        CheckTwoDecoders("music.flac", "flac/f_l12.flac");
+        CheckTwoDecoders("music.flac", "music.ogg");
+        Mix_SetPostMix(NULL, NULL);
+        SDL_FreeWAV((Uint8 *)source);
+    }
+
+    /* Many at once, then opening and closing over and over */
+    data = ReadClip("music.flac", &size);
+    if (!data) {
+        return;
+    }
+    for (k = 0; k < 24; ++k) {
+        open_music[k] = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+        if (open_music[k]) {
+            ++opened;
+        } else {
+            SDL_Log("DECODE open %d failed: %s", k, Mix_GetError());
+        }
+    }
+    SDL_Log("DECODE %d of 24 FLAC open at once", opened);
+    for (k = 0; k < 24; ++k) {
+        if (open_music[k]) {
+            Mix_PlayMusic(open_music[k], 0);
+            SDL_Delay(50);
+        }
+    }
+    Mix_HaltMusic();
+    for (k = 0; k < 24; ++k) {
+        if (open_music[k]) {
+            Mix_FreeMusic(open_music[k]);
+        }
+    }
+    {
+        const Uint64 start = SDL_GetPerformanceCounter();
+        for (k = 0; k < 200; ++k) {
+            Mix_Music *m = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+            if (!m) {
+                SDL_Log("DECODE churn %d failed: %s", k, Mix_GetError());
+                break;
+            }
+            if (k % 20 == 0) {
+                Mix_PlayMusic(m, 0);
+                SDL_Delay(30);
+                Mix_HaltMusic();
+            }
+            Mix_FreeMusic(m);
+        }
+        SDL_Log("DECODE FLAC churn: %d opened and freed, %.2f ms each", k,
+                (double)(SDL_GetPerformanceCounter() - start) * 1000.0 / SDL_GetPerformanceFrequency() / (k ? k : 1));
+    }
+    SDL_free(data);
+}
+
+/* music_flac.c puts a whole frame on the stack, more than the main thread
+   has for 8 channels or long frames */
+static int SDLCALL RunFlacThread(void *unused)
+{
+    (void)unused;
+    RunFlac();
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     int freq, channels, i;
@@ -712,6 +822,14 @@ int main(int argc, char *argv[])
         SDL_Quit();
         return 0;
     }
+    if (SDL_GetHintBoolean("BENCHDECODE_FLAC_ONLY", SDL_FALSE)) {
+        SDL_WaitThread(SDL_CreateThreadWithStackSize(RunFlacThread, "flac", 1024 * 1024, NULL), NULL);
+        SDL_Log("DECODE done");
+        Mix_CloseAudio();
+        Mix_Quit();
+        SDL_Quit();
+        return 0;
+    }
     if (SDL_GetHintBoolean("BENCHDECODE_VORBIS_ONLY", SDL_FALSE)) {
         if (LoadSource()) {
             Mix_SetPostMix(CaptureMix, NULL);
@@ -744,6 +862,7 @@ int main(int argc, char *argv[])
     RunLoad("music_q10.ogg", "Ogg Vorbis q10");
     RunLoad("music_mono.ogg", "Ogg Vorbis q5 mono");
     RunLoad("music.opus", "Opus 128 kbit/s");
+    RunLoad("music.flac", "FLAC");
 #endif
 
     if (LoadSource()) {
@@ -772,6 +891,8 @@ int main(int argc, char *argv[])
         CompareDecoders("music_8ch.ogg", "Ogg Vorbis 7.1");
         CompareDecoders("music_tiny.ogg", "Ogg Vorbis 0.05 s");
         CompareDecoders("music_chain.ogg", "Ogg Vorbis chained (PPU both)");
+        CompareDecoders("music.flac", "FLAC");
+        CheckClip("music.flac", "FLAC", SDL_FALSE);
         Mix_SetPostMix(CaptureMix, NULL);
         CheckSeek("music.mp3", 0.0);
         CheckSeek("music.mp3", 12.345);
@@ -786,6 +907,8 @@ int main(int argc, char *argv[])
         CheckTwoDecoders("music.mp2", "music.mp3");
         CheckTwoDecoders("music.mp3", "music.mp2");
         RunVorbisPlayback();
+        CheckSeek("music.flac", 12.345);
+        CheckLoopRange("music_loop.flac", 480000, 960000);
         Mix_SetPostMix(NULL, NULL);
         SDL_FreeWAV((Uint8 *)source);
     }

@@ -39,6 +39,7 @@
 #include "music_mpg123.h"
 #include "music_ps3adec.h"
 #include "music_ps3vorbis.h"
+#include "music_ps3flac.h"
 #include "music_drflac.h"
 #include "music_flac.h"
 #include "music_wavpack.h"
@@ -167,6 +168,9 @@ static Mix_MusicInterface *s_music_interfaces[] =
 #endif
 #ifdef MUSIC_WAV
     &Mix_MusicInterface_WAV,
+#endif
+#ifdef MUSIC_FLAC_PS3FLAC
+    &Mix_MusicInterface_PS3FLAC,
 #endif
 #ifdef MUSIC_FLAC_DRFLAC
     &Mix_MusicInterface_DRFLAC,
