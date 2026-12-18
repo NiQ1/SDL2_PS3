@@ -205,6 +205,16 @@ Notes:
     more than one stream one after another, floor 0 (not used by any encoder
     since 2001) and streams too big for the SPU's local store (in practice
     5.1 and 7.1) are decoded by libvorbis on the PPU instead.
+  * FLAC music is decoded on SDL's audio SPUs as well, by an SPU decoder
+    built into SDL_mixer (it needs no module): SDL_mixer's PS3FLAC interface
+    finds the frames and gives them to the decoder a few ahead of playback.
+    It plays, seeks and loops (loop tags too) like libFLAC, and the audio is
+    the same as libFLAC's, sample for sample, broken and lost frames played
+    as silence too. Ogg FLAC, 3 channel files (which SDL_mixer mixes down)
+    and streams too big for the SPU's local store are decoded by libFLAC on
+    the PPU instead. Note that libFLAC on the PPU puts a whole frame of
+    audio on the stack of the thread that decodes it: 74 KB for 7.1 with the
+    usual 4608 sample frames.
   * SDL_mixer doesn't play AAC. The firmware has an AAC decoder
     (CELL_ADEC_TYPE_M4AAC, module CELL_SYSMODULE_ADEC_M4AAC: AAC LC in ADTS
     frames, with downmixing of multichannel streams) that could be used the
@@ -212,7 +222,8 @@ Notes:
   * Mikmod is not supported. Modplug can be used instead to play MOD files.
   * Native MIDI is not supported (no support in the PS3 hardware).
   * The decoders are libvorbis (OGG), opusfile (Opus), libFLAC (FLAC),
-    libadec and mpg123 (MP3 and MP2), an SPU build of libvorbis (OGG), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
+    libadec and mpg123 (MP3 and MP2), an SPU build of libvorbis (OGG), an
+    SPU FLAC decoder, libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
     built in. They are selected with MUSIC_* defines in the project files.
   * Decoder modules: mpg123, libvorbis, opusfile/libopus, libFLAC and
     libmodplug are built as PRX modules (mpg123.sprx, vorbis.sprx,
@@ -229,7 +240,8 @@ Notes:
     to "1" to log when modules are loaded and unloaded.
   * SDL_MIXER_PS3_SPU_DECODING: "0" turns off decoding on the SPUs, so that
     everything is decoded on the PPU by the decoder modules (for MP3 and MP2,
-    by mpg123.sprx; for Ogg Vorbis, by libvorbis in vorbis.sprx). It's read
+    by mpg123.sprx; for Ogg Vorbis, by libvorbis in vorbis.sprx; for FLAC,
+    by libFLAC in flac.sprx). It's read
     whenever a file is opened. Default "1".
     SDL_mixer's SDL_MIXER_DISABLE_<decoder> hints (such as
     SDL_MIXER_DISABLE_PS3ADEC) still turn off single decoders, but are only
