@@ -15,7 +15,8 @@
   The clips (30 seconds of stereo tones and noise at 48 kHz, plus some at
   other rates and settings, and generated 4 and 8 channel MODs) are made on
   the host and go in benchdecode/ next to the program. Needs no input and
-  quits when done; results go to the log.
+  quits when done; results go to the log. Arguments of the form NAME=VALUE
+  set hints, such as SDL_MIXER_PS3_SPU_DECODING=0.
 
   This software is provided 'as-is', without any express or implied warranty.
   In no event will the authors be held liable for any damages arising from the
@@ -528,10 +529,18 @@ static void CheckTwoDecoders(const char *music_name, const char *chunk_name)
 
 int main(int argc, char *argv[])
 {
-    int freq, channels;
+    int freq, channels, i;
     Uint16 format;
 
     SDL_SetHint("SDL_MIXER_DEBUG_MUSIC_INTERFACES", "1");
+    for (i = 1; i < argc; ++i) {
+        char *value = SDL_strchr(argv[i], '=');
+        if (value) {
+            *value++ = '\0';
+            SDL_SetHint(argv[i], value);
+            SDL_Log("DECODE hint %s=%s", argv[i], value);
+        }
+    }
     if (SDL_Init(SDL_INIT_AUDIO) < 0) {
         SDL_Log("DECODE SDL_Init failed: %s", SDL_GetError());
         return 1;

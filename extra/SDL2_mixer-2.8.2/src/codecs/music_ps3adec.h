@@ -23,6 +23,10 @@
 
 #include "music.h"
 
+/* "0" decodes everything on the PPU instead, with SDL_mixer's other
+   decoders. Checked when each file is opened; default "1". */
+#define SDL_MIXER_HINT_PS3_SPU_DECODING "SDL_MIXER_PS3_SPU_DECODING"
+
 extern Mix_MusicInterface Mix_MusicInterface_PS3ADEC;
 
 /* vi: set ts=4 sw=4 expandtab: */
