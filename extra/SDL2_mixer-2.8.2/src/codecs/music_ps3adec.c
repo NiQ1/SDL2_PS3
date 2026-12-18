@@ -32,15 +32,18 @@
    encoded, the way gapless decoders do. A few frames are decoded ahead.
 
    Layer II (MP2) goes to the firmware's MPEG-2 BC decoder, which gives
-   float samples and adds no delay. Its module is loaded only while MP2 music
-   is open. It doesn't take Layer I or the MPEG-2 half sample rates.
+   float samples and adds no delay. It doesn't take Layer I or the MPEG-2
+   half sample rates. Each decoder's module is loaded only while music that
+   uses it is open.
 
    Only MPEG-1 Layer II and III streams (32, 44.1 and 48 kHz) are taken;
-   others are left to the next MP3 decoder. */
+   others are left to the next MP3 decoder, as is everything when the hint
+   SDL_MIXER_PS3_SPU_DECODING is "0". */
 
 #include "music_ps3adec.h"
 #include "mp3utils.h"
 
+#include "SDL_hints.h"
 #include "SDL_system.h"
 
 #include <stdlib.h>
@@ -93,7 +96,7 @@ typedef struct
 
     /* The decoder */
     struct CellSpurs *spurs;
-    SDL_bool layer2_module;
+    SDL_bool module_loaded;
     void *work;
     CellAdecHandle handle;
     SDL_bool opened;
@@ -111,44 +114,36 @@ typedef struct
     Uint32 discard;       /* samples still to drop before giving any out */
 } ADEC_Music;
 
-static int ADEC_Load(void)
+/* The decoders' modules, for Layer II and Layer III, are loaded while
+   music that uses them is open */
+static const uint16_t decoder_modules[2] = { CELL_SYSMODULE_ADEC_M2BC, CELL_SYSMODULE_ADEC_MP3 };
+static SDL_SpinLock module_lock;
+static int module_users[2];
+
+static int UseModule(int layer)
 {
-    if (cellSysmoduleLoadModule(CELL_SYSMODULE_ADEC_MP3) != CELL_OK) {
-        return Mix_SetError("music_ps3adec: couldn't load the MP3 decoder module");
-    }
-    return 0;
-}
+    const int i = layer - 2;
+    int result = 0;
 
-static void ADEC_Unload(void)
-{
-    cellSysmoduleUnloadModule(CELL_SYSMODULE_ADEC_MP3);
-}
-
-/* The Layer II decoder's module is loaded while MP2 music is open */
-static SDL_SpinLock layer2_lock;
-static int layer2_users;
-
-static SDL_bool UseLayer2Module(void)
-{
-    SDL_bool ok = SDL_TRUE;
-
-    SDL_AtomicLock(&layer2_lock);
-    if (layer2_users == 0 && cellSysmoduleLoadModule(CELL_SYSMODULE_ADEC_M2BC) != CELL_OK) {
-        ok = SDL_FALSE;
+    SDL_AtomicLock(&module_lock);
+    if (module_users[i] == 0 && cellSysmoduleLoadModule(decoder_modules[i]) != CELL_OK) {
+        result = Mix_SetError("music_ps3adec: couldn't load the %s decoder module", (layer == 2) ? "MP2" : "MP3");
     } else {
-        ++layer2_users;
+        ++module_users[i];
     }
-    SDL_AtomicUnlock(&layer2_lock);
-    return ok;
+    SDL_AtomicUnlock(&module_lock);
+    return result;
 }
 
-static void DoneWithLayer2Module(void)
+static void DoneWithModule(int layer)
 {
-    SDL_AtomicLock(&layer2_lock);
-    if (--layer2_users == 0) {
-        cellSysmoduleUnloadModule(CELL_SYSMODULE_ADEC_M2BC);
+    const int i = layer - 2;
+
+    SDL_AtomicLock(&module_lock);
+    if (--module_users[i] == 0) {
+        cellSysmoduleUnloadModule(decoder_modules[i]);
     }
-    SDL_AtomicUnlock(&layer2_lock);
+    SDL_AtomicUnlock(&module_lock);
 }
 
 static SDL_bool ParseHeader(Uint32 h, FrameInfo *info)
@@ -479,8 +474,8 @@ static void ADEC_Delete(void *context)
     if (music->spurs) {
         SDL_PS3ReleaseSPURS();
     }
-    if (music->layer2_module) {
-        DoneWithLayer2Module();
+    if (music->module_loaded) {
+        DoneWithModule(music->layer);
     }
     free(music->work);
     for (i = 0; i < ADEC_AHEAD; ++i) {
@@ -515,6 +510,11 @@ static void *ADEC_CreateFromRW(SDL_RWops *src, int freesrc)
     Sint64 first;
     Uint32 h;
     int i;
+
+    if (!SDL_GetHintBoolean(SDL_MIXER_HINT_PS3_SPU_DECODING, SDL_TRUE)) {
+        Mix_SetError("music_ps3adec: SPU decoding is turned off");
+        return NULL;
+    }
 
     music = (ADEC_Music *)SDL_calloc(1, sizeof(ADEC_Music));
     if (!music) {
@@ -574,14 +574,11 @@ static void *ADEC_CreateFromRW(SDL_RWops *src, int freesrc)
         goto out_of_memory;
     }
 
-    if (music->layer == 2) {
-        if (!UseLayer2Module()) {
-            ADEC_Delete(music);
-            Mix_SetError("music_ps3adec: couldn't load the MP2 decoder module");
-            return NULL;
-        }
-        music->layer2_module = SDL_TRUE;
+    if (UseModule(music->layer) < 0) {
+        ADEC_Delete(music);
+        return NULL;
     }
+    music->module_loaded = SDL_TRUE;
     music->spurs = SDL_PS3AcquireSPURS();
     if (!music->spurs) {
         ADEC_Delete(music);
@@ -800,7 +797,7 @@ Mix_MusicInterface Mix_MusicInterface_PS3ADEC =
     SDL_FALSE,
     SDL_FALSE,
 
-    ADEC_Load,
+    NULL,   /* Load */
     NULL,   /* Open */
     ADEC_CreateFromRW,
     NULL,   /* CreateFromFile */
@@ -824,7 +821,7 @@ Mix_MusicInterface Mix_MusicInterface_PS3ADEC =
     ADEC_Stop,
     ADEC_Delete,
     NULL,   /* Close */
-    ADEC_Unload
+    NULL    /* Unload */
 };
 
 #endif /* MUSIC_MP3_PS3ADEC */

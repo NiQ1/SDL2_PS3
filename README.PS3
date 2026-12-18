@@ -37,10 +37,11 @@ SDL.a plus these Cell SDK libraries:
   libsysmodule_stub.a libio_stub.a libaudio_stub.a libspurs_stub.a libm.a
   (and libmic_stub.a if SDL was built with microphone support)
 The other libraries, in this order (PS3_Debug/PS3_Release next to the .sln):
-  SDL_image.a SDL_mixer.a SDL_ttf.a SDL_net.a opusfile.a libopus.a
-  libvorbis.a libogg.a libflac.a mpg123.a libmodplug.a freetype.a tiff.a
-  libpng.a jpeg-9f.a zlib.a, then SDL.a and the Cell SDK libraries above.
+  SDL_image.a SDL_mixer.a SDL_ttf.a SDL_net.a freetype.a tiff.a libpng.a
+  jpeg-9f.a zlib.a, then SDL.a and the Cell SDK libraries above.
 SDL_mixer also needs libadec_stub.a (the firmware MP3 and MP2 decoders).
+SDL_mixer's decoder libraries aren't linked: they're PRX modules that the
+game ships next to its executable (see "Decoder modules" below).
 SDL_net also needs libnet_stub.a and libnetctl_stub.a. SDLNet_Init() loads
 CELL_SYSMODULE_NET and starts the network stack unless the application
 already did, and SDLNet_Quit() only shuts down what SDLNet_Init() started.
@@ -187,7 +188,8 @@ Notes:
     decoder (libadec) on SDL's audio SPUs, which leaves the PPU mostly free.
     It trims the encoder delay and padding from LAME/Xing headers, so MP3s
     start, end, seek and loop sample-exactly. Other MP3s, or all of them if
-    the firmware decoder can't be used, are decoded by mpg123 on the PPU.
+    the firmware decoder can't be used, are decoded by mpg123 on the PPU,
+    which trims the same headers (it's built with gapless support).
   * MP2 music (MPEG-1 Layer II, 32/44.1/48 kHz) is decoded by the firmware's
     MPEG-2 BC decoder the same way; its module is only loaded while MP2
     music is open. The firmware has no Layer I (MP1) decoder and doesn't take
@@ -203,4 +205,23 @@ Notes:
   * The decoders are libvorbis (OGG), opusfile (Opus), libFLAC (FLAC),
     libadec and mpg123 (MP3 and MP2), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
     built in. They are selected with MUSIC_* defines in the project files.
+  * Decoder modules: mpg123, libvorbis, opusfile/libopus, libFLAC and
+    libmodplug are built as PRX modules (mpg123.sprx, vorbis.sprx,
+    opus.sprx, flac.sprx and modplug.sprx, from the *_prx projects in
+    extra/SDL2_mixer-2.8.2/PS3/prx) that SDL_mixer loads with
+    SDL_LoadObject() when a file needs one, and unloads when the last music
+    or chunk using it is freed. So a game only has their code in memory
+    while it plays something that needs it; a chunk loaded with
+    Mix_LoadWAV() is decoded when it's loaded, so its module is unloaded
+    right after. Put the ones the game needs in the same directory as the
+    executable (SDL_GetBasePath()); a format whose module is missing isn't
+    available, and Mix_Init() doesn't report it. MP3 and MP2 files normally
+    don't need mpg123.sprx at all (see above). Set SDL_MIXER_DEBUG_MUSIC_INTERFACES
+    to "1" to log when modules are loaded and unloaded.
+  * SDL_MIXER_PS3_SPU_DECODING: "0" turns off decoding on the SPUs, so that
+    everything is decoded on the PPU by the decoder modules (for MP3 and MP2,
+    by mpg123.sprx). It's read whenever a file is opened. Default "1".
+    SDL_mixer's SDL_MIXER_DISABLE_<decoder> hints (such as
+    SDL_MIXER_DISABLE_PS3ADEC) still turn off single decoders, but are only
+    read when the format is first initialized.
 - SDL2_ttf is built without HarfBuzz.

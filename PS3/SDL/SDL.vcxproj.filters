@@ -139,8 +139,8 @@
     <Filter Include="Source Files\loadso">
       <UniqueIdentifier>{6fa32fae-631f-55f9-8315-791951475c45}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\loadso\dummy">
-      <UniqueIdentifier>{fa365d72-2858-588a-a925-84e61aca026d}</UniqueIdentifier>
+    <Filter Include="Source Files\loadso\ps3">
+      <UniqueIdentifier>{4c36dbd4-c329-4d4a-a113-d482015ab19e}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files\locale">
       <UniqueIdentifier>{c2495591-b32e-53f7-975e-fb361925f0f8}</UniqueIdentifier>
@@ -384,8 +384,8 @@
     <ClCompile Include="..\..\src\libm\s_tan.c">
       <Filter>Source Files\libm</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\loadso\dummy\SDL_sysloadso.c">
-      <Filter>Source Files\loadso\dummy</Filter>
+    <ClCompile Include="..\..\src\loadso\ps3\SDL_sysloadso.c">
+      <Filter>Source Files\loadso\ps3</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\locale\SDL_locale.c">
       <Filter>Source Files\locale</Filter>
@@ -694,6 +694,9 @@
     </ClInclude>
     <ClInclude Include="..\..\include\SDL_loadso.h">
       <Filter>Header Files\public</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\loadso\ps3\SDL_ps3prx.h">
+      <Filter>Source Files\loadso\ps3</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\SDL_locale.h">
       <Filter>Header Files\public</Filter>

@@ -59,6 +59,17 @@
       <AdditionalIncludeDirectories>../../include/;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
+  <!-- The PRX modules SDL_LoadObject() loads use the program's C library,
+       which the SDK's libc_libent.o exports. It's merged into the object with
+       SDL_LoadObject(), so that exactly the programs that use it link it.
+       (A reference to it from there wouldn't work: the startup code has weak
+       placeholders for its symbol.) -->
+  <ItemDefinitionGroup>
+    <PreLinkEvent>
+      <Message>Adding the C library's exports to SDL_sysloadso.o</Message>
+      <Command>"$(SCE_PS3_ROOT)\host-win32\ppu\bin\ppu-lv2-nm" "$(IntDir)SDL_sysloadso.o" | findstr /C:" R sys_libc" &gt;nul || ( "$(SCE_PS3_ROOT)\host-win32\ppu\bin\ppu-lv2-ld" -r -o "$(IntDir)SDL_sysloadso_libc.o" "$(IntDir)SDL_sysloadso.o" "$(SCE_PS3_ROOT)\target\ppu\lib\libc_libent.o" &amp;&amp; move /Y "$(IntDir)SDL_sysloadso_libc.o" "$(IntDir)SDL_sysloadso.o" )</Command>
+    </PreLinkEvent>
+  </ItemDefinitionGroup>
   <!-- Microphone capture, off by default. Pass /p:SDLPS3Microphone=true to the
        game's or the solution's build, so that it reaches this project too. -->
   <ItemDefinitionGroup Condition="'$(SDLPS3Microphone)'=='true'">
@@ -128,7 +139,7 @@
     <ClCompile Include="..\..\src\libm\s_scalbn.c" />
     <ClCompile Include="..\..\src\libm\s_sin.c" />
     <ClCompile Include="..\..\src\libm\s_tan.c" />
-    <ClCompile Include="..\..\src\loadso\dummy\SDL_sysloadso.c" />
+    <ClCompile Include="..\..\src\loadso\ps3\SDL_sysloadso.c" />
     <ClCompile Include="..\..\src\locale\SDL_locale.c" />
     <ClCompile Include="..\..\src\locale\ps3\SDL_syslocale.c" />
     <ClCompile Include="..\..\src\misc\SDL_url.c" />
@@ -233,6 +244,7 @@
     <ClInclude Include="..\..\include\SDL_keyboard.h" />
     <ClInclude Include="..\..\include\SDL_keycode.h" />
     <ClInclude Include="..\..\include\SDL_loadso.h" />
+    <ClInclude Include="..\..\src\loadso\ps3\SDL_ps3prx.h" />
     <ClInclude Include="..\..\include\SDL_locale.h" />
     <ClInclude Include="..\..\include\SDL_log.h" />
     <ClInclude Include="..\..\include\SDL_main.h" />

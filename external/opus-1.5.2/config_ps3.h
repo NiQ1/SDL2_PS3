@@ -41,7 +41,7 @@
 #undef ENABLE_LOSSGEN
 
 /* Enable Opus Speech Coding Enhancement */
-#define ENABLE_OSCE 1
+#undef ENABLE_OSCE
 
 /* Enable dumping of OSCE training data */
 #undef ENABLE_OSCE_TRAINING_DATA
