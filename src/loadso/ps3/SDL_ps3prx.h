@@ -25,7 +25,9 @@
    structure. The module keeps the program's memory functions, so that
    everything it allocates comes from the program's heap, and fills in a
    function that finds its exported functions by name, which
-   SDL_LoadFunction() calls.
+   SDL_LoadFunction() calls. A module can also ask for a few of SDL's own
+   functions (SDL_PS3PRX_GetProgramFunction(); see SDL_sysloadso.c for
+   which), as it can't link with SDL itself.
 
    A module gets this with SDL_ps3prx_module.c and a table of its exports
    (see that file). This header is used by both sides, so it only uses the
@@ -37,7 +39,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SDL_PS3_PRX_VERSION 1
+#define SDL_PS3_PRX_VERSION 2
 
 typedef struct SDL_PS3PRXStart
 {
@@ -50,6 +52,10 @@ typedef struct SDL_PS3PRXStart
     void *(*realloc_func)(void *mem, size_t size);
     void (*free_func)(void *mem);
 
+    /* Given to the module: finds one of the SDL functions modules may use,
+       or NULL */
+    void *(*get_program_function)(const char *name);
+
     /* Filled in by the module: finds an exported function, or NULL */
     void *(*get_function)(const char *name);
 } SDL_PS3PRXStart;
@@ -60,6 +66,14 @@ typedef struct SDL_PS3PRXExport
     const char *name;
     void *function;
 } SDL_PS3PRXExport;
+
+/* In a module (SDL_ps3prx_module.c): get_program_function() */
+#ifdef SDL_PS3PRX_NAME
+#ifdef __cplusplus
+extern "C"
+#endif
+void *SDL_PS3PRX_GetProgramFunction(const char *name);
+#endif
 
 #endif /* SDL_ps3prx_h_ */
 

@@ -20,18 +20,25 @@
 */
 
 /* What modplug.sprx exports: the libmodplug functions music_modplug.c
-   loads (this libmodplug has no ModPlug_Tell, which is optional there) */
+   loads (this libmodplug has no ModPlug_Tell, which is optional there).
+   Loading, unloading and reading are ps3modplug.cpp's, which mixes on an
+   SPU. */
 
 #include "SDL_ps3prx.h"
 
 #include <modplug.h>
 
 #define EXPORT(f) { #f, (void *)f }
+#define EXPORT_AS(name, f) { #name, (void *)f }
+
+extern ModPlugFile *PS3ModPlug_Load(const void *data, int size);
+extern void PS3ModPlug_Unload(ModPlugFile *file);
+extern int PS3ModPlug_Read(ModPlugFile *file, void *buffer, int size);
 
 const SDL_PS3PRXExport SDL_PS3PRX_exports[] = {
-    EXPORT(ModPlug_Load),
-    EXPORT(ModPlug_Unload),
-    EXPORT(ModPlug_Read),
+    EXPORT_AS(ModPlug_Load, PS3ModPlug_Load),
+    EXPORT_AS(ModPlug_Unload, PS3ModPlug_Unload),
+    EXPORT_AS(ModPlug_Read, PS3ModPlug_Read),
     EXPORT(ModPlug_Seek),
     EXPORT(ModPlug_SeekOrder),
     EXPORT(ModPlug_GetLength),

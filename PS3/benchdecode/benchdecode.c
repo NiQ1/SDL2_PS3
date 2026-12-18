@@ -24,6 +24,8 @@
   BENCHDECODE_OPUS_ONLY=1 does the same for Opus, with the clips in opus/.
   BENCHDECODE_MIDI_ONLY=1 measures MIDI (Timidity, with the patches in
   /app_home/timidity), with the songs in midi/.
+  BENCHDECODE_MOD_ONLY=1 does the same for modplug (mixing on an SPU), with
+  the songs in mod/.
 
   The clips (30 seconds of stereo tones and noise at 48 kHz, plus some at
   other rates and settings, and generated 4 and 8 channel MODs) are made on
@@ -860,7 +862,7 @@ static void RunPlayLoad(const char *name, const char *what, int seconds)
 
 /* Plays a MIDI song from a position with the given SPU decoding hint and
    captures frames of it; NULL if it didn't play */
-static Sint16 *CaptureMidi(const char *name, const char *spu, double position, int loops, int frames)
+static Sint16 *CapturePlay(const char *name, const char *spu, double position, int loops, int frames)
 {
     size_t size;
     void *data = ReadClip(name, &size);
@@ -898,10 +900,10 @@ static Sint16 *CaptureMidi(const char *name, const char *spu, double position, i
 
 /* The SPU's playback against Timidity's on the PPU, from a seek (and over
    the loop back to the start when loops is set) */
-static void CheckMidiPlay(const char *name, const char *what, double position, int loops, int frames)
+static void CheckPlay(const char *name, const char *what, double position, int loops, int frames)
 {
-    Sint16 *ppu = CaptureMidi(name, "0", position, loops, frames);
-    Sint16 *spu = ppu ? CaptureMidi(name, "1", position, loops, frames) : NULL;
+    Sint16 *ppu = CapturePlay(name, "0", position, loops, frames);
+    Sint16 *spu = ppu ? CapturePlay(name, "1", position, loops, frames) : NULL;
 
     if (ppu && spu) {
         const Sint16 *saved_source = source;
@@ -981,12 +983,12 @@ static void CheckMidiLoop(const char *name, double position)
     }
     /* Timidity's volume when decoding to a chunk */
     Mix_VolumeMusic(70);
-    cap = CaptureMidi(name, "0", position, 2, 48000 * 4);
+    cap = CapturePlay(name, "0", position, 2, 48000 * 4);
     if (cap) {
         FindMidiRestart(name, "looping, Timidity on the PPU", cap, 48000 * 4, ref);
         SDL_free(cap);
     }
-    cap = CaptureMidi(name, "1", position, 2, 48000 * 4);
+    cap = CapturePlay(name, "1", position, 2, 48000 * 4);
     if (cap) {
         FindMidiRestart(name, "looping on the SPU", cap, 48000 * 4, ref);
         SDL_free(cap);
@@ -1026,9 +1028,9 @@ static void RunMidi(void)
 
     /* Playing, seeking and looping, against the PPU */
     Mix_SetPostMix(CaptureMix, NULL);
-    CheckMidiPlay("midi/m_band.mid", "playing from the start", 0.0, 0, 48000 * 3);
-    CheckMidiPlay("midi/m_dense.mid", "playing from a seek", 12.345, 0, 48000 * 3);
-    CheckMidiPlay("midi/m_piano.mid", "playing from a seek", 31.0, 0, 48000 * 3);
+    CheckPlay("midi/m_band.mid", "playing from the start", 0.0, 0, 48000 * 3);
+    CheckPlay("midi/m_dense.mid", "playing from a seek", 12.345, 0, 48000 * 3);
+    CheckPlay("midi/m_piano.mid", "playing from a seek", 31.0, 0, 48000 * 3);
     /* Not against the PPU: Timidity there leaves the end of the song's last
        buffer unwritten, and goes on out of step by it */
     CheckMidiLoop("midi/m_band.mid", 58.5);
@@ -1096,11 +1098,122 @@ static void RunMidi(void)
     }
 }
 
+static void RunMod(void);
+
+static int SDLCALL RunModThread(void *unused)
+{
+    (void)unused;
+    RunMod();
+    return 0;
+}
+
 static int SDLCALL RunMidiThread(void *unused)
 {
     (void)unused;
     RunMidi();
     return 0;
+}
+
+/* libmodplug's mixing on an SPU against on the PPU, and what it costs */
+static void RunMod(void)
+{
+    static const struct { const char *name, *what; } songs[] = {
+        { "mod/m_4ch.mod", "MOD 4 channels" },
+        { "mod/m_8ch.mod", "MOD 8 channels" },
+        { "mod/m_16ch.mod", "MOD 16 channels" },
+        { "mod/m_32ch.mod", "MOD 32 channels" },
+        { "mod/m_xm.xm", "XM 24 channels, 16 bit, ping-pong" },
+        { "mod/m_it.it", "IT 32 channels, stereo, filters" },
+        { "music4.mod", "MOD 4 channels (older clip)" },
+    };
+    Mix_Music *open_music[8];
+    size_t size;
+    void *data;
+    int i, opened = 0;
+
+    for (i = 0; i < (int)SDL_arraysize(songs); ++i) {
+        CompareDecoders(songs[i].name, songs[i].what);
+    }
+    for (i = 0; i < (int)SDL_arraysize(songs); ++i) {
+        RunLoad(songs[i].name, songs[i].what);
+        SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "0");
+        RunLoad(songs[i].name, "  the same, mixed on the PPU");
+        SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "1");
+    }
+    RunPlayLoad("music.wav", "WAV", 10);
+    for (i = 0; i < (int)SDL_arraysize(songs); ++i) {
+        RunPlayLoad(songs[i].name, songs[i].what, 10);
+        SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "0");
+        RunPlayLoad(songs[i].name, "  the same, mixed on the PPU", 10);
+        SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "1");
+    }
+
+    /* Playing, seeking and looping, against the PPU */
+    Mix_SetPostMix(CaptureMix, NULL);
+    CheckPlay("mod/m_it.it", "playing from the start", 0.0, 0, 48000 * 3);
+    CheckPlay("mod/m_xm.xm", "playing from a seek", 12.345, 0, 48000 * 3);
+    CheckPlay("mod/m_32ch.mod", "playing from a seek", 31.0, 0, 48000 * 3);
+    CheckPlay("mod/m_it.it", "looping", 59.0, 2, 48000 * 4);
+    Mix_SetPostMix(NULL, NULL);
+
+    /* An effect made from a MOD while MOD music plays: both on the SPU */
+    data = ReadClip("mod/m_it.it", &size);
+    if (data) {
+        Mix_Music *music = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+        if (music) {
+            Mix_PlayMusic(music, -1);
+            SDL_Delay(500);
+            CompareDecoders("mod/m_xm.xm", "decoded while MOD music plays");
+            Mix_HaltMusic();
+            Mix_FreeMusic(music);
+        }
+        SDL_free(data);
+    }
+
+    /* Many at once, and loading and freeing over and over (the module and
+       its SPU task go each time the last song is freed) */
+    data = ReadClip("mod/m_xm.xm", &size);
+    if (data) {
+        Uint64 start;
+        int k;
+
+        for (k = 0; k < (int)SDL_arraysize(open_music); ++k) {
+            open_music[k] = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+            if (open_music[k]) {
+                ++opened;
+            } else {
+                SDL_Log("DECODE open %d failed: %s", k, Mix_GetError());
+            }
+        }
+        SDL_Log("DECODE %d of %d MODs open at once", opened, (int)SDL_arraysize(open_music));
+        for (k = 0; k < (int)SDL_arraysize(open_music); ++k) {
+            if (open_music[k]) {
+                Mix_PlayMusic(open_music[k], 0);
+                SDL_Delay(50);
+            }
+        }
+        Mix_HaltMusic();
+        for (k = 0; k < (int)SDL_arraysize(open_music); ++k) {
+            if (open_music[k]) {
+                Mix_FreeMusic(open_music[k]);
+            }
+        }
+        start = SDL_GetPerformanceCounter();
+        for (k = 0; k < 50; ++k) {
+            Mix_Music *m = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+            if (!m) {
+                SDL_Log("DECODE churn %d failed: %s", k, Mix_GetError());
+                break;
+            }
+            Mix_PlayMusic(m, 0);
+            SDL_Delay(30);
+            Mix_HaltMusic();
+            Mix_FreeMusic(m);
+        }
+        SDL_Log("DECODE MOD churn: %d loaded, played and freed, %.2f ms each", k,
+                (double)(SDL_GetPerformanceCounter() - start) * 1000.0 / SDL_GetPerformanceFrequency() / (k ? k : 1));
+        SDL_free(data);
+    }
 }
 #endif /* __PS3__ */
 
@@ -1232,6 +1345,14 @@ int main(int argc, char *argv[])
         return 0;
     }
 #ifdef __PS3__
+    if (SDL_GetHintBoolean("BENCHDECODE_MOD_ONLY", SDL_FALSE)) {
+        SDL_WaitThread(SDL_CreateThreadWithStackSize(RunModThread, "mod", 1024 * 1024, NULL), NULL);
+        SDL_Log("DECODE done");
+        Mix_CloseAudio();
+        Mix_Quit();
+        SDL_Quit();
+        return 0;
+    }
     if (SDL_GetHintBoolean("BENCHDECODE_MIDI_ONLY", SDL_FALSE)) {
         SDL_WaitThread(SDL_CreateThreadWithStackSize(RunMidiThread, "midi", 1024 * 1024, NULL), NULL);
         SDL_Log("DECODE done");

@@ -41,13 +41,13 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>../../../../../src/loadso/ps3;../../../../../external/libmodplug-0.8.9.0/src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>../../../../../src/loadso/ps3;../../../../../external/libmodplug-0.8.9.0/src;../../../../../external/libmodplug-0.8.9.0/src/libmodplug;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>SDL_PS3PRX_NAME=SDL_modplug;MODPLUG_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <!-- Runs libmodplug's global constructors -->
       <AdditionalOptions>-mprx-with-runtime %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>$(SolutionDir)PS3_$(Configuration)\libmodplug.a;$(SCE_PS3_ROOT)\target\ppu\lib\libm.a;$(SCE_PS3_ROOT)\target\ppu\lib\libc_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\liblv2_stub.a;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(SolutionDir)PS3_$(Configuration)\libmodplug.a;$(SCE_PS3_ROOT)\target\ppu\lib\libm.a;$(SCE_PS3_ROOT)\target\ppu\lib\libc_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\liblv2_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libspurs_stub.a;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Message>Stripping and signing $(TargetName).sprx</Message>
@@ -71,9 +71,12 @@
     <ClCompile Include="..\..\..\..\..\src\loadso\ps3\SDL_ps3prx_module.c" />
     <ClCompile Include="..\..\..\..\..\src\loadso\ps3\SDL_ps3prx_new.cpp" />
     <ClCompile Include="modplug_exports.c" />
+    <ClCompile Include="ps3modplug.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\..\..\..\src\loadso\ps3\SDL_ps3prx.h" />
+    <ClInclude Include="ps3modplug_shared.h" />
+    <ClInclude Include="ps3modplug_spu_compiled.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\..\external\libmodplug-0.8.9.0\PS3\libmodplug.vcxproj">
