@@ -47,16 +47,16 @@
   <PropertyGroup />
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">
     <ClCompile>
-      <PreprocessorDefinitions>_DEBUG;MUSIC_WAV;MPG123_DYNAMIC="mpg123.sprx";OGG_DYNAMIC="vorbis.sprx";OPUS_DYNAMIC="opus.sprx";FLAC_DYNAMIC="flac.sprx";MODPLUG_DYNAMIC="modplug.sprx";MUSIC_OGG;MUSIC_OPUS;MUSIC_FLAC_LIBFLAC;MUSIC_MP3_MPG123;MUSIC_MP3_PS3ADEC;MUSIC_OGG_PS3VORBIS;MUSIC_FLAC_PS3FLAC;MUSIC_OPUS_PS3OPUS;MUSIC_MOD_MODPLUG;MUSIC_MID_TIMIDITY;FLAC__NO_DLL;MODPLUG_STATIC;MODPLUG_HEADER=&lt;modplug.h&gt;;OPUSFILE_HEADER=&lt;opusfile.h&gt;;__CELL_ASSERT__;%(PreprocessorDefinitions);</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;MUSIC_WAV;MPG123_DYNAMIC="mpg123.sprx";OGG_DYNAMIC="vorbis.sprx";OPUS_DYNAMIC="opus.sprx";FLAC_DYNAMIC="flac.sprx";MODPLUG_DYNAMIC="modplug.sprx";MUSIC_OGG;MUSIC_OPUS;MUSIC_FLAC_LIBFLAC;MUSIC_MP3_MPG123;MUSIC_MP3_PS3ADEC;MUSIC_OGG_PS3VORBIS;MUSIC_FLAC_PS3FLAC;MUSIC_OPUS_PS3OPUS;MUSIC_MOD_MODPLUG;MUSIC_MID_TIMIDITY;MUSIC_MID_PS3MIDI;FLAC__NO_DLL;MODPLUG_STATIC;MODPLUG_HEADER=&lt;modplug.h&gt;;OPUSFILE_HEADER=&lt;opusfile.h&gt;;__CELL_ASSERT__;%(PreprocessorDefinitions);</PreprocessorDefinitions>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalIncludeDirectories>../../../include;../include;../src;../src/codecs;../src/codecs/timidity;prx/vorbis;prx/opus;ps3flac;../../../external/libvorbis-1.3.7/include;../../../external/libogg-1.3.5/include;../../../external/mpg123-1.32.10/src/include;../../../external/opusfile-0.12/include;../../../external/opus-1.5.2/include;../../../external/flac-1.4.3/include;../../../external/libmodplug-0.8.9.0/src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>../../../include;../include;../src;../src/codecs;../src/codecs/timidity;prx/vorbis;prx/opus;ps3flac;ps3midi;../../../external/libvorbis-1.3.7/include;../../../external/libogg-1.3.5/include;../../../external/mpg123-1.32.10/src/include;../../../external/opusfile-0.12/include;../../../external/opus-1.5.2/include;../../../external/flac-1.4.3/include;../../../external/libmodplug-0.8.9.0/src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">
     <ClCompile>
-      <PreprocessorDefinitions>NDEBUG;MUSIC_WAV;MPG123_DYNAMIC="mpg123.sprx";OGG_DYNAMIC="vorbis.sprx";OPUS_DYNAMIC="opus.sprx";FLAC_DYNAMIC="flac.sprx";MODPLUG_DYNAMIC="modplug.sprx";MUSIC_OGG;MUSIC_OPUS;MUSIC_FLAC_LIBFLAC;MUSIC_MP3_MPG123;MUSIC_MP3_PS3ADEC;MUSIC_OGG_PS3VORBIS;MUSIC_FLAC_PS3FLAC;MUSIC_OPUS_PS3OPUS;MUSIC_MOD_MODPLUG;MUSIC_MID_TIMIDITY;FLAC__NO_DLL;MODPLUG_STATIC;MODPLUG_HEADER=&lt;modplug.h&gt;;OPUSFILE_HEADER=&lt;opusfile.h&gt;;%(PreprocessorDefinitions);</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;MUSIC_WAV;MPG123_DYNAMIC="mpg123.sprx";OGG_DYNAMIC="vorbis.sprx";OPUS_DYNAMIC="opus.sprx";FLAC_DYNAMIC="flac.sprx";MODPLUG_DYNAMIC="modplug.sprx";MUSIC_OGG;MUSIC_OPUS;MUSIC_FLAC_LIBFLAC;MUSIC_MP3_MPG123;MUSIC_MP3_PS3ADEC;MUSIC_OGG_PS3VORBIS;MUSIC_FLAC_PS3FLAC;MUSIC_OPUS_PS3OPUS;MUSIC_MOD_MODPLUG;MUSIC_MID_TIMIDITY;MUSIC_MID_PS3MIDI;FLAC__NO_DLL;MODPLUG_STATIC;MODPLUG_HEADER=&lt;modplug.h&gt;;OPUSFILE_HEADER=&lt;opusfile.h&gt;;%(PreprocessorDefinitions);</PreprocessorDefinitions>
       <OptimizationLevel>Level2</OptimizationLevel>
-      <AdditionalIncludeDirectories>../../../include;../include;../src;../src/codecs;../src/codecs/timidity;prx/vorbis;prx/opus;ps3flac;../../../external/libvorbis-1.3.7/include;../../../external/libogg-1.3.5/include;../../../external/mpg123-1.32.10/src/include;../../../external/opusfile-0.12/include;../../../external/opus-1.5.2/include;../../../external/flac-1.4.3/include;../../../external/libmodplug-0.8.9.0/src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>../../../include;../include;../src;../src/codecs;../src/codecs/timidity;prx/vorbis;prx/opus;ps3flac;ps3midi;../../../external/libvorbis-1.3.7/include;../../../external/libogg-1.3.5/include;../../../external/mpg123-1.32.10/src/include;../../../external/opusfile-0.12/include;../../../external/opus-1.5.2/include;../../../external/flac-1.4.3/include;../../../external/libmodplug-0.8.9.0/src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -80,8 +80,11 @@
     <ClInclude Include="..\src\codecs\music_ps3vorbis.h" />
     <ClInclude Include="..\src\codecs\music_ps3flac.h" />
     <ClInclude Include="..\src\codecs\music_ps3opus.h" />
+    <ClInclude Include="..\src\codecs\music_ps3midi.h" />
     <ClInclude Include="ps3flac\ps3flac_shared.h" />
     <ClInclude Include="ps3flac\ps3flac_spu_compiled.h" />
+    <ClInclude Include="ps3midi\ps3midi_shared.h" />
+    <ClInclude Include="ps3midi\ps3midi_spu_compiled.h" />
     <ClInclude Include="..\src\codecs\music_nativemidi.h" />
     <ClInclude Include="..\src\codecs\music_ogg.h" />
     <ClInclude Include="..\src\codecs\music_opus.h" />
@@ -129,6 +132,7 @@
     <ClCompile Include="..\src\codecs\music_ps3vorbis.c" />
     <ClCompile Include="..\src\codecs\music_ps3flac.c" />
     <ClCompile Include="..\src\codecs\music_ps3opus.c" />
+    <ClCompile Include="..\src\codecs\music_ps3midi.c" />
     <ClCompile Include="..\src\codecs\music_ogg.c">
       <!-- Replaced by a wrapper in music_ps3prx.c, which loads vorbis.sprx when needed -->
       <PreprocessorDefinitions>Mix_MusicInterface_OGG=Mix_MusicInterface_OGG_PRX;%(PreprocessorDefinitions)</PreprocessorDefinitions>

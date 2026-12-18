@@ -41,6 +41,7 @@
 #include "music_ps3vorbis.h"
 #include "music_ps3flac.h"
 #include "music_ps3opus.h"
+#include "music_ps3midi.h"
 #include "music_drflac.h"
 #include "music_flac.h"
 #include "music_wavpack.h"
@@ -211,6 +212,9 @@ static Mix_MusicInterface *s_music_interfaces[] =
 #endif
 #ifdef MUSIC_MID_FLUIDSYNTH
     &Mix_MusicInterface_FLUIDSYNTH,
+#endif
+#ifdef MUSIC_MID_PS3MIDI
+    &Mix_MusicInterface_PS3MIDI,
 #endif
 #ifdef MUSIC_MID_TIMIDITY
     &Mix_MusicInterface_TIMIDITY,

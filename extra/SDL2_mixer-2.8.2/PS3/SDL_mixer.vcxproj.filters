@@ -81,6 +81,9 @@
     <ClInclude Include="..\src\codecs\music_ps3opus.h">
       <Filter>Header Files\codecs</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\codecs\music_ps3midi.h">
+      <Filter>Header Files\codecs</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\codecs\music_nativemidi.h">
       <Filter>Header Files\codecs</Filter>
     </ClInclude>
@@ -186,6 +189,9 @@
       <Filter>Source Files\codecs</Filter>
     </ClCompile>
     <ClCompile Include="..\src\codecs\music_ps3opus.c">
+      <Filter>Source Files\codecs</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\codecs\music_ps3midi.c">
       <Filter>Source Files\codecs</Filter>
     </ClCompile>
     <ClCompile Include="..\src\codecs\music_ps3prx.c">

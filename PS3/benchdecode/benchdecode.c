@@ -22,6 +22,8 @@
   the SPU decoder against libFLAC on the clips in flac/ and on damaged ones,
   seeking, looping, its PPU load and many streams at once.
   BENCHDECODE_OPUS_ONLY=1 does the same for Opus, with the clips in opus/.
+  BENCHDECODE_MIDI_ONLY=1 measures MIDI (Timidity, with the patches in
+  /app_home/timidity), with the songs in midi/.
 
   The clips (30 seconds of stereo tones and noise at 48 kHz, plus some at
   other rates and settings, and generated 4 and 8 channel MODs) are made on
@@ -817,6 +819,291 @@ static void RunOpus(void)
     SDL_free(data);
 }
 
+#ifdef __PS3__
+/* PPU load while music plays as usual, for the given seconds */
+static void RunPlayLoad(const char *name, const char *what, int seconds)
+{
+    size_t size;
+    void *data = ReadClip(name, &size);
+    Mix_Music *music;
+    Uint64 start;
+    double open_ms, load;
+
+    if (!data) {
+        SDL_Log("DECODE %s: %s", name, SDL_GetError());
+        return;
+    }
+    if (spin_idle_rate == 0.0) {
+        SpinStart();
+        SDL_Delay(1000);
+        SpinStop();
+    }
+    start = SDL_GetPerformanceCounter();
+    music = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    open_ms = (double)(SDL_GetPerformanceCounter() - start) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+    if (!music) {
+        SDL_Log("DECODE %s: %s", name, Mix_GetError());
+        SDL_free(data);
+        return;
+    }
+    Mix_PlayMusic(music, -1);
+    SDL_Delay(500);
+    SpinStart();
+    SDL_Delay(seconds * 1000);
+    load = SpinStop();
+    Mix_HaltMusic();
+    Mix_FreeMusic(music);
+    SDL_Log("DECODE %-12s %-38s playing: PPU load %6.2f ms per second, opened in %.0f ms",
+            name, what, load / seconds, open_ms);
+    SDL_free(data);
+}
+
+/* Plays a MIDI song from a position with the given SPU decoding hint and
+   captures frames of it; NULL if it didn't play */
+static Sint16 *CaptureMidi(const char *name, const char *spu, double position, int loops, int frames)
+{
+    size_t size;
+    void *data = ReadClip(name, &size);
+    Mix_Music *music;
+    Sint16 *result = NULL;
+
+    if (!data) {
+        return NULL;
+    }
+    SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", spu);
+    music = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "1");
+    if (!music) {
+        SDL_Log("DECODE %-12s %s", name, Mix_GetError());
+        SDL_free(data);
+        return NULL;
+    }
+    capture_max = frames;
+    capture = (Sint16 *)SDL_malloc(capture_max * 4);
+    capture_frames = 0;
+    SDL_AtomicSet(&capturing, 1);
+    Mix_FadeInMusicPos(music, loops, 0, position);
+    if (WaitCapture(name, capture_max)) {
+        result = capture;
+    } else {
+        SDL_free(capture);
+    }
+    SDL_AtomicSet(&capturing, 0);
+    capture = NULL;
+    Mix_HaltMusic();
+    Mix_FreeMusic(music);
+    SDL_free(data);
+    return result;
+}
+
+/* The SPU's playback against Timidity's on the PPU, from a seek (and over
+   the loop back to the start when loops is set) */
+static void CheckMidiPlay(const char *name, const char *what, double position, int loops, int frames)
+{
+    Sint16 *ppu = CaptureMidi(name, "0", position, loops, frames);
+    Sint16 *spu = ppu ? CaptureMidi(name, "1", position, loops, frames) : NULL;
+
+    if (ppu && spu) {
+        const Sint16 *saved_source = source;
+        const int saved_frames = source_frames;
+        int offset, i, diffs = 0, max_diff = 0;
+        double snr;
+
+        source = ppu;
+        source_frames = frames;
+        snr = CompareWindow(spu, frames, 0, frames - 4800, 2400, SDL_FALSE, &offset);
+        source = (Sint16 *)saved_source;
+        source_frames = saved_frames;
+        for (i = 0; i < frames * 2; ++i) {
+            const int d = SDL_abs(spu[i] - ppu[i]);
+            if (d) {
+                ++diffs;
+                max_diff = SDL_max(max_diff, d);
+            }
+        }
+        SDL_Log("DECODE %-12s %-38s SNR %5.1f dB against the PPU, offset %+d, %d samples differ, by %d at most",
+                name, what, snr, offset, diffs, max_diff);
+    }
+    SDL_free(ppu);
+    SDL_free(spu);
+}
+
+/* Where in a capture the song starts again after a loop, and how well it
+   matches the song's start (decoded by Timidity on the PPU) */
+static void FindMidiRestart(const char *name, const char *what, const Sint16 *cap, int frames, const Mix_Chunk *ref)
+{
+    const Sint16 *saved_source = source;
+    const int saved_frames = source_frames;
+    double best = -1000.0, snr;
+    int k, best_k = -1, offset;
+
+    source = (Sint16 *)ref->abuf;
+    source_frames = (int)(ref->alen / 4);
+    for (k = 0; k + 48000 <= frames; k += 16) {
+        snr = SNR(cap + k * 2, 0, 0, 1024, SDL_FALSE);
+        if (snr > best) {
+            best = snr;
+            best_k = k;
+        }
+    }
+    if (best_k >= 0) {
+        for (k = SDL_max(0, best_k - 16); k < best_k + 16; ++k) {
+            snr = SNR(cap + k * 2, 0, 0, 1024, SDL_FALSE);
+            if (snr > best) {
+                best = snr;
+                best_k = k;
+            }
+        }
+        snr = CompareWindow(cap + best_k * 2, frames - best_k, 0, 48000, 0, SDL_FALSE, &offset);
+        SDL_Log("DECODE %-12s %-38s starts again at frame %d of the capture, SNR %5.1f dB over a second",
+                name, what, best_k, snr);
+    }
+    source = (Sint16 *)saved_source;
+    source_frames = saved_frames;
+}
+
+static void CheckMidiLoop(const char *name, double position)
+{
+    size_t size;
+    void *data = ReadClip(name, &size);
+    Mix_Chunk *ref;
+    Sint16 *cap;
+
+    if (!data) {
+        return;
+    }
+    SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "0");
+    ref = Mix_LoadWAV_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "1");
+    SDL_free(data);
+    if (!ref) {
+        return;
+    }
+    /* Timidity's volume when decoding to a chunk */
+    Mix_VolumeMusic(70);
+    cap = CaptureMidi(name, "0", position, 2, 48000 * 4);
+    if (cap) {
+        FindMidiRestart(name, "looping, Timidity on the PPU", cap, 48000 * 4, ref);
+        SDL_free(cap);
+    }
+    cap = CaptureMidi(name, "1", position, 2, 48000 * 4);
+    if (cap) {
+        FindMidiRestart(name, "looping on the SPU", cap, 48000 * 4, ref);
+        SDL_free(cap);
+    }
+    Mix_VolumeMusic(MIX_MAX_VOLUME);
+    Mix_FreeChunk(ref);
+}
+
+static void RunMidi(void)
+{
+    static const struct { const char *name, *what; } songs[] = {
+        { "midi/m_piano.mid", "MIDI piano, 1 channel" },
+        { "midi/m_band.mid", "MIDI band, 5 channels" },
+        { "midi/m_dense.mid", "MIDI dense, 15 channels" },
+    };
+    Mix_Music *open_music[8];
+    size_t size;
+    void *data;
+    int i, opened = 0;
+
+    for (i = 0; i < (int)SDL_arraysize(songs); ++i) {
+        CompareDecoders(songs[i].name, songs[i].what);
+    }
+    for (i = 0; i < (int)SDL_arraysize(songs); ++i) {
+        RunLoad(songs[i].name, songs[i].what);
+        SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "0");
+        RunLoad(songs[i].name, "  the same, Timidity on the PPU");
+        SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "1");
+    }
+    RunPlayLoad("music.wav", "WAV", 10);
+    for (i = 0; i < (int)SDL_arraysize(songs); ++i) {
+        RunPlayLoad(songs[i].name, songs[i].what, 10);
+        SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "0");
+        RunPlayLoad(songs[i].name, "  the same, Timidity on the PPU", 10);
+        SDL_SetHint("SDL_MIXER_PS3_SPU_DECODING", "1");
+    }
+
+    /* Playing, seeking and looping, against the PPU */
+    Mix_SetPostMix(CaptureMix, NULL);
+    CheckMidiPlay("midi/m_band.mid", "playing from the start", 0.0, 0, 48000 * 3);
+    CheckMidiPlay("midi/m_dense.mid", "playing from a seek", 12.345, 0, 48000 * 3);
+    CheckMidiPlay("midi/m_piano.mid", "playing from a seek", 31.0, 0, 48000 * 3);
+    /* Not against the PPU: Timidity there leaves the end of the song's last
+       buffer unwritten, and goes on out of step by it */
+    CheckMidiLoop("midi/m_band.mid", 58.5);
+    CheckMidiLoop("midi/m_piano.mid", 58.5);
+    Mix_SetPostMix(NULL, NULL);
+
+    /* An effect made from MIDI while MIDI music plays: two songs on the SPU */
+    data = ReadClip("midi/m_dense.mid", &size);
+    if (data) {
+        Mix_Music *music = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+        if (music) {
+            Mix_PlayMusic(music, -1);
+            SDL_Delay(500);
+            CompareDecoders("midi/m_band.mid", "decoded while MIDI music plays");
+            Mix_HaltMusic();
+            Mix_FreeMusic(music);
+        }
+        SDL_free(data);
+    }
+
+    /* Many at once, and opening and closing over and over */
+    data = ReadClip("midi/m_band.mid", &size);
+    if (data) {
+        Uint64 start;
+        int k;
+
+        for (k = 0; k < (int)SDL_arraysize(open_music); ++k) {
+            open_music[k] = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+            if (open_music[k]) {
+                ++opened;
+            } else {
+                SDL_Log("DECODE open %d failed: %s", k, Mix_GetError());
+            }
+        }
+        SDL_Log("DECODE %d of %d MIDI open at once", opened, (int)SDL_arraysize(open_music));
+        for (k = 0; k < (int)SDL_arraysize(open_music); ++k) {
+            if (open_music[k]) {
+                Mix_PlayMusic(open_music[k], 0);
+                SDL_Delay(50);
+            }
+        }
+        Mix_HaltMusic();
+        for (k = 0; k < (int)SDL_arraysize(open_music); ++k) {
+            if (open_music[k]) {
+                Mix_FreeMusic(open_music[k]);
+            }
+        }
+        start = SDL_GetPerformanceCounter();
+        for (k = 0; k < 50; ++k) {
+            Mix_Music *m = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+            if (!m) {
+                SDL_Log("DECODE churn %d failed: %s", k, Mix_GetError());
+                break;
+            }
+            if (k % 10 == 0) {
+                Mix_PlayMusic(m, 0);
+                SDL_Delay(30);
+                Mix_HaltMusic();
+            }
+            Mix_FreeMusic(m);
+        }
+        SDL_Log("DECODE MIDI churn: %d opened and freed, %.2f ms each", k,
+                (double)(SDL_GetPerformanceCounter() - start) * 1000.0 / SDL_GetPerformanceFrequency() / (k ? k : 1));
+        SDL_free(data);
+    }
+}
+
+static int SDLCALL RunMidiThread(void *unused)
+{
+    (void)unused;
+    RunMidi();
+    return 0;
+}
+#endif /* __PS3__ */
+
 static int SDLCALL RunOpusThread(void *unused)
 {
     (void)unused;
@@ -944,6 +1231,16 @@ int main(int argc, char *argv[])
         SDL_Quit();
         return 0;
     }
+#ifdef __PS3__
+    if (SDL_GetHintBoolean("BENCHDECODE_MIDI_ONLY", SDL_FALSE)) {
+        SDL_WaitThread(SDL_CreateThreadWithStackSize(RunMidiThread, "midi", 1024 * 1024, NULL), NULL);
+        SDL_Log("DECODE done");
+        Mix_CloseAudio();
+        Mix_Quit();
+        SDL_Quit();
+        return 0;
+    }
+#endif
     if (SDL_GetHintBoolean("BENCHDECODE_FLAC_ONLY", SDL_FALSE)) {
         SDL_WaitThread(SDL_CreateThreadWithStackSize(RunFlacThread, "flac", 1024 * 1024, NULL), NULL);
         SDL_Log("DECODE done");
