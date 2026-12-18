@@ -7,8 +7,8 @@
   the same decoders, a mixer block at a time. The clips are read into memory
   first, so file access isn't timed.
 
-  Opus is also split into libopus and opusfile's conversion. MP3 and Opus
-  decoding are checked against the source WAV (alignment, length, duration,
+  Opus is also split into libopus and opusfile's conversion. MP3, MP2 and
+  Opus decoding are checked against the source WAV (alignment, length, duration,
   and seeking and looping while playing through the audio device, with loop
   tags too), and their PPU load is measured.
 
@@ -547,6 +547,7 @@ int main(int argc, char *argv[])
     RunClip("music.wav", "WAV 16 bit (no decoding)");
     RunClip("music.ogg", "Ogg Vorbis q5 (~160 kbit/s)");
     RunClip("music.mp3", "MP3 192 kbit/s");
+    RunClip("music.mp2", "MP2 224 kbit/s");
     RunClip("music.opus", "Opus 128 kbit/s");
     RunOpusBreakdown();
     RunClip("music.flac", "FLAC");
@@ -556,6 +557,7 @@ int main(int argc, char *argv[])
     RunClip("music8.mod", "MOD 8 channels (modplug)");
 #ifdef __PS3__
     RunLoad("music.mp3", "MP3 192 kbit/s");
+    RunLoad("music.mp2", "MP2 224 kbit/s");
     RunLoad("music.ogg", "Ogg Vorbis q5 (for comparison)");
     RunLoad("music.opus", "Opus 128 kbit/s");
 #endif
@@ -566,6 +568,11 @@ int main(int argc, char *argv[])
         CheckClip("music_noxing.mp3", "MP3 without a LAME header", SDL_FALSE);
         CheckClip("music_mono.mp3", "MP3 mono", SDL_TRUE);
         CheckClip("music22.mp3", "MP3 22.05 kHz (MPEG-2)", SDL_FALSE);
+        CheckClip("music.mp2", "MP2 224 kbit/s", SDL_FALSE);
+        CheckClip("music_mono.mp2", "MP2 mono", SDL_TRUE);
+        CheckClip("music44.mp2", "MP2 44.1 kHz (length only)", SDL_FALSE);
+        CheckClip("music24.mp2", "MP2 24 kHz (MPEG-2, not firmware)", SDL_FALSE);
+        CheckClip("music.mp1", "MP1 (Layer I, not firmware)", SDL_FALSE);
         CheckClip("music.opus", "Opus 128 kbit/s", SDL_FALSE);
         Mix_SetPostMix(CaptureMix, NULL);
         CheckSeek("music.mp3", 0.0);
@@ -577,6 +584,9 @@ int main(int argc, char *argv[])
         CheckLoop("music.opus");
         CheckLoopRange("music_loop.opus", 480000, 960000);
         CheckTwoDecoders("music.mp3", "music_vbr.mp3");
+        CheckSeek("music.mp2", 12.345);
+        CheckTwoDecoders("music.mp2", "music.mp3");
+        CheckTwoDecoders("music.mp3", "music.mp2");
         Mix_SetPostMix(NULL, NULL);
         SDL_FreeWAV((Uint8 *)source);
     }

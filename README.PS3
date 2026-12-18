@@ -40,7 +40,7 @@ The other libraries, in this order (PS3_Debug/PS3_Release next to the .sln):
   SDL_image.a SDL_mixer.a SDL_ttf.a SDL_net.a opusfile.a libopus.a
   libvorbis.a libogg.a libflac.a mpg123.a libmodplug.a freetype.a tiff.a
   libpng.a jpeg-9f.a zlib.a, then SDL.a and the Cell SDK libraries above.
-SDL_mixer also needs libadec_stub.a (the firmware MP3 decoder).
+SDL_mixer also needs libadec_stub.a (the firmware MP3 and MP2 decoders).
 SDL_net also needs libnet_stub.a and libnetctl_stub.a. SDLNet_Init() loads
 CELL_SYSMODULE_NET and starts the network stack unless the application
 already did, and SDLNet_Quit() only shuts down what SDLNet_Init() started.
@@ -131,10 +131,10 @@ SPU usage:
 
 SDL uses SPUs for audio mixing and resampling (SDL_MixAudioFormat(), which
 SDL_mixer uses for all its channels, and audio conversion), and for copying
-large texture updates for the renderer. SDL_mixer also decodes MP3 music
-with the firmware decoder on SDL's audio SPUs. The work runs as SPURS tasks
-in SDL's SPURS instances, which hold their SPUs from first use until they
-are no longer needed, and the CPU takes over if the SPUs can't be used.
+large texture updates for the renderer. SDL_mixer also decodes MP3 and MP2
+music with the firmware decoders on SDL's audio SPUs. The work runs as SPURS
+tasks in SDL's SPURS instances, which hold their SPUs from first use until
+they are no longer needed, and the CPU takes over if the SPUs can't be used.
 
 By default audio and the renderer have separate SPURS instances, with 1 SPU
 for audio and 2 for the renderer, so neither waits for the other. They can
@@ -188,9 +188,19 @@ Notes:
     It trims the encoder delay and padding from LAME/Xing headers, so MP3s
     start, end, seek and loop sample-exactly. Other MP3s, or all of them if
     the firmware decoder can't be used, are decoded by mpg123 on the PPU.
+  * MP2 music (MPEG-1 Layer II, 32/44.1/48 kHz) is decoded by the firmware's
+    MPEG-2 BC decoder the same way; its module is only loaded while MP2
+    music is open. The firmware has no Layer I (MP1) decoder and doesn't take
+    MPEG-2 Layer II at half sample rates, so those go to mpg123. Note that
+    on every platform SDL_mixer recognises MP1 and MP2 files only by an ID3
+    tag or a .mp3, .mpg or .mpeg name (or Mix_LoadMUSType_RW() with MUS_MP3).
+  * SDL_mixer doesn't play AAC. The firmware has an AAC decoder
+    (CELL_ADEC_TYPE_M4AAC, module CELL_SYSMODULE_ADEC_M4AAC: AAC LC in ADTS
+    frames, with downmixing of multichannel streams) that could be used the
+    same way if SDL_mixer gains AAC support.
   * Mikmod is not supported. Modplug can be used instead to play MOD files.
   * Native MIDI is not supported (no support in the PS3 hardware).
   * The decoders are libvorbis (OGG), opusfile (Opus), libFLAC (FLAC),
-    libadec and mpg123 (MP3), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
+    libadec and mpg123 (MP3 and MP2), libmodplug (MOD) and Timidity (MIDI); WAV, AIFF and VOC are
     built in. They are selected with MUSIC_* defines in the project files.
 - SDL2_ttf is built without HarfBuzz.
