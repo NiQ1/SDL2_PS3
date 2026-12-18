@@ -19,7 +19,7 @@
   3. This notice may not be removed or altered from any source distribution.
 */
 
-/* This file supports playing MP3 files with the PS3 firmware decoder */
+/* This file supports playing MP3 and MP2 files with the PS3 firmware decoders */
 
 #include "music.h"
 

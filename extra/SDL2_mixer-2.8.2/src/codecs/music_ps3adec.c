@@ -21,8 +21,8 @@
 
 #ifdef MUSIC_MP3_PS3ADEC
 
-/* MP3 playback with the PS3 firmware's audio decoder (libadec, loaded as a
-   system module), which decodes on an SPU. It runs in SDL's SPURS instance
+/* MP3 and MP2 playback with the PS3 firmware's audio decoders (libadec,
+   loaded as system modules), which decode on an SPU. It runs in SDL's SPURS instance
    (SDL_PS3AcquireSPURS()), sharing the SPU with SDL's own audio work.
 
    The decoder takes one MPEG frame at a time, so the frames are found here.
@@ -31,8 +31,12 @@
    padding, which are trimmed so that the audio starts and ends where it was
    encoded, the way gapless decoders do. A few frames are decoded ahead.
 
-   Only MPEG-1 Layer III streams (32, 44.1 and 48 kHz) are taken; others are
-   left to the next MP3 decoder. */
+   Layer II (MP2) goes to the firmware's MPEG-2 BC decoder, which gives
+   float samples and adds no delay. Its module is loaded only while MP2 music
+   is open. It doesn't take Layer I or the MPEG-2 half sample rates.
+
+   Only MPEG-1 Layer II and III streams (32, 44.1 and 48 kHz) are taken;
+   others are left to the next MP3 decoder. */
 
 #include "music_ps3adec.h"
 #include "mp3utils.h"
@@ -44,10 +48,11 @@
 #include <cell/spurs.h>
 #include <cell/codec/adec.h>
 #include <cell/codec/mp3_adapter.h>
+#include <cell/codec/mpegbc_adapter.h>
 
-#define ADEC_FRAME_SAMPLES 1152 /* per MPEG-1 Layer III frame */
-#define ADEC_DECODER_DELAY 529  /* samples the decoder adds before the audio */
-#define ADEC_MAX_FRAME     2048 /* bytes; 1441 at most */
+#define ADEC_FRAME_SAMPLES 1152 /* per MPEG-1 Layer II or III frame */
+#define ADEC_DECODER_DELAY 529  /* samples the MP3 decoder adds before the audio */
+#define ADEC_MAX_FRAME     2048 /* bytes; 1729 at most (Layer II) */
 #define ADEC_AHEAD         3    /* frames given to the decoder ahead of time */
 #define ADEC_PREROLL       2    /* frames decoded before the target of a seek */
 #define ADEC_TIMEOUT       2000 /* ms to wait for the decoder before giving up */
@@ -57,10 +62,11 @@
 
 typedef struct
 {
+    int layer;     /* 2 or 3 */
     int freq;
     int channels;
     int length;    /* bytes */
-    int side_info; /* bytes after the header (and CRC) */
+    int side_info; /* bytes after the header (and CRC), in Layer III */
 } FrameInfo;
 
 typedef struct
@@ -74,6 +80,7 @@ typedef struct
 
     /* The stream */
     Uint32 header;     /* of the first frame */
+    int layer;
     int freq;
     int channels;
     Uint32 skip_start; /* samples of delay at the start */
@@ -86,6 +93,7 @@ typedef struct
 
     /* The decoder */
     struct CellSpurs *spurs;
+    SDL_bool layer2_module;
     void *work;
     CellAdecHandle handle;
     SDL_bool opened;
@@ -97,7 +105,8 @@ typedef struct
     int queued;           /* frames sent whose audio hasn't been taken */
     int next_frame;       /* the next frame to send */
     SDL_bool end_of_frames;
-    Sint16 *pcm;          /* one frame of output */
+    int sample_size;      /* bytes in a decoded sample of one channel */
+    Uint8 *pcm;           /* one frame of output */
     Sint64 position;      /* samples given out since the start */
     Uint32 discard;       /* samples still to drop before giving any out */
 } ADEC_Music;
@@ -115,23 +124,55 @@ static void ADEC_Unload(void)
     cellSysmoduleUnloadModule(CELL_SYSMODULE_ADEC_MP3);
 }
 
+/* The Layer II decoder's module is loaded while MP2 music is open */
+static SDL_SpinLock layer2_lock;
+static int layer2_users;
+
+static SDL_bool UseLayer2Module(void)
+{
+    SDL_bool ok = SDL_TRUE;
+
+    SDL_AtomicLock(&layer2_lock);
+    if (layer2_users == 0 && cellSysmoduleLoadModule(CELL_SYSMODULE_ADEC_M2BC) != CELL_OK) {
+        ok = SDL_FALSE;
+    } else {
+        ++layer2_users;
+    }
+    SDL_AtomicUnlock(&layer2_lock);
+    return ok;
+}
+
+static void DoneWithLayer2Module(void)
+{
+    SDL_AtomicLock(&layer2_lock);
+    if (--layer2_users == 0) {
+        cellSysmoduleUnloadModule(CELL_SYSMODULE_ADEC_M2BC);
+    }
+    SDL_AtomicUnlock(&layer2_lock);
+}
+
 static SDL_bool ParseHeader(Uint32 h, FrameInfo *info)
 {
-    static const Uint16 kbps[15] = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 };
+    static const Uint16 kbps[2][15] = {
+        { 0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384 }, /* Layer II */
+        { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 }  /* Layer III */
+    };
     static const int rates[3] = { 44100, 48000, 32000 };
+    const Uint32 layer = (h >> 17) & 3; /* 2 is Layer II, 1 is Layer III */
     const Uint32 bitrate = (h >> 12) & 15;
     const Uint32 rate = (h >> 10) & 3;
 
     if ((h & 0xFFE00000) != 0xFFE00000 ||
         ((h >> 19) & 3) != 3 || /* MPEG-1 */
-        ((h >> 17) & 3) != 1 || /* Layer III */
+        (layer != 1 && layer != 2) ||
         bitrate == 0 || bitrate == 15 || /* free format isn't supported */
         rate == 3 || (h & 3) == 2) {
         return SDL_FALSE;
     }
+    info->layer = (layer == 2) ? 2 : 3;
     info->freq = rates[rate];
     info->channels = (((h >> 6) & 3) == 3) ? 1 : 2;
-    info->length = (int)(144000 * kbps[bitrate] / info->freq + ((h >> 9) & 1));
+    info->length = (int)(144000 * kbps[layer == 1][bitrate] / info->freq + ((h >> 9) & 1));
     info->side_info = (info->channels == 1 ? 17 : 32) + ((h & 0x10000) ? 0 : 2);
     return SDL_TRUE;
 }
@@ -320,10 +361,19 @@ static int32_t ADEC_Callback(CellAdecHandle handle, CellAdecMsgType type, int32_
 
 static int StartSequence(ADEC_Music *music)
 {
-    CellAdecParamMP3 param;
+    CellAdecParamMP3 mp3;
+    CellAdecParamMpmc mp2;
+    void *param;
 
-    param.bw_pcm = MP3_BW_16BIT;
-    if (cellAdecStartSeq(music->handle, &param) != CELL_OK) {
+    if (music->layer == 2) {
+        SDL_zero(mp2);
+        mp2.channelNumber = 2; /* no multichannel extension; it's downmixed */
+        param = &mp2;
+    } else {
+        mp3.bw_pcm = MP3_BW_16BIT;
+        param = &mp3;
+    }
+    if (cellAdecStartSeq(music->handle, param) != CELL_OK) {
         return Mix_SetError("music_ps3adec: cellAdecStartSeq() failed");
     }
     return 0;
@@ -347,7 +397,7 @@ static int ReceiveFrame(ADEC_Music *music)
         }
         return Mix_SetError("music_ps3adec: no audio from the decoder");
     }
-    samples = (int)(item->size / (sizeof(Sint16) * music->channels));
+    samples = (int)(item->size / (music->sample_size * music->channels));
     if (samples > ADEC_FRAME_SAMPLES) {
         samples = ADEC_FRAME_SAMPLES;
     }
@@ -429,6 +479,9 @@ static void ADEC_Delete(void *context)
     if (music->spurs) {
         SDL_PS3ReleaseSPURS();
     }
+    if (music->layer2_module) {
+        DoneWithLayer2Module();
+    }
     free(music->work);
     for (i = 0; i < ADEC_AHEAD; ++i) {
         free(music->au[i]);
@@ -485,15 +538,21 @@ static void *ADEC_CreateFromRW(SDL_RWops *src, int freesrc)
     if (first < 0 || !ParseHeader(h, &info)) {
         meta_tags_clear(&music->tags);
         SDL_free(music);
-        Mix_SetError("music_ps3adec: not an MPEG-1 Layer III stream");
+        Mix_SetError("music_ps3adec: not an MPEG-1 Layer II or III stream");
         return NULL;
     }
     music->header = h;
+    music->layer = info.layer;
     music->freq = info.freq;
     music->channels = info.channels;
-    music->skip_start = ADEC_DECODER_DELAY;
     music->scan_pos = first;
-    if (info.length <= ADEC_MAX_FRAME) {
+    if (info.layer == 2) {
+        music->sample_size = (int)sizeof(float);
+    } else {
+        music->sample_size = (int)sizeof(Sint16);
+        music->skip_start = ADEC_DECODER_DELAY;
+    }
+    if (info.layer == 3 && info.length <= ADEC_MAX_FRAME) {
         Uint8 frame[ADEC_MAX_FRAME];
         if (MP3_RWseek(&music->file, first, RW_SEEK_SET) == first &&
             MP3_RWread(&music->file, frame, 1, (size_t)info.length) == (size_t)info.length &&
@@ -508,19 +567,27 @@ static void *ADEC_CreateFromRW(SDL_RWops *src, int freesrc)
             goto out_of_memory;
         }
     }
-    music->pcm = (Sint16 *)memalign(128, ADEC_FRAME_SAMPLES * 2 * sizeof(Sint16));
+    music->pcm = (Uint8 *)memalign(128, ADEC_FRAME_SAMPLES * 2 * sizeof(float));
     music->pcm_out = SDL_CreateSemaphore(0);
     music->seq_done = SDL_CreateSemaphore(0);
     if (!music->pcm || !music->pcm_out || !music->seq_done) {
         goto out_of_memory;
     }
 
+    if (music->layer == 2) {
+        if (!UseLayer2Module()) {
+            ADEC_Delete(music);
+            Mix_SetError("music_ps3adec: couldn't load the MP2 decoder module");
+            return NULL;
+        }
+        music->layer2_module = SDL_TRUE;
+    }
     music->spurs = SDL_PS3AcquireSPURS();
     if (!music->spurs) {
         ADEC_Delete(music);
         return NULL;
     }
-    type.audioCodecType = CELL_ADEC_TYPE_MP3;
+    type.audioCodecType = (music->layer == 2) ? CELL_ADEC_TYPE_MPEG_L2 : CELL_ADEC_TYPE_MP3;
     if (cellAdecQueryAttr(&type, &attr) != CELL_OK) {
         ADEC_Delete(music);
         Mix_SetError("music_ps3adec: cellAdecQueryAttr() failed");
@@ -551,7 +618,8 @@ static void *ADEC_CreateFromRW(SDL_RWops *src, int freesrc)
         return NULL;
     }
 
-    music->stream = SDL_NewAudioStream(AUDIO_S16SYS, (Uint8)music->channels, music->freq,
+    music->stream = SDL_NewAudioStream((music->layer == 2) ? AUDIO_F32SYS : AUDIO_S16SYS,
+                                       (Uint8)music->channels, music->freq,
                                        music_spec.format, music_spec.channels, music_spec.freq);
     if (!music->stream) {
         goto out_of_memory;
@@ -613,8 +681,9 @@ static int ADEC_GetSome(void *context, void *data, int bytes, SDL_bool *done)
         }
     }
     if (!ended && music->queued > 0) {
+        const int frame_size = music->channels * music->sample_size;
         int samples = ReceiveFrame(music);
-        const Sint16 *pcm = music->pcm;
+        const Uint8 *pcm = music->pcm;
 
         if (samples < 0) {
             return -1;
@@ -624,11 +693,11 @@ static int ADEC_GetSome(void *context, void *data, int bytes, SDL_bool *done)
                seek, whose bit reservoir is missing: it's silence, so that
                the frames after it keep their place */
             samples = ADEC_FRAME_SAMPLES;
-            SDL_memset(music->pcm, 0, samples * music->channels * sizeof(Sint16));
+            SDL_memset(music->pcm, 0, (size_t)samples * frame_size);
         }
         if (music->discard) {
             const int n = (Uint32)samples < music->discard ? samples : (int)music->discard;
-            pcm += n * music->channels;
+            pcm += n * frame_size;
             samples -= n;
             music->discard -= (Uint32)n;
         }
@@ -636,7 +705,7 @@ static int ADEC_GetSome(void *context, void *data, int bytes, SDL_bool *done)
             samples = (int)(music->total - music->position);
         }
         if (samples > 0) {
-            if (SDL_AudioStreamPut(music->stream, pcm, samples * music->channels * (int)sizeof(Sint16)) < 0) {
+            if (SDL_AudioStreamPut(music->stream, pcm, samples * frame_size) < 0) {
                 return -1;
             }
             music->position += samples;
