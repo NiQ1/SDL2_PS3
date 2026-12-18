@@ -83,7 +83,10 @@ Implementation notes:
   pressure sensitive L2/R2 as axes, rumble, and the accelerometer through
   the game controller sensor functions (no gyroscope: the controller only
   measures yaw, as with SDL's HIDAPI driver for it). The game controller
-  mapping is provided by the driver. Raw joystick layout:
+  mapping is provided by the driver. Games can't read the battery level:
+  a controller on the USB cable is reported as SDL_JOYSTICK_POWER_WIRED,
+  otherwise the power level is unknown. (This uses the system's HID manager
+  calls, which aren't in the SDK.) Raw joystick layout:
     axes:    0 left X, 1 left Y, 2 right X, 3 right Y, 4 L2, 5 R2
     buttons: 0 cross, 1 circle, 2 square, 3 triangle, 4 select, 5 start,
              6 L3, 7 R3, 8 L1, 9 R1, 10 up, 11 down, 12 left, 13 right,
