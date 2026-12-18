@@ -45,7 +45,7 @@
 #include <stdlib.h>
 
 #define PS3_SPURS_SHARED_SPUS  2    /* default SPUs of the shared instance */
-#define PS3_SPURS_AUDIO_SPUS   1    /* default SPUs of the audio instance */
+#define PS3_SPURS_AUDIO_SPUS   2    /* default SPUs of the audio instance */
 #define PS3_SPURS_RENDER_SPUS  2    /* default SPUs of the render instance */
 #define PS3_SPURS_MAX_SPUS     6
 #define PS3_SPURS_SPU_PRIORITY 100  /* of its SPU thread group */

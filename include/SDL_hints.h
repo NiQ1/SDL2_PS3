@@ -2118,24 +2118,24 @@ extern "C" {
 #define SDL_HINT_PS3_RENDER_SPUS    "SDL_PS3_RENDER_SPUS"
 
 /**
- * A variable controlling whether SDL mixes and resamples audio on an SPU on
- * the PS3
+ * A variable controlling whether SDL mixes, resamples and converts audio on
+ * an SPU on the PS3
  *
  * An SPU mixes (SDL_MixAudioFormat(), which SDL_mixer uses for all its
- * channels) and resamples audio several times faster than the CPU. It runs
- * as a SPURS task in SDL's SPURS instance for audio (see
+ * channels), resamples, and converts float audio to 16-bit, faster than the
+ * CPU. It runs as a SPURS task in SDL's SPURS instance for audio (see
  * SDL_HINT_PS3_SPURS_SHARED), which holds its SPUs from the first time
- * audio is mixed or resampled until the audio subsystem quits or this is
- * turned off.
+ * audio is mixed, resampled or converted until the audio subsystem quits or
+ * this is turned off.
  *
  * This variable can be set to the following values:
  *
- * - "0": The CPU mixes and resamples audio
- * - "1": An SPU mixes and resamples audio
+ * - "0": The CPU mixes, resamples and converts audio
+ * - "1": An SPU mixes, resamples and converts audio
  *
  * By default this variable is "1". It can be changed at any time. If the SPU
- * can't be used, or is busy with another thread's audio, the CPU mixes and
- * resamples.
+ * can't be used, or is busy with another thread's audio, the CPU does the
+ * work.
  */
 #define SDL_HINT_PS3_AUDIO_SPU    "SDL_PS3_AUDIO_SPU"
 
@@ -2149,7 +2149,8 @@ extern "C" {
  *
  * This variable can be set to "1" to "6", the number of SPUs.
  *
- * By default this variable is "1". It's read when the instance is created.
+ * By default this variable is "2", so that SDL's audio work doesn't wait
+ * for a decoder's. It's read when the instance is created.
  */
 #define SDL_HINT_PS3_AUDIO_SPUS    "SDL_PS3_AUDIO_SPUS"
 

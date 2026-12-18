@@ -905,6 +905,9 @@
     <ClInclude Include="..\..\src\audio\ps3\SDL_ps3audio.h">
       <Filter>Header Files\audio\ps3</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\src\audio\ps3\SDL_ps3audio_convert.h">
+      <Filter>Header Files\audio\ps3</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\src\events\SDL_clipboardevents_c.h">
       <Filter>Header Files\events</Filter>
     </ClInclude>

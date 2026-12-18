@@ -1458,6 +1458,10 @@ void SDL_ChooseAudioConverters(void)
     SET_CONVERTER_FUNCS(Scalar);
 #endif
 
+#ifdef SDL_AUDIO_PLATFORM_ACCELERATION
+    SDL_PlatformChooseAudioConverters();
+#endif
+
 #undef SET_CONVERTER_FUNCS
 
     SDL_assert(converters_chosen == SDL_TRUE);

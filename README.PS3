@@ -144,7 +144,7 @@ then give way to audio work. Games that use SPUs themselves can choose with
 these hints (SDL_SetHint() before initializing SDL), or turn the SPU work
 off:
 
-  SDL_PS3_AUDIO_SPU     "1" (default): mix and resample audio on an SPU
+  SDL_PS3_AUDIO_SPU     "1" (default): mix, resample and convert audio on an SPU
                         "0": on the CPU. Can be changed at any time.
   SDL_PS3_RENDER_SPU    "1" (default): copy texture updates with SPUs
                         "0": with the CPU. Read when the renderer is created.
@@ -152,7 +152,7 @@ off:
                         renderer; "1": one shared instance. Read when SDL's
                         first SPURS instance is created.
   SDL_PS3_AUDIO_SPUS    SPUs of the audio instance when separate, "1" to "6"
-                        (default "1")
+                        (default "2")
   SDL_PS3_RENDER_SPUS   SPUs of the renderer's instance when separate, "1" to
                         "6" (default "2"); "0" also turns the SPU copies off
   SDL_PS3_SPURS_SPUS    SPUs of the shared instance, "1" to "6" (default "2")

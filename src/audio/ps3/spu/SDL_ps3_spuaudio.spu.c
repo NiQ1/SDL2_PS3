@@ -19,7 +19,7 @@
   3. This notice may not be removed or altered from any source distribution.
 */
 
-/* SPURS task that mixes and resamples audio for SDL on the PS3.
+/* SPURS task that mixes, resamples and converts audio for SDL on the PS3.
 
    The task waits for a SPURS signal from the PPU, reads the job from main
    memory, does it, and reports back by writing the job's number into main
@@ -32,6 +32,8 @@
 
    - Mixing does what SDL_MixAudioFormat() does for AUDIO_S16MSB (with the
      same results) and AUDIO_F32MSB.
+   - Converting does what SDL_Convert_F32_to_S16_Scalar() does (with the
+     same results for samples from -384 to 384), in place.
    - Resampling does what SDL_ResampleAudio() does, with the same filter.
      Its ten coefficients for an output frame only depend on where the frame
      falls between two input frames, which repeats every outrate / gcd(inrate,
@@ -48,6 +50,7 @@
 #include <spu_mfcio.h>
 #include <stdlib.h>
 #include <cell/spurs/task.h>
+#include <cell/spurs/event_flag.h>
 
 #include "../../SDL_audio_resampler_filter.h"
 
@@ -55,6 +58,7 @@
 #define JOB_MIX      1
 #define JOB_RESAMPLE 2
 #define JOB_QUIT     3
+#define JOB_CONVERT  4
 
 #define MAX_CHANNELS 8
 #define TAPS         10 /* input frames s-4 to s+5 for an output frame after frame s */
@@ -64,6 +68,7 @@
 #define IN_FRAMES     1024 /* input frames per piece, without the taps around them */
 #define IN_BYTES      (IN_FRAMES * MAX_CHANNELS * 4)
 #define OUT_BYTES     8192 /* output bytes per piece */
+#define CONVERT_PIECE 4096 /* samples converted at a time: 16 KB in raw, 8 KB in out */
 #define DMA_MAX       16384
 
 /* Must match SDL_ps3audio_spu.c */
@@ -73,7 +78,7 @@ typedef struct
     uint32_t is_float;  /* mixing: AUDIO_F32MSB, not AUDIO_S16MSB */
     uint64_t src;       /* mixing: source; resampling: input */
     uint64_t dst;
-    uint32_t len;       /* mixing: bytes */
+    uint32_t len;       /* mixing: bytes; converting: samples */
     int32_t volume;
     uint64_t lpadding;  /* resampling: the 5 frames before the input */
     uint64_t rpadding;  /* resampling: the 5 frames after it */
@@ -83,7 +88,8 @@ typedef struct
     uint32_t inframes;
     uint32_t outframes;
     uint32_t number;    /* reported back when done */
-    uint32_t pad[14];
+    uint64_t wake;      /* event flag to set when done (the PPU sleeps), or 0 */
+    uint32_t pad[12];
 } AudioJob;
 
 typedef struct
@@ -245,6 +251,71 @@ static void Mix(void)
             }
         }
         PutExact(mix_dst, job.dst + offset, size, 0);
+        Wait(0);
+    }
+}
+
+/* Converting */
+
+/* Four floats to 16-bit samples: scaled by 32768, rounded to the nearest
+   integer (halfway values to the even one) and clamped. SPU float arithmetic
+   always rounds toward zero, so the rounding is done on the bits: a float
+   is m * 2^(e - 150), with the 24-bit m, and m * 2^(e - 135) is the result
+   before rounding. */
+static vec_int4 ConvertF32ToS16(vec_float4 f)
+{
+    const vec_uint4 bits = (vec_uint4)f;
+    const vec_uint4 m = spu_or(spu_and(bits, spu_splats(0x007FFFFFU)), spu_splats(0x00800000U));
+    const vec_int4 e = (vec_int4)spu_and(spu_rlmask(bits, -23), spu_splats(0xFFU));
+    vec_int4 shift = spu_sub(spu_splats(135), e);
+    /* Shifts below 1 are 2^23 and more, which clamp; above 31 they're 0 */
+    const vec_uint4 big = spu_cmpgt(spu_splats(1), shift);
+    vec_uint4 q, rest, half, up, low, high;
+
+    shift = spu_sel(shift, spu_splats(31), spu_cmpgt(shift, spu_splats(31)));
+    shift = spu_sel(shift, spu_splats(1), big);
+    q = spu_rlmask(m, spu_sub(spu_splats(0), shift));
+    rest = spu_and(m, spu_sub(spu_sl(spu_splats(1U), (vec_uint4)shift), spu_splats(1U)));
+    half = spu_sl(spu_splats(1U), (vec_uint4)spu_sub(shift, spu_splats(1)));
+    up = spu_or(spu_cmpgt(rest, half), spu_and(spu_cmpeq(rest, half), spu_cmpeq(spu_and(q, spu_splats(1U)), spu_splats(1U))));
+    q = spu_sub(q, up); /* up is ~0 (-1) where it rounds up */
+    q = spu_sel(q, spu_splats(0x8000U), big);
+
+    low = spu_sel(q, spu_splats(0x8000U), spu_cmpgt(q, spu_splats(0x8000U)));
+    high = spu_sel(q, spu_splats(0x7FFFU), spu_cmpgt(q, spu_splats(0x7FFFU)));
+    return spu_sel((vec_int4)high, spu_sub(spu_splats(0), (vec_int4)low), spu_cmpgt(spu_splats(0), (vec_int4)bits));
+}
+
+static void Convert(void)
+{
+    const vec_uchar16 pack = { 2, 3, 6, 7, 10, 11, 14, 15, 18, 19, 22, 23, 26, 27, 30, 31 };
+    uint32_t offset;
+
+    /* In place, each piece is written after it was read, and before the
+       samples it's written over are read */
+    for (offset = 0; offset < job.len; offset += CONVERT_PIECE) {
+        const uint32_t count = (job.len - offset < CONVERT_PIECE) ? job.len - offset : CONVERT_PIECE;
+        const uint64_t dst_ea = job.dst + (uint64_t)offset * 2;
+        const uint32_t dst_at = (uint32_t)(dst_ea & 15);
+        const uint32_t src_at = 32 + GetAround(raw + 32, job.src + (uint64_t)offset * 4, count * 4, 0);
+        /* Output block i holds samples from (16 * i - dst_at) / 2, whose
+           floats start at byte at + 32 * i of raw */
+        const uint32_t at = src_at - 2 * dst_at;
+        const uint32_t shift = at & 15;
+        const vec_uchar16 rotate = (vec_uchar16)spu_add(spu_splats(shift * 0x01010101U),
+                                                        ((vec_uint4){ 0x00010203, 0x04050607, 0x08090A0B, 0x0C0D0E0F }));
+        const vec_float4 *s = (const vec_float4 *)(raw + (at & ~15U));
+        const uint32_t blocks = (dst_at + count * 2 + 15) / 16;
+        uint32_t i;
+
+        Wait(0);
+        for (i = 0; i < blocks; ++i) {
+            /* Samples outside the data are converted too, but never written */
+            const vec_float4 a = spu_shuffle(s[2 * i], s[2 * i + 1], rotate);
+            const vec_float4 b = spu_shuffle(s[2 * i + 1], s[2 * i + 2], rotate);
+            ((vec_int4 *)out)[i] = (vec_int4)spu_shuffle(ConvertF32ToS16(a), ConvertF32ToS16(b), pack);
+        }
+        PutExact(out, dst_ea, count * 2, 0);
         Wait(0);
     }
 }
@@ -437,10 +508,15 @@ int cellSpursTaskMain(qword argTask, uint64_t argTaskset)
             Mix();
         } else if (job.job == JOB_RESAMPLE) {
             Resample();
+        } else if (job.job == JOB_CONVERT) {
+            Convert();
         }
         done.done = job.number;
         mfc_put(&done, done_ea, sizeof(done), 0, 0, 0);
         Wait(0);
+        if (job.wake) {
+            cellSpursEventFlagSet(job.wake, 1);
+        }
     }
     return 0;
 }
