@@ -22,8 +22,8 @@
 #ifdef MUSIC_MID_PS3MIDI
 
 /* MIDI playback on the PS3 with Timidity's player running on an SPU
-   (PS3/prx/midi/spu/ps3midi.spu.c, which is in midi.sprx, loaded while
-   it's used), in SDL's SPURS instance (SDL_PS3AcquireSPURS()). Timidity loads the song and its instruments
+   (PS3/prx/midi/spu/ps3midi.spu.c, which is in midi.sprx, loaded when
+   it's first used), in SDL's SPURS instance (SDL_PS3AcquireSPURS()). Timidity loads the song and its instruments
    here, as music_timidity.c has it do, with the same configuration (which
    the TIMIDITY interface reads when it's opened); the SPU then plays the
    song from where Timidity loaded it, a block of Timidity's buffer size at
@@ -95,11 +95,16 @@ typedef struct
     SDL_bool uses_module;    /* it has a reference to midi.sprx */
 } MIDI_PS3Music;
 
-/* midi.sprx, which has the SPU player, is loaded while a song uses it */
+/* midi.sprx, which has the SPU player, is loaded the first time a song
+   uses it, and kept until Mix_Quit() (or until the last song using it is
+   freed after that), as SDL_mixer keeps the libraries it loads: a game
+   that needed it once will most likely need it again, and loading a module
+   takes a while */
 static void *module;
 static const Uint8 *module_program;
 static int module_users;
 static SDL_SpinLock module_lock;
+static SDL_bool module_kept;
 
 static int UseModule(void)
 {
@@ -119,6 +124,10 @@ static int UseModule(void)
     }
     if (result == 0) {
         ++module_users;
+        if (!module_kept) {
+            module_kept = SDL_TRUE;
+            ++module_users;
+        }
     }
     SDL_AtomicUnlock(&module_lock);
     return result;
@@ -133,6 +142,21 @@ static void DoneWithModule(void)
         module_program = NULL;
     }
     SDL_AtomicUnlock(&module_lock);
+}
+
+/* Mix_Quit(): the module is unloaded now, or when the last music using it
+   is freed */
+static void MIDI_PS3_Unload(void)
+{
+    SDL_bool kept;
+
+    SDL_AtomicLock(&module_lock);
+    kept = module_kept;
+    module_kept = SDL_FALSE;
+    SDL_AtomicUnlock(&module_lock);
+    if (kept) {
+        DoneWithModule();
+    }
 }
 
 /* All the songs' tasks are in one taskset, which is there while any song
@@ -822,7 +846,7 @@ Mix_MusicInterface Mix_MusicInterface_PS3MIDI =
     MIDI_PS3_Stop,
     MIDI_PS3_Delete,
     NULL,   /* Close */
-    NULL    /* Unload */
+    MIDI_PS3_Unload  /* Unload: Mix_Quit() */
 };
 
 #endif /* MUSIC_MID_PS3MIDI */

@@ -90,7 +90,11 @@ typedef struct
 static OPUS_Library lib;
 static SDL_SpinLock lib_lock;
 
-/* opus.sprx is loaded while music uses it */
+/* opus.sprx is loaded the first time music uses it, and kept until Mix_Quit()
+   (or until the last music using it is freed after that), as SDL_mixer
+   keeps the libraries it loads: a game that needed it once will most likely
+   need it again, and loading a module takes a while */
+static SDL_bool lib_kept;
 static int UseLibrary(void)
 {
     int result = 0;
@@ -140,6 +144,10 @@ static int UseLibrary(void)
     }
     if (result == 0) {
         ++lib.loaded;
+        if (!lib_kept) {
+            lib_kept = SDL_TRUE;
+            ++lib.loaded;
+        }
     }
     SDL_AtomicUnlock(&lib_lock);
     return result;
@@ -153,6 +161,21 @@ static void DoneWithLibrary(void)
         lib.handle = NULL;
     }
     SDL_AtomicUnlock(&lib_lock);
+}
+
+/* Mix_Quit(): the module is unloaded now, or when the last music using it
+   is freed */
+static void OPUS_PS3_Unload(void)
+{
+    SDL_bool kept;
+
+    SDL_AtomicLock(&lib_lock);
+    kept = lib_kept;
+    lib_kept = SDL_FALSE;
+    SDL_AtomicUnlock(&lib_lock);
+    if (kept) {
+        DoneWithLibrary();
+    }
 }
 
 /* A packet of the page being given to the decoder */
@@ -1080,7 +1103,7 @@ Mix_MusicInterface Mix_MusicInterface_PS3OPUS =
     OPUS_PS3_Stop,
     OPUS_PS3_Delete,
     NULL,   /* Close */
-    NULL    /* Unload */
+    OPUS_PS3_Unload  /* Unload: Mix_Quit() */
 };
 
 #endif /* MUSIC_OPUS_PS3OPUS */
