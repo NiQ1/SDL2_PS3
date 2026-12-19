@@ -16,10 +16,12 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'" Label="Configuration">
     <ConfigurationType>StaticLibrary</ConfigurationType>
+    <ConfigurationType Condition="'$(SDLPS3Library)'=='Shared'">DynamicLibrary</ConfigurationType>
     <PlatformToolset>GCC</PlatformToolset>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|PS3'" Label="Configuration">
     <ConfigurationType>StaticLibrary</ConfigurationType>
+    <ConfigurationType Condition="'$(SDLPS3Library)'=='Shared'">DynamicLibrary</ConfigurationType>
     <PlatformToolset>GCC</PlatformToolset>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
@@ -44,7 +46,11 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
-  <PropertyGroup />
+  <PropertyGroup Condition="'$(SDLPS3Library)'=='Shared'">
+    <IntDir>PS3_$(Configuration)_Shared\</IntDir>
+    <!-- make_sprx_stub.bat takes care of the stub library -->
+    <IgnoreImportLibrary>true</IgnoreImportLibrary>
+  </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">
     <ClCompile>
       <PreprocessorDefinitions>_DEBUG;__CELL_ASSERT__;%(PreprocessorDefinitions);</PreprocessorDefinitions>
@@ -63,12 +69,33 @@
        which the SDK's libc_libent.o exports. It's merged into the object with
        SDL_LoadObject(), so that exactly the programs that use it link it.
        (A reference to it from there wouldn't work: the startup code has weak
-       placeholders for its symbol.) -->
-  <ItemDefinitionGroup>
+       placeholders for its symbol.) When SDL is itself a module, the stub
+       library's loader has it instead. -->
+  <ItemDefinitionGroup Condition="'$(SDLPS3Library)'!='Shared'">
     <PreLinkEvent>
       <Message>Adding the C library's exports to SDL_sysloadso.o</Message>
       <Command>"$(SCE_PS3_ROOT)\host-win32\ppu\bin\ppu-lv2-nm" "$(IntDir)SDL_sysloadso.o" | findstr /C:" R sys_libc" &gt;nul || ( "$(SCE_PS3_ROOT)\host-win32\ppu\bin\ppu-lv2-ld" -r -o "$(IntDir)SDL_sysloadso_libc.o" "$(IntDir)SDL_sysloadso.o" "$(SCE_PS3_ROOT)\target\ppu\lib\libc_libent.o" &amp;&amp; move /Y "$(IntDir)SDL_sysloadso_libc.o" "$(IntDir)SDL_sysloadso.o" )</Command>
     </PreLinkEvent>
+  </ItemDefinitionGroup>
+  <!-- SDL as a PRX module (SDL.sprx) with a stub library (SDL_stub.a) that
+       programs link in place of SDL.a, built when /p:SDLPS3Library=Shared is
+       passed to the game's or the solution's build. make_sprx_stub.bat adds
+       the loader (SDL_ps3sprx_loader.c), which loads SDL.sprx before main()
+       runs, and the C library's exports, which the module uses, to the stub
+       library; SDL_prx_stub.a, without them, is for the other libraries'
+       modules. -->
+  <ItemDefinitionGroup Condition="'$(SDLPS3Library)'=='Shared'">
+    <ClCompile>
+      <PreprocessorDefinitions>SDL_PS3_SHARED_LIBRARY=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalOptions>-zgenstub %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalDependencies>$(SCE_PS3_ROOT)\target\ppu\lib\libgcm_cmd.a;$(SCE_PS3_ROOT)\target\ppu\lib\libgcm_sys_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysutil_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysutil_game_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libsysmodule_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libspurs_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libio_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libaudio_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\libm.a;$(SCE_PS3_ROOT)\target\ppu\lib\libc_stub.a;$(SCE_PS3_ROOT)\target\ppu\lib\liblv2_stub.a;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <PostBuildEvent>
+      <Message>Signing $(TargetName).sprx, making its stub libraries</Message>
+      <Command>call "$(ProjectDir)..\make_sprx_stub.bat" $(TargetName) "$(IntDir)" "$(OutDir)"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <!-- Microphone capture, off by default. Pass /p:SDLPS3Microphone=true to the
        game's or the solution's build, so that it reaches this project too. -->
@@ -76,6 +103,11 @@
     <ClCompile>
       <PreprocessorDefinitions>SDL_AUDIO_DRIVER_PS3_MICROPHONE=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(SDLPS3Microphone)'=='true' and '$(SDLPS3Library)'=='Shared'">
+    <Link>
+      <AdditionalDependencies>$(SCE_PS3_ROOT)\target\ppu\lib\libmic_stub.a;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\src\SDL.c" />
@@ -97,6 +129,7 @@
     <ClCompile Include="..\..\src\audio\ps3\SDL_ps3audio.c" />
     <ClCompile Include="..\..\src\audio\ps3\SDL_ps3audio_spu.c" />
     <ClCompile Include="..\..\src\core\ps3\SDL_ps3spurs.c" />
+    <ClCompile Include="..\..\src\core\ps3\SDL_ps3sprx.c" />
     <ClCompile Include="..\..\src\cpuinfo\SDL_cpuinfo.c" />
     <ClCompile Include="..\..\src\events\SDL_clipboardevents.c" />
     <ClCompile Include="..\..\src\events\SDL_displayevents.c" />
