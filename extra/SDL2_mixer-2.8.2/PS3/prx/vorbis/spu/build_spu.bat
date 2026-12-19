@@ -16,6 +16,9 @@ rem libvorbis's sources are included whole; only what the decoder uses is kept
   -I"%VORBIS%\include" -I"%VORBIS%\lib" -I"%OGG%\include" -I"%OGG%\src" ^
   -o "%TMPDIR%\ps3vorbis.spu.elf" ps3vorbis.spu.c || goto :error
 
+rem Without symbols, which nothing on the PS3 needs
+"%SCE_PS3_ROOT%\host-win32\spu\bin\spu-lv2-strip.exe" -s "%TMPDIR%\ps3vorbis.spu.elf" || goto :error
+
 rem SPU images are loaded from 128 byte aligned memory
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$out = New-Object System.Text.StringBuilder;" ^

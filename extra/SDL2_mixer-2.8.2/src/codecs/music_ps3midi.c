@@ -22,8 +22,8 @@
 #ifdef MUSIC_MID_PS3MIDI
 
 /* MIDI playback on the PS3 with Timidity's player running on an SPU
-   (PS3/ps3midi/spu/ps3midi.spu.c), in SDL's SPURS instance
-   (SDL_PS3AcquireSPURS()). Timidity loads the song and its instruments
+   (PS3/prx/midi/spu/ps3midi.spu.c, which is in midi.sprx, loaded while
+   it's used), in SDL's SPURS instance (SDL_PS3AcquireSPURS()). Timidity loads the song and its instruments
    here, as music_timidity.c has it do, with the same configuration (which
    the TIMIDITY interface reads when it's opened); the SPU then plays the
    song from where Timidity loaded it, a block of Timidity's buffer size at
@@ -37,6 +37,7 @@
 #include "music_ps3adec.h" /* SDL_MIXER_HINT_PS3_SPU_DECODING */
 
 #include "SDL_hints.h"
+#include "SDL_loadso.h"
 #include "SDL_system.h"
 
 #include "timidity/timidity.h"
@@ -51,8 +52,8 @@
 #include <ppu_intrinsics.h>
 
 #include "ps3midi_shared.h"
-#include "ps3midi_spu_compiled.h"
 
+#define MIDI_MODULE     "midi.sprx"
 #define MIDI_PRIORITY   2       /* SPURS priority, after SDL's own audio work */
 #define MIDI_CONTENTION 2       /* songs played at once at most */
 #define MIDI_TIMEOUT_US 2000000
@@ -91,7 +92,48 @@ typedef struct
     PS3Midi_Desc *ring;
     Uint8 *out[PS3MIDI_RING];
     Uint8 *instruments;      /* the instrument tables and sample headers */
+    SDL_bool uses_module;    /* it has a reference to midi.sprx */
 } MIDI_PS3Music;
+
+/* midi.sprx, which has the SPU player, is loaded while a song uses it */
+static void *module;
+static const Uint8 *module_program;
+static int module_users;
+static SDL_SpinLock module_lock;
+
+static int UseModule(void)
+{
+    int result = 0;
+
+    SDL_AtomicLock(&module_lock);
+    if (module_users == 0) {
+        module = SDL_LoadObject(MIDI_MODULE);
+        module_program = module ? (const Uint8 *)SDL_LoadFunction(module, "PS3Midi_SPUProgram") : NULL;
+        if (!module_program) {
+            if (module) {
+                SDL_UnloadObject(module);
+                module = NULL;
+            }
+            result = -1;
+        }
+    }
+    if (result == 0) {
+        ++module_users;
+    }
+    SDL_AtomicUnlock(&module_lock);
+    return result;
+}
+
+static void DoneWithModule(void)
+{
+    SDL_AtomicLock(&module_lock);
+    if (module_users > 0 && --module_users == 0) {
+        SDL_UnloadObject(module);
+        module = NULL;
+        module_program = NULL;
+    }
+    SDL_AtomicUnlock(&module_lock);
+}
 
 /* All the songs' tasks are in one taskset, which is there while any song
    is open */
@@ -217,7 +259,7 @@ static int StartTask(MIDI_PS3Music *music)
         return Mix_SetError("music_ps3midi: couldn't make a SPURS taskset");
     }
     cellSpursTaskAttribute2Initialize(&attr);
-    if (!GetSaveLsPattern(PS3Midi_SPUProgram, &attr.lsPattern) ||
+    if (!GetSaveLsPattern(module_program, &attr.lsPattern) ||
         cellSpursTaskGetContextSaveAreaSize(&context_size, &attr.lsPattern) != CELL_OK) {
         return Mix_SetError("music_ps3midi: bad SPU program");
     }
@@ -231,7 +273,7 @@ static int StartTask(MIDI_PS3Music *music)
     SDL_zero(args);
     args.u64[0] = (uint64_t)(uintptr_t)music->control;
     args.u64[1] = (uint64_t)(uintptr_t)music->done;
-    if (cellSpursCreateTask2(music->taskset, &music->task, PS3Midi_SPUProgram, &args, &attr) != CELL_OK) {
+    if (cellSpursCreateTask2(music->taskset, &music->task, module_program, &args, &attr) != CELL_OK) {
         return Mix_SetError("music_ps3midi: couldn't make a SPURS task");
     }
     music->task_started = SDL_TRUE;
@@ -266,9 +308,10 @@ static void StopTask(MIDI_PS3Music *music)
         Signal(music);
         while (cellSpursTryJoinTask2(music->taskset, music->task, &exit_code) != CELL_OK) {
             if (waited >= MIDI_TIMEOUT_US) {
-                /* It never ran: leave everything it uses (and the taskset
-                   and the song) rather than wait forever */
+                /* It never ran: leave everything it uses (and the taskset,
+                   the song and the module) rather than wait forever */
                 music->taskset = NULL;
+                music->uses_module = SDL_FALSE;
                 music->context = NULL;
                 music->control = NULL;
                 music->done = NULL;
@@ -458,6 +501,9 @@ static void MIDI_PS3_Delete(void *context)
     int i;
 
     StopTask(music);
+    if (music->uses_module) {
+        DoneWithModule();
+    }
     if (music->spurs) {
         SDL_PS3ReleaseSPURS();
     }
@@ -567,6 +613,11 @@ static void *MIDI_PS3_CreateFromRW(SDL_RWops *src, int freesrc)
         return NULL;
     }
 
+    if (UseModule() < 0) {
+        MIDI_PS3_Delete(music);
+        return NULL;
+    }
+    music->uses_module = SDL_TRUE;
     music->spurs = SDL_PS3AcquireSPURS();
     if (!music->spurs || StartTask(music) < 0) {
         MIDI_PS3_Delete(music);

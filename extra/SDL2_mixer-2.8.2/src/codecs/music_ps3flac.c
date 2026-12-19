@@ -22,12 +22,12 @@
 #ifdef MUSIC_FLAC_PS3FLAC
 
 /* FLAC playback on the PS3 with a decoder that runs on an SPU
-   (PS3/ps3flac/spu/ps3flac.spu.c), in SDL's SPURS instance
-   (SDL_PS3AcquireSPURS()), the way music_ps3adec.c plays MP3 with the
-   firmware's decoder: the frames are found here and given to the decoder
-   one at a time, a few ahead of the audio being played. It needs no
-   module; libFLAC (flac.sprx) is only loaded for the files this doesn't
-   take.
+   (PS3/prx/flac/spu/ps3flac.spu.c, which is in flac.sprx, loaded while
+   it's used), in SDL's SPURS instance (SDL_PS3AcquireSPURS()), the way
+   music_ps3adec.c plays MP3 with the firmware's decoder: the frames are
+   found here and given to the decoder one at a time, a few ahead of the
+   audio being played. libFLAC, in the same module, is only used for the
+   files this doesn't take.
 
    FLAC frames don't say how long they are, so the next frame is found by
    its header: the sync code, a header that makes sense for the stream, a
@@ -48,6 +48,7 @@
 #include "utils.h"
 
 #include "SDL_hints.h"
+#include "SDL_loadso.h"
 #include "SDL_system.h"
 
 #include <stdlib.h>
@@ -56,8 +57,8 @@
 #include <ppu_intrinsics.h>
 
 #include "ps3flac_shared.h"
-#include "ps3flac_spu_compiled.h"
 
+#define FLAC_MODULE      "flac.sprx"
 #define FLAC_PRIORITY    2       /* SPURS priority, after SDL's own audio work */
 #define FLAC_CONTENTION  2       /* streams decoded at once at most */
 #define FLAC_TIMEOUT_US  2000000
@@ -132,7 +133,48 @@ typedef struct
     QueuedFrame queued[PS3FLAC_RING];
     Uint32 taken;          /* frames whose audio was taken */
     Sint64 position;       /* of the next sample to play; what is before it isn't */
+    SDL_bool uses_module;  /* it has a reference to flac.sprx */
 } FLAC_PS3Music;
+
+/* flac.sprx, which has the SPU decoder, is loaded while a stream uses it */
+static void *module;
+static const Uint8 *module_program;
+static int module_users;
+static SDL_SpinLock module_lock;
+
+static int UseModule(void)
+{
+    int result = 0;
+
+    SDL_AtomicLock(&module_lock);
+    if (module_users == 0) {
+        module = SDL_LoadObject(FLAC_MODULE);
+        module_program = module ? (const Uint8 *)SDL_LoadFunction(module, "PS3Flac_SPUProgram") : NULL;
+        if (!module_program) {
+            if (module) {
+                SDL_UnloadObject(module);
+                module = NULL;
+            }
+            result = -1;
+        }
+    }
+    if (result == 0) {
+        ++module_users;
+    }
+    SDL_AtomicUnlock(&module_lock);
+    return result;
+}
+
+static void DoneWithModule(void)
+{
+    SDL_AtomicLock(&module_lock);
+    if (module_users > 0 && --module_users == 0) {
+        SDL_UnloadObject(module);
+        module = NULL;
+        module_program = NULL;
+    }
+    SDL_AtomicUnlock(&module_lock);
+}
 
 /* All the streams' tasks are in one taskset, which is there while any
    stream is open */
@@ -258,7 +300,7 @@ static int StartTask(FLAC_PS3Music *music)
         return Mix_SetError("music_ps3flac: couldn't make a SPURS taskset");
     }
     cellSpursTaskAttribute2Initialize(&attr);
-    if (!GetSaveLsPattern(PS3Flac_SPUProgram, &attr.lsPattern) ||
+    if (!GetSaveLsPattern(module_program, &attr.lsPattern) ||
         cellSpursTaskGetContextSaveAreaSize(&context_size, &attr.lsPattern) != CELL_OK) {
         return Mix_SetError("music_ps3flac: bad SPU program");
     }
@@ -272,7 +314,7 @@ static int StartTask(FLAC_PS3Music *music)
     SDL_zero(args);
     args.u64[0] = (uint64_t)(uintptr_t)music->control;
     args.u64[1] = (uint64_t)(uintptr_t)music->done;
-    if (cellSpursCreateTask2(music->taskset, &music->task, PS3Flac_SPUProgram, &args, &attr) != CELL_OK) {
+    if (cellSpursCreateTask2(music->taskset, &music->task, module_program, &args, &attr) != CELL_OK) {
         return Mix_SetError("music_ps3flac: couldn't make a SPURS task");
     }
     music->task_started = SDL_TRUE;
@@ -307,9 +349,10 @@ static void StopTask(FLAC_PS3Music *music)
         Signal(music);
         while (cellSpursTryJoinTask2(music->taskset, music->task, &exit_code) != CELL_OK) {
             if (waited >= FLAC_TIMEOUT_US) {
-                /* It never ran: leave everything it uses (and the taskset)
-                   rather than wait forever */
+                /* It never ran: leave everything it uses (and the taskset
+                   and the module) rather than wait forever */
                 music->taskset = NULL;
+                music->uses_module = SDL_FALSE;
                 music->context = NULL;
                 music->control = NULL;
                 music->done = NULL;
@@ -725,6 +768,9 @@ static void FLAC_PS3_Delete(void *context)
     int i;
 
     StopTask(music);
+    if (music->uses_module) {
+        DoneWithModule();
+    }
     if (music->spurs) {
         SDL_PS3ReleaseSPURS();
     }
@@ -987,6 +1033,11 @@ static void *FLAC_PS3_CreateFromRW(SDL_RWops *src, int freesrc)
         music->loop = 1;
     }
 
+    if (UseModule() < 0) {
+        FLAC_PS3_Delete(music);
+        return NULL;
+    }
+    music->uses_module = SDL_TRUE;
     music->spurs = SDL_PS3AcquireSPURS();
     if (!music->spurs || StartTask(music) < 0) {
         FLAC_PS3_Delete(music);

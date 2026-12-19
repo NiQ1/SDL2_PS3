@@ -208,7 +208,7 @@ Notes:
     since 2001) and streams too big for the SPU's local store (in practice
     5.1 and 7.1) are decoded by libvorbis on the PPU instead.
   * FLAC music is decoded on SDL's audio SPUs as well, by an SPU decoder
-    built into SDL_mixer (it needs no module): SDL_mixer's PS3FLAC interface
+    in flac.sprx: SDL_mixer's PS3FLAC interface
     finds the frames and gives them to the decoder a few ahead of playback.
     It plays, seeks and loops (loop tags too) like libFLAC, and the audio is
     the same as libFLAC's, sample for sample, broken and lost frames played
@@ -229,7 +229,8 @@ Notes:
   * MIDI music is played on SDL's audio SPUs as well: Timidity loads the
     song and its patches on the PPU as usual, and its player (events,
     resampling, envelopes and mixing) runs on an SPU, reading the events and
-    the patches' samples from where Timidity loaded them. SDL_mixer's
+    the patches' samples from where Timidity loaded them. The SPU player is
+    in midi.sprx; Timidity itself is built into SDL_mixer. SDL_mixer's
     PS3MIDI interface asks for a block of Timidity's buffer size at a time,
     one ahead of playback. The audio is the same as Timidity's on the PPU,
     sample for sample but for a step here and there where the SPU rounds
@@ -259,8 +260,9 @@ Notes:
     SPU) and Timidity (MIDI, with its player also on an SPU); WAV, AIFF and
     VOC are built in. They are selected with MUSIC_* defines in the project files.
   * Decoder modules: mpg123, libvorbis, opusfile/libopus, libFLAC and
-    libmodplug are built as PRX modules (mpg123.sprx, vorbis.sprx,
-    opus.sprx, flac.sprx and modplug.sprx, from the *_prx projects in
+    libmodplug, with the SPU decoders, are built as PRX modules
+    (mpg123.sprx, vorbis.sprx, opus.sprx, flac.sprx and modplug.sprx, and
+    midi.sprx for the SPU MIDI player, from the *_prx projects in
     extra/SDL2_mixer-2.8.2/PS3/prx) that SDL_mixer loads with
     SDL_LoadObject() when a file needs one, and unloads when the last music
     or chunk using it is freed. So a game only has their code in memory

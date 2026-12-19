@@ -19,11 +19,14 @@
   3. This notice may not be removed or altered from any source distribution.
 */
 
-/* What flac.sprx exports: the libFLAC functions music_flac.c loads */
+/* What flac.sprx exports: the libFLAC functions music_flac.c loads, and
+   the SPU decoder music_ps3flac.c uses */
 
 #include "SDL_ps3prx.h"
 
 #include <FLAC/stream_decoder.h>
+
+#include "ps3flac_spu_compiled.h"
 
 #define EXPORT(f) { #f, (void *)f }
 
@@ -41,6 +44,7 @@ const SDL_PS3PRXExport SDL_PS3PRX_exports[] = {
     EXPORT(FLAC__stream_decoder_get_state),
     EXPORT(FLAC__stream_decoder_get_total_samples),
     EXPORT(FLAC__stream_decoder_set_metadata_respond),
+    EXPORT(PS3Flac_SPUProgram),
     { NULL, NULL }
 };
 
