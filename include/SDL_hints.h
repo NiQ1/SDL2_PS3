@@ -2193,7 +2193,7 @@ extern "C" {
  * By default the name is the game's title ID from its PARAM.SFO followed
  * by "SDL", or "SDL000000SDL" without a PARAM.SFO, as when the program is
  * started from the debugger. It's read the first time SDL_GetPrefPath() is
- * called.
+ * called, which creates the game data if it doesn't exist yet.
  */
 #define SDL_HINT_PS3_GAMEDATA    "SDL_PS3_GAMEDATA"
 

@@ -149,13 +149,23 @@ Implementation notes:
   "1" draws it straight over the frame instead. The frame takes two extra display
   buffers of RSX memory while the dialog is open.
 - Files: SDL_GetBasePath() is the game's USRDIR (the program's directory
-  when it's started from the debugger), from the game content utility.
+  when it's started from the debugger), from the game content utility. It
+  only reads, and creates nothing.
   SDL_GetPrefPath() is in general game data, which the XMB's Game Data
   Utility lists: /dev_hdd0/game/<title ID>SDL/USRDIR/<org>/<app>/, named
   after the title ID in the game's PARAM.SFO (SDL000000SDL without one).
-  SDL_HINT_PS3_GAMEDATA sets another name. Save data isn't used: only the
-  save data utility may access it, not the file functions games use with
-  these paths.
+  SDL_HINT_PS3_GAMEDATA sets another name.
+  As on other platforms, SDL_GetPrefPath() creates what it returns, so the
+  game can write there straight away: the first call in a run creates the
+  game data if it isn't there yet, and every call creates <org>/<app>/ in
+  it (<app>/ with no org) if needed. Nothing in SDL or its companion libraries calls it, so a
+  game that never calls it gets no game data. The game data is created
+  with the game's title and version from its PARAM.SFO (without one, the
+  app name and 01.00) and a copy of the game's ICON0.PNG, if it has one;
+  the XMB shows it with those. Game data that already exists is used as
+  it is: an icon added to the game later doesn't reach it.
+  Save data isn't used: only the save data utility may access it, not the
+  file functions games use with these paths.
 
 
 SPU usage:
