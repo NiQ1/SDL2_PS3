@@ -1467,7 +1467,8 @@ UserStorageBootStrap PRIVATE_userbootstrap = {
     "PS3 save data",
     PS3_User_Create,
     PS3_User_CreateSlot,
-    SDL_TRUE
+    SDL_TRUE, /* has_slot_dialogs */
+    SDL_TRUE  /* no_fallback: a failed load mustn't open files instead */
 };
 
 #endif /* SDL_STORAGE_PRIVATE && __PS3__ */

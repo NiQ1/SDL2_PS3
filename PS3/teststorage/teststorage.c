@@ -11,6 +11,8 @@
     confirmload  loads the "CONFIRM" slot, asking first
     nokey        loads protected data without its key, which fails with the
                  system's error message
+    makebroken   saves the "BROKEN" slot, to be damaged from outside
+    loadbroken   loads the damaged slot (the system says so), and replaces it
 
   NAME=value arguments set hints, such as SDL_STORAGE_ICON.
 
@@ -323,6 +325,41 @@ static void TestFolderCopy(void)
     SDL_free(folder);
 }
 
+/* For damaged save data: "makebroken" saves the "BROKEN" slot, which is
+   then damaged from outside (games can't write save data files), and
+   "loadbroken" loads it, which shows the system's error message: it opens
+   empty, and saving it again replaces it */
+static void TestMakeBroken(void)
+{
+    SDL_Storage *user = SDL_OpenUserStorageSlot(ORG, APP, "BROKEN", 0);
+
+    Check(user != NULL, "open the slot to damage");
+    if (user) {
+        Check(WriteText(user, "state.txt", "before"), "write to it");
+        Check(SDL_CloseStorage(user), "save it");
+    }
+}
+
+static void TestLoadBroken(void)
+{
+    SDL_Storage *user = SDL_OpenUserStorageSlot(ORG, APP, "BROKEN", 0);
+    EnumData data;
+
+    Check(user != NULL, "the damaged slot opens");
+    if (!user) {
+        return;
+    }
+    SDL_zero(data);
+    Check(SDL_EnumerateStorageDirectory(user, NULL, CollectNames, &data) && data.count == 0, "it's empty");
+    Check(WriteText(user, "state.txt", "after"), "write to it again");
+    Check(SDL_CloseStorage(user), "save it again");
+    user = SDL_OpenUserStorageSlot(ORG, APP, "BROKEN", 0);
+    Check(user && FileIs(user, "state.txt", "after"), "it was replaced");
+    if (user) {
+        SDL_CloseStorage(user);
+    }
+}
+
 static void TestDialog(const char *which)
 {
     SDL_Storage *user;
@@ -364,6 +401,10 @@ static void TestDialog(const char *which)
         if (user) {
             SDL_CloseStorage(user);
         }
+    } else if (SDL_strcmp(which, "makebroken") == 0) {
+        TestMakeBroken();
+    } else if (SDL_strcmp(which, "loadbroken") == 0) {
+        TestLoadBroken();
     } else if (SDL_strcmp(which, "confirmload") == 0) {
         user = SDL_OpenUserStorageSlot(ORG, APP, "CONFIRM", SDL_STORAGE_SLOT_CONFIRM_LOAD);
         Check(user != NULL, "confirmed load");
