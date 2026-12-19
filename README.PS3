@@ -50,6 +50,36 @@ gives none until it has one. PS3/testnet checks SDL_net against a partner
 on a PC.
 PS3/testsdl (testlibs.c) links and initializes all of them.
 
+Static or shared libraries:
+
+SDL and SDL_image, SDL_mixer, SDL_ttf and SDL_net are static libraries by
+default. Building with /p:SDLPS3Library=Shared (passed to the solution's or
+the game's MSBuild) makes them PRX modules instead: SDL.sprx,
+SDL_image.sprx, SDL_mixer.sprx, SDL_ttf.sprx and SDL_net.sprx, each with
+what it uses (libpng, freetype and so on) built in. The objects go in
+PS3_Debug_Shared/PS3_Release_Shared, so both kinds can be built side by
+side.
+
+A game then links the stub libraries in place of the static ones:
+SDL_stub.a and SDL_image_stub.a, SDL_mixer_stub.a, SDL_ttf_stub.a,
+SDL_net_stub.a for the libraries it uses (no freetype.a and the others),
+and ships the .sprx files next to its executable. Its code doesn't change:
+each stub library has a loader that loads its module, and SDL.sprx first,
+before main() runs, from the program's directory or else /app_home. A
+missing or broken module ends the program with a message on stderr. The
+stub libraries also export the program's C library to the modules, which
+use it (and its heap) rather than having their own.
+
+PS3/SDL_PS3.props sets $(SDLPS3Lib_SDL), $(SDLPS3Lib_SDL_mixer) and so on
+to what a program links either way; the test programs use it.
+
+The modules export the libraries' whole API: SDL's from
+src/dynapi/SDL_dynapi_procs.h, the others' from their public headers
+(PS3/make_sprx_exports.ps1 lists them when building).
+PS3/make_sprx_stub.bat makes the stub libraries; *_prx_stub.a, without the
+loader, is for modules that import a library (the others import SDL with
+SDL_prx_stub.a).
+
 
 Implementation notes:
 

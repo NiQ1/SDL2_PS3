@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- What a program links for each of SDL's libraries: the static libraries
+       (SDL.a and so on, with what they use), or with /p:SDLPS3Library=Shared
+       the stub libraries of the PRX modules (SDL_stub.a and so on), which
+       load SDL.sprx and the others before main() runs. The modules go in the
+       program's directory. Import this after the "UserMacros" group and add
+       $(SDLPS3Lib_SDL) and the others the program uses to its libraries. -->
+  <PropertyGroup>
+    <SDLPS3LibDir Condition="'$(SDLPS3LibDir)'==''">$(SolutionDir)PS3_$(Configuration)\</SDLPS3LibDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SDLPS3Library)'!='Shared'">
+    <SDLPS3Lib_SDL>$(SDLPS3LibDir)SDL.a</SDLPS3Lib_SDL>
+    <SDLPS3Lib_SDL_mixer>$(SDLPS3LibDir)SDL_mixer.a</SDLPS3Lib_SDL_mixer>
+    <SDLPS3Lib_SDL_image>$(SDLPS3LibDir)SDL_image.a;$(SDLPS3LibDir)tiff.a;$(SDLPS3LibDir)libpng.a;$(SDLPS3LibDir)jpeg-9f.a;$(SDLPS3LibDir)zlib.a</SDLPS3Lib_SDL_image>
+    <SDLPS3Lib_SDL_ttf>$(SDLPS3LibDir)SDL_ttf.a;$(SDLPS3LibDir)freetype.a;$(SDLPS3LibDir)zlib.a</SDLPS3Lib_SDL_ttf>
+    <SDLPS3Lib_SDL_net>$(SDLPS3LibDir)SDL_net.a</SDLPS3Lib_SDL_net>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SDLPS3Library)'=='Shared'">
+    <SDLPS3Lib_SDL>$(SDLPS3LibDir)SDL_stub.a</SDLPS3Lib_SDL>
+    <SDLPS3Lib_SDL_mixer>$(SDLPS3LibDir)SDL_mixer_stub.a</SDLPS3Lib_SDL_mixer>
+    <SDLPS3Lib_SDL_image>$(SDLPS3LibDir)SDL_image_stub.a</SDLPS3Lib_SDL_image>
+    <SDLPS3Lib_SDL_ttf>$(SDLPS3LibDir)SDL_ttf_stub.a</SDLPS3Lib_SDL_ttf>
+    <SDLPS3Lib_SDL_net>$(SDLPS3LibDir)SDL_net_stub.a</SDLPS3Lib_SDL_net>
+    <!-- Objects are kept apart from the static build's -->
+    <IntDir>PS3_$(Configuration)_Shared\</IntDir>
+  </PropertyGroup>
+</Project>

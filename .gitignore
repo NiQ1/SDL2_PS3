@@ -256,3 +256,5 @@ external/**/PS3/PS3_Release/
 # PS3 build output, wherever the project is
 PS3_Debug/
 PS3_Release/
+PS3_Debug_Shared/
+PS3_Release_Shared/
