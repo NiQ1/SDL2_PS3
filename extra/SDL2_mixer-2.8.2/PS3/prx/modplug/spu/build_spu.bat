@@ -13,6 +13,9 @@ if not exist "%TMPDIR%" mkdir "%TMPDIR%"
 set MODPLUG=..\..\..\..\..\..\external\libmodplug-0.8.9.0\src
 %SPUGXX% -O2 -Wall -mspurs-task -fno-exceptions -fno-rtti -I. -I%MODPLUG% -I%MODPLUG%\libmodplug -DWORDS_BIGENDIAN=1 -o "%TMPDIR%\ps3modplug.spu.elf" ps3modplug.spu.cpp -lm || goto :error
 
+rem Without symbols, which nothing on the PS3 needs
+"%SCE_PS3_ROOT%\host-win32\spu\bin\spu-lv2-strip.exe" -s "%TMPDIR%\ps3modplug.spu.elf" || goto :error
+
 rem SPU images are loaded from 128 byte aligned memory
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$out = New-Object System.Text.StringBuilder;" ^

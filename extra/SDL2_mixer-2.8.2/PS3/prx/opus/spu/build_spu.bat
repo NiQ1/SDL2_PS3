@@ -94,6 +94,9 @@ for %%f in (%HOT%) do %SPUGCC% %CFLAGS% -c %%f -o "%TMPDIR%\obj\hot_%%~nf.o" || 
 for %%f in (%SRC%) do %SPUGCC% %CFLAGS% -fno-inline -c %%f -o "%TMPDIR%\obj\%%~nf.o" || goto :error
 %SPUGCC% -mspurs-task -Wl,--gc-sections -Wl,--strip-debug -o "%TMPDIR%\ps3opus.spu.elf" "%TMPDIR%\obj\*.o" -lm || goto :error
 
+rem Without symbols, which nothing on the PS3 needs
+"%SCE_PS3_ROOT%\host-win32\spu\bin\spu-lv2-strip.exe" -s "%TMPDIR%\ps3opus.spu.elf" || goto :error
+
 rem SPU images are loaded from 128 byte aligned memory
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$out = New-Object System.Text.StringBuilder;" ^

@@ -11,6 +11,9 @@ if not exist "%TMPDIR%" mkdir "%TMPDIR%"
 
 %SPUGCC% -O3 -Wall -mspurs-task -o "%TMPDIR%\ps3flac.spu.elf" ps3flac.spu.c || goto :error
 
+rem Without symbols, which nothing on the PS3 needs
+"%SCE_PS3_ROOT%\host-win32\spu\bin\spu-lv2-strip.exe" -s "%TMPDIR%\ps3flac.spu.elf" || goto :error
+
 rem SPU images are loaded from 128 byte aligned memory
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$out = New-Object System.Text.StringBuilder;" ^

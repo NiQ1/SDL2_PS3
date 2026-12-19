@@ -71,6 +71,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\..\..\..\src\loadso\ps3\SDL_ps3prx.h" />
+    <ClInclude Include="ps3flac_shared.h" />
+    <ClInclude Include="ps3flac_spu_compiled.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\..\external\flac-1.4.3\PS3\libflac.vcxproj">
