@@ -20307,11 +20307,15 @@ SOURCES="$SOURCES $srcdir/src/joystick/*.c"
 SOURCES="$SOURCES $srcdir/src/libm/*.c"
 SOURCES="$SOURCES $srcdir/src/misc/*.c"
 SOURCES="$SOURCES $srcdir/src/power/*.c"
-#SOURCES="$SOURCES $srcdir/src/filesystem/*.c"
+SOURCES="$SOURCES $srcdir/src/filesystem/*.c"
+SOURCES="$SOURCES $srcdir/src/filesystem/posix/*.c"
+SOURCES="$SOURCES $srcdir/src/filesystem/dummy/SDL_sysfsops.c"
 SOURCES="$SOURCES $srcdir/src/render/*.c"
 SOURCES="$SOURCES $srcdir/src/render/*/*.c"
 SOURCES="$SOURCES $srcdir/src/sensor/*.c"
 SOURCES="$SOURCES $srcdir/src/stdlib/*.c"
+SOURCES="$SOURCES $srcdir/src/storage/*.c"
+SOURCES="$SOURCES $srcdir/src/storage/generic/*.c"
 SOURCES="$SOURCES $srcdir/src/thread/*.c"
 SOURCES="$SOURCES $srcdir/src/timer/*.c"
 SOURCES="$SOURCES $srcdir/src/video/*.c"
@@ -29107,6 +29111,7 @@ printf "%s\n" "#define SDL_POWER_WINDOWS 1" >>confdefs.h
 printf "%s\n" "#define SDL_FILESYSTEM_WINDOWS 1" >>confdefs.h
 
             SOURCES="$SOURCES $srcdir/src/filesystem/windows/SDL_sysfilesystem.c"
+            SOURCES="$SOURCES $srcdir/src/filesystem/windows/SDL_sysfsops.c"
             have_filesystem=yes
         fi
         # Set up files for the thread library

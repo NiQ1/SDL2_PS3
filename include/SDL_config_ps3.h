@@ -164,6 +164,7 @@
 #define SDL_SENSOR_DUMMY 1
 #define SDL_LOADSO_PS3 1
 #define SDL_FILESYSTEM_PS3 1
+#define SDL_STORAGE_PRIVATE 1 /* save data */
 #define SDL_POWER_HARDWIRED 1
 
 #define SDL_THREAD_PS3 1

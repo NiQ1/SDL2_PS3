@@ -72,6 +72,10 @@ typedef struct SDL_DeviceData
 
 /* Records the display buffer flipped to, or -1 when it's freed */
 extern void PS3_SetDisplayedBuffer(int id, Uint32 offset);
+/* Whether the calling thread is the one that shows the game's frames, or
+   nothing has been shown, so it should show frames while it waits for a
+   system dialog */
+extern SDL_bool PS3_IsDisplayThread(void);
 
 /* System dialogs are drawn into the display buffers as they're flipped to,
    so a blocking dialog keeps flipping to copies of the game's frame, or to

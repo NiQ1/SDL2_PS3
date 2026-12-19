@@ -196,6 +196,18 @@
     <Filter Include="Source Files\video\yuv2rgb">
       <UniqueIdentifier>{1708134b-e38b-5565-8a8a-bea37e14d31b}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\storage">
+      <UniqueIdentifier>{7d508e09-8f9b-4dab-a011-0b93ffd5a11e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\storage\generic">
+      <UniqueIdentifier>{114a8206-289d-4912-987f-2e864e474a06}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\filesystem">
+      <UniqueIdentifier>{c23fba6d-1bc5-49e2-8586-af8013d77f40}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\storage">
+      <UniqueIdentifier>{9e85d378-658c-4c9b-aac7-a0585b7a80a7}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\src\SDL.c">
@@ -554,6 +566,18 @@
     </ClCompile>
     <ClCompile Include="..\..\src\video\yuv2rgb\yuv_rgb_std.c">
       <Filter>Source Files\video\yuv2rgb</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\filesystem\SDL_filesystem.c">
+      <Filter>Source Files\filesystem</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\filesystem\dummy\SDL_sysfsops.c">
+      <Filter>Source Files\filesystem\dummy</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\storage\SDL_storage.c">
+      <Filter>Source Files\storage</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\storage\generic\SDL_genericstorage.c">
+      <Filter>Source Files\storage\generic</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -1132,6 +1156,15 @@
     </ClInclude>
     <ClInclude Include="..\..\src\video\yuv2rgb\yuv_rgb_std_func.h">
       <Filter>Header Files\video\yuv2rgb</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\include\SDL_storage.h">
+      <Filter>Header Files\public</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\filesystem\SDL_sysfilesystem.h">
+      <Filter>Header Files\filesystem</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\storage\SDL_sysstorage.h">
+      <Filter>Header Files\storage</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

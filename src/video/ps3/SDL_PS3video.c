@@ -32,6 +32,7 @@
 
 #include "SDL_video.h"
 #include "SDL_mouse.h"
+#include "SDL_thread.h"
 #include "../SDL_sysvideo.h"
 #include "../SDL_pixels_c.h"
 #include "../../events/SDL_events_c.h"
@@ -71,6 +72,7 @@ static CellGcmContextData *ps3_gcm_context;
 /* The display buffer being shown, copied while a system dialog is open */
 static int ps3_displayed_id = -1; /* -1 if there's none */
 static Uint32 ps3_displayed_offset;
+static SDL_threadID ps3_displayed_thread; /* the thread that showed it */
 
 /* Display buffer IDs neither the window framebuffer nor the renderer uses */
 #define PS3_DIALOG_DISPLAY_BUFFER 6
@@ -109,6 +111,12 @@ void PS3_SetDisplayedBuffer(int id, Uint32 offset)
 {
     ps3_displayed_id = id;
     ps3_displayed_offset = offset;
+    ps3_displayed_thread = SDL_ThreadID();
+}
+
+SDL_bool PS3_IsDisplayThread(void)
+{
+    return (ps3_displayed_id < 0 || ps3_displayed_thread == SDL_ThreadID()) ? SDL_TRUE : SDL_FALSE;
 }
 
 static void PS3_FreeDialogBuffers(PS3_DialogFrames *frames)
