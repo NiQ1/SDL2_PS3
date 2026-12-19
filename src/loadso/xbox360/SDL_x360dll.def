@@ -1,0 +1,4 @@
+; Exports for an Xbox 360 DLL that SDL_LoadObject() can load; see
+; SDL_x360dll.h. The Xbox 360 only finds exports by number.
+EXPORTS
+    SDL_X360DLL_Info @1 DATA

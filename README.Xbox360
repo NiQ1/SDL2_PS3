@@ -29,6 +29,15 @@ tiff, libpng, jpeg-9f and zlib. Each project writes its .lib to a
 <Configuration> folder next to its .vcxproj; Xbox360/testsdl (testlibs.c)
 shows the library paths and links and initializes all of them.
 
+SDL_mixer's decoders are DLLs that it loads when they're first needed, so
+that a game only has the ones it uses in memory: mpg123.xex (MP3),
+vorbis.xex (Ogg Vorbis), opus.xex (Opus), flac.xex (FLAC) and modplug.xex
+(MOD and other tracker formats). They're built next to SDL_mixer.lib (by the
+projects in extra/SDL2_mixer-2.8.2/Xbox360/dll) and have to be copied to the
+game's folder (game:\) to play those formats. A game doesn't link the
+decoder libraries for SDL_mixer (linking them does no harm; nothing uses
+them). Once loaded, a decoder DLL stays loaded until Mix_Quit().
+
 Applications provide their own main() (SDL doesn't redefine it on the
 Xbox 360), and include SDL.h with ../include in the include path.
 
@@ -55,6 +64,18 @@ Implementation notes:
   fit in EDRAM (10 MB, e.g. up to about 1600x1600).
 - Audio: XAudio2, 16-bit or float PCM at any rate (XAudio2 resamples to
   the console's 48 kHz).
+- SDL_LoadObject() loads Xbox 360 DLLs built with
+  src/loadso/xbox360/SDL_x360dll_module.c and SDL_x360dll.def (see
+  SDL_x360dll.h). The system finds a DLL's exports only by number, so such a
+  DLL exports one table of its functions by name, which SDL_LoadFunction()
+  searches. A name without a device is looked up in game:\. Each DLL has its
+  own C library and heap. The system doesn't relocate DLLs, so each needs its
+  own base address; the decoder DLLs use 4 KB pages (smaller in memory than
+  64 KB ones) at 0x9A000000-0x9B3FFFFF, in 4 MB slots.
+- The firmware's own decoders don't help SDL_mixer: the XMA hardware
+  decoder and the xWMA decoder only take those formats, and the music
+  player's MP3/WMA/AAC decoder (XMP) only plays the user's music library or
+  one title playlist at a time, without seeking.
 - Controllers: XInput, up to 4 with hotplug and rumble, same raw layout as
   SDL's Windows XInput driver (the player number matches the ring of light).
   The guide button is reserved by the system.
@@ -72,7 +93,6 @@ Not supported:
 - Mouse (only available through the devkit's debug channel).
 - Filesystem paths (SDL_GetBasePath/SDL_GetPrefPath); use game:\ and the
   XContent APIs directly.
-- SDL_LoadObject() (dynamic loading).
 - Haptic and sensor APIs (controller rumble works through
   SDL_GameControllerRumble()/SDL_JoystickRumble()).
 

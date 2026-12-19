@@ -242,6 +242,12 @@ extra/**/Xbox360/Release_LTCG/
 extra/**/Xbox360/Profile/
 extra/**/Xbox360/Profile_FastCap/
 extra/**/Xbox360/CodeAnalysis/
+extra/**/Xbox360/dll/*/Debug/
+extra/**/Xbox360/dll/*/Release/
+extra/**/Xbox360/dll/*/Release_LTCG/
+extra/**/Xbox360/dll/*/Profile/
+extra/**/Xbox360/dll/*/Profile_FastCap/
+extra/**/Xbox360/dll/*/CodeAnalysis/
 PS3/testsdl/PS3_Debug/
 PS3/testsdl/PS3_Release/
 PS3/testsdl/*.vcxproj.user

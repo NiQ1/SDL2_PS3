@@ -62,6 +62,35 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "testsdl", "testsdl\testsdl.
 		{2D9A5F3E-1C7B-4A8E-B6D4-9E3C5A1F7B82} = {2D9A5F3E-1C7B-4A8E-B6D4-9E3C5A1F7B82}
 	EndProjectSection
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "mpg123_dll", "..\extra\SDL2_mixer-2.8.2\Xbox360\dll\mpg123\mpg123_dll.vcxproj", "{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}"
+	ProjectSection(ProjectDependencies) = postProject
+		{1EB8A94A-AAEB-4AB0-A799-84AF74D3BE31} = {1EB8A94A-AAEB-4AB0-A799-84AF74D3BE31}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "vorbis_dll", "..\extra\SDL2_mixer-2.8.2\Xbox360\dll\vorbis\vorbis_dll.vcxproj", "{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}"
+	ProjectSection(ProjectDependencies) = postProject
+		{B4D3FF5C-2E4C-406A-A855-9DD71BE0A89A} = {B4D3FF5C-2E4C-406A-A855-9DD71BE0A89A}
+		{0520D7BD-6FB9-4598-A001-2838E765DFA9} = {0520D7BD-6FB9-4598-A001-2838E765DFA9}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "opus_dll", "..\extra\SDL2_mixer-2.8.2\Xbox360\dll\opus\opus_dll.vcxproj", "{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}"
+	ProjectSection(ProjectDependencies) = postProject
+		{F5A6771D-434B-43E8-8F00-500DAE1B392F} = {F5A6771D-434B-43E8-8F00-500DAE1B392F}
+		{5798C835-BD55-40A0-AE56-C5E13C1B754B} = {5798C835-BD55-40A0-AE56-C5E13C1B754B}
+		{0520D7BD-6FB9-4598-A001-2838E765DFA9} = {0520D7BD-6FB9-4598-A001-2838E765DFA9}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "flac_dll", "..\extra\SDL2_mixer-2.8.2\Xbox360\dll\flac\flac_dll.vcxproj", "{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}"
+	ProjectSection(ProjectDependencies) = postProject
+		{E924E7CC-2177-4C12-A78E-20F588191354} = {E924E7CC-2177-4C12-A78E-20F588191354}
+		{0520D7BD-6FB9-4598-A001-2838E765DFA9} = {0520D7BD-6FB9-4598-A001-2838E765DFA9}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "modplug_dll", "..\extra\SDL2_mixer-2.8.2\Xbox360\dll\modplug\modplug_dll.vcxproj", "{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}"
+	ProjectSection(ProjectDependencies) = postProject
+		{9EB5BBD5-2AF7-42CC-8AF9-E77927BDD373} = {9EB5BBD5-2AF7-42CC-8AF9-E77927BDD373}
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		CodeAnalysis|Xbox 360 = CodeAnalysis|Xbox 360
@@ -284,6 +313,66 @@ Global
 		{3C6C2B0E-6A1F-4E57-9C2E-7B1D3A5F0E21}.Release_LTCG|Xbox 360.ActiveCfg = Release|Xbox 360
 		{3C6C2B0E-6A1F-4E57-9C2E-7B1D3A5F0E21}.Release|Xbox 360.ActiveCfg = Release|Xbox 360
 		{3C6C2B0E-6A1F-4E57-9C2E-7B1D3A5F0E21}.Release|Xbox 360.Build.0 = Release|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.CodeAnalysis|Xbox 360.ActiveCfg = CodeAnalysis|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.CodeAnalysis|Xbox 360.Build.0 = CodeAnalysis|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.Debug|Xbox 360.ActiveCfg = Debug|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.Debug|Xbox 360.Build.0 = Debug|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.Profile_FastCap|Xbox 360.ActiveCfg = Profile_FastCap|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.Profile_FastCap|Xbox 360.Build.0 = Profile_FastCap|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.Profile|Xbox 360.ActiveCfg = Profile|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.Profile|Xbox 360.Build.0 = Profile|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.Release_LTCG|Xbox 360.ActiveCfg = Release_LTCG|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.Release_LTCG|Xbox 360.Build.0 = Release_LTCG|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.Release|Xbox 360.ActiveCfg = Release|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C01}.Release|Xbox 360.Build.0 = Release|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.CodeAnalysis|Xbox 360.ActiveCfg = CodeAnalysis|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.CodeAnalysis|Xbox 360.Build.0 = CodeAnalysis|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.Debug|Xbox 360.ActiveCfg = Debug|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.Debug|Xbox 360.Build.0 = Debug|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.Profile_FastCap|Xbox 360.ActiveCfg = Profile_FastCap|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.Profile_FastCap|Xbox 360.Build.0 = Profile_FastCap|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.Profile|Xbox 360.ActiveCfg = Profile|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.Profile|Xbox 360.Build.0 = Profile|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.Release_LTCG|Xbox 360.ActiveCfg = Release_LTCG|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.Release_LTCG|Xbox 360.Build.0 = Release_LTCG|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.Release|Xbox 360.ActiveCfg = Release|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C02}.Release|Xbox 360.Build.0 = Release|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.CodeAnalysis|Xbox 360.ActiveCfg = CodeAnalysis|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.CodeAnalysis|Xbox 360.Build.0 = CodeAnalysis|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.Debug|Xbox 360.ActiveCfg = Debug|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.Debug|Xbox 360.Build.0 = Debug|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.Profile_FastCap|Xbox 360.ActiveCfg = Profile_FastCap|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.Profile_FastCap|Xbox 360.Build.0 = Profile_FastCap|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.Profile|Xbox 360.ActiveCfg = Profile|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.Profile|Xbox 360.Build.0 = Profile|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.Release_LTCG|Xbox 360.ActiveCfg = Release_LTCG|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.Release_LTCG|Xbox 360.Build.0 = Release_LTCG|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.Release|Xbox 360.ActiveCfg = Release|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C03}.Release|Xbox 360.Build.0 = Release|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.CodeAnalysis|Xbox 360.ActiveCfg = CodeAnalysis|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.CodeAnalysis|Xbox 360.Build.0 = CodeAnalysis|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.Debug|Xbox 360.ActiveCfg = Debug|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.Debug|Xbox 360.Build.0 = Debug|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.Profile_FastCap|Xbox 360.ActiveCfg = Profile_FastCap|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.Profile_FastCap|Xbox 360.Build.0 = Profile_FastCap|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.Profile|Xbox 360.ActiveCfg = Profile|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.Profile|Xbox 360.Build.0 = Profile|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.Release_LTCG|Xbox 360.ActiveCfg = Release_LTCG|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.Release_LTCG|Xbox 360.Build.0 = Release_LTCG|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.Release|Xbox 360.ActiveCfg = Release|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C04}.Release|Xbox 360.Build.0 = Release|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.CodeAnalysis|Xbox 360.ActiveCfg = CodeAnalysis|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.CodeAnalysis|Xbox 360.Build.0 = CodeAnalysis|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.Debug|Xbox 360.ActiveCfg = Debug|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.Debug|Xbox 360.Build.0 = Debug|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.Profile_FastCap|Xbox 360.ActiveCfg = Profile_FastCap|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.Profile_FastCap|Xbox 360.Build.0 = Profile_FastCap|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.Profile|Xbox 360.ActiveCfg = Profile|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.Profile|Xbox 360.Build.0 = Profile|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.Release_LTCG|Xbox 360.ActiveCfg = Release_LTCG|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.Release_LTCG|Xbox 360.Build.0 = Release_LTCG|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.Release|Xbox 360.ActiveCfg = Release|Xbox 360
+		{4F0C1D2A-6B3E-4A51-9C7D-1E2F3A4B5C05}.Release|Xbox 360.Build.0 = Release|Xbox 360
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

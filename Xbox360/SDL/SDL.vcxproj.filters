@@ -136,7 +136,7 @@
     <Filter Include="Source Files\loadso">
       <UniqueIdentifier>{6fa32fae-631f-55f9-8315-791951475c45}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\loadso\dummy">
+    <Filter Include="Source Files\loadso\xbox360">
       <UniqueIdentifier>{fa365d72-2858-588a-a925-84e61aca026d}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files\locale">
@@ -390,8 +390,8 @@
     <ClCompile Include="..\..\src\libm\s_tan.c">
       <Filter>Source Files\libm</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\loadso\dummy\SDL_sysloadso.c">
-      <Filter>Source Files\loadso\dummy</Filter>
+    <ClCompile Include="..\..\src\loadso\xbox360\SDL_sysloadso.c">
+      <Filter>Source Files\loadso\xbox360</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\locale\SDL_locale.c">
       <Filter>Source Files\locale</Filter>
