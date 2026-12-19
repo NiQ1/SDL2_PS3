@@ -63,6 +63,7 @@
 #define PS3AUDIO_SPU_SLEEP_MIX  8192 /* mixed samples from which the PPU sleeps while waiting */
 #define PS3AUDIO_SPU_MAX_CHANS  8
 #define PS3AUDIO_SPU_MAX_PHASES 1024 /* see the SPU program */
+#define PS3AUDIO_SPU_MAX_STEP   64   /* input frames per output frame; see the SPU program */
 
 #define PS3AUDIO_JOB_NOP      0
 #define PS3AUDIO_JOB_MIX      1
@@ -144,8 +145,14 @@ static SDL_bool PS3AUDIO_SendSPUJob(Uint32 timeout, SDL_bool long_job)
             if (cellSpursEventFlagWait(spu_flag, &bits, CELL_SPURS_EVENT_FLAG_OR) != CELL_OK) {
                 return SDL_FALSE; /* don't know when it'll be done */
             }
-        } else if (timeout && SDL_GetTicks64() - start > timeout) {
-            return SDL_FALSE;
+        } else {
+            if (timeout && SDL_GetTicks64() - start > timeout) {
+                return SDL_FALSE;
+            }
+            /* Spinning leaves the issue slots to the PPU's other hardware
+               thread (lowering the thread's priority would too, but a game
+               isn't allowed to) */
+            __db16cyc();
         }
     }
     __lwsync(); /* the results are read after the SPU wrote them */
@@ -323,6 +330,7 @@ SDL_bool SDL_PlatformResampleAudio(int chans, int inrate, int outrate,
     if (outframes < PS3AUDIO_SPU_MIN_FRAMES || chans < 1 || chans > PS3AUDIO_SPU_MAX_CHANS ||
         inrate <= 0 || outrate <= 0 || paddinglen < 5 ||
         (Uint32)outrate / PS3AUDIO_Gcd((Uint32)inrate, (Uint32)outrate) > PS3AUDIO_SPU_MAX_PHASES ||
+        (Uint64)inrate > (Uint64)outrate * PS3AUDIO_SPU_MAX_STEP ||
         ((uintptr_t)lpadding & 3) || ((uintptr_t)rpadding & 3) ||
         ((uintptr_t)inbuf & 3) || ((uintptr_t)outbuf & 3) ||
         !PS3_SPUCanAccess(lpadding, (size_t)paddinglen * chans * sizeof(float)) ||

@@ -38,6 +38,11 @@
      Its ten coefficients for an output frame only depend on where the frame
      falls between two input frames, which repeats every outrate / gcd(inrate,
      outrate) frames, so they're worked out once per pair of rates.
+     The input is used as it is in memory. For mono and stereo, the ten
+     frames an output frame needs are three or five vectors, multiplied by
+     the coefficients and then added up across the vector, for four mono or
+     two stereo output frames at a time; with more channels, each vector of
+     four channels of the output is ten of the input times a coefficient.
 
    The buffers can start anywhere. DMA moves aligned 16 byte blocks, so the
    blocks around the data are read, and only the bytes of the destination
@@ -63,10 +68,11 @@
 #define MAX_CHANNELS 8
 #define TAPS         10 /* input frames s-4 to s+5 for an output frame after frame s */
 #define MAX_PHASES   1024
+#define MAX_STEP     64 /* input frames per output frame, as in SDL_ps3audio_spu.c */
 
 #define MIX_PIECE     4096 /* bytes mixed at a time */
-#define IN_FRAMES     1024 /* input frames per piece, without the taps around them */
-#define IN_BYTES      (IN_FRAMES * MAX_CHANNELS * 4)
+#define IN_BYTES      32768 /* input bytes per piece, with the taps around them */
+#define RAW_BEFORE    (4 * MAX_CHANNELS * 4 + 16) /* room in raw[] for the left padding */
 #define OUT_BYTES     8192 /* output bytes per piece */
 #define CONVERT_PIECE 4096 /* samples converted at a time: 16 KB in raw, 8 KB in out */
 #define DMA_MAX       16384
@@ -104,9 +110,27 @@ CELL_SPU_LS_PARAM(0, 16 * 1024);
 static AudioJob job __attribute__((aligned(128)));
 static AudioDone done __attribute__((aligned(128)));
 
-/* Kept between jobs: the resampling coefficients for the last rates */
-static float coefs[MAX_PHASES][TAPS] __attribute__((aligned(16)));
+/* Kept between jobs: the resampling coefficients for the last rates, each
+   phase's in three vectors (the last two are zero), and the number of input
+   frames from each phase's output frame to the next */
+static float coefs[MAX_PHASES][12] __attribute__((aligned(16)));
+static uint32_t steps[MAX_PHASES];
 static uint32_t phase_inrate, phase_outrate, phases;
+
+/* Shuffle patterns: bytes 0-15 are from the first vector, 16-31 from the second */
+static const vec_uchar16 iota = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+static const vec_uchar16 pick_lo = { 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23 };    /* a0 a1 b0 b1 */
+static const vec_uchar16 pick_hi = { 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31 }; /* a2 a3 b2 b3 */
+static const vec_uchar16 pick_even = { 0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27 }; /* a0 a2 b0 b2 */
+static const vec_uchar16 pick_odd = { 4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31 }; /* a1 a3 b1 b3 */
+static const vec_uchar16 dup_lo = { 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7 };              /* a0 a0 a1 a1 */
+static const vec_uchar16 dup_hi = { 8, 9, 10, 11, 8, 9, 10, 11, 12, 13, 14, 15, 12, 13, 14, 15 };  /* a2 a2 a3 a3 */
+static const vec_uchar16 splat[4] = {
+    { 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3 },
+    { 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7 },
+    { 8, 9, 10, 11, 8, 9, 10, 11, 8, 9, 10, 11, 8, 9, 10, 11 },
+    { 12, 13, 14, 15, 12, 13, 14, 15, 12, 13, 14, 15, 12, 13, 14, 15 }
+};
 
 /* Buffers for a job, in the volatile area */
 typedef struct
@@ -116,9 +140,8 @@ typedef struct
     uint8_t mix_dst[MIX_PIECE + 32] __attribute__((aligned(128)));
 
     /* Resampling */
-    uint8_t raw[IN_BYTES + TAPS * MAX_CHANNELS * 4 + 64] __attribute__((aligned(128)));
+    uint8_t raw[RAW_BEFORE + 16 + IN_BYTES + 64] __attribute__((aligned(128)));
     uint8_t edge[2][TAPS * MAX_CHANNELS * 4 + 32] __attribute__((aligned(128)));
-    vec_float4 frames[(IN_FRAMES + TAPS) * 2]; /* each frame in 1 or 2 vectors */
     uint8_t out[OUT_BYTES + 32] __attribute__((aligned(128)));
 } Buffers;
 
@@ -354,51 +377,103 @@ static void MakePhases(void)
             coefs[p][4 - j] = (left < RESAMPLER_FILTER_SIZE) ? ResamplerFilter[left] + interpolation1 * ResamplerFilterDifference[left] : 0.0f;
             coefs[p][5 + j] = (right < RESAMPLER_FILTER_SIZE) ? ResamplerFilter[right] + interpolation2 * ResamplerFilterDifference[right] : 0.0f;
         }
+        coefs[p][10] = coefs[p][11] = 0.0f;
+        steps[p] = (uint32_t)(((uint64_t)fraction + inrate) / outrate);
         fraction = (uint32_t)(((uint64_t)fraction + inrate) % outrate);
     }
     phase_inrate = inrate;
     phase_outrate = outrate;
 }
 
+/* A shuffle pattern for the 16 bytes from offset bytes into the first of
+   two vectors */
+static inline vec_uchar16 BytesFrom(uint32_t offset)
+{
+    /* Bytes add without carries, as none passes 31 */
+    return (vec_uchar16)spu_add((vec_uint4)iota, (vec_uint4)spu_splats((unsigned char)offset));
+}
+
+/* The four floats from x, which is 4 byte aligned, with m = BytesFrom() of
+   its offset in its block */
+static inline vec_float4 Load4(const float *x, vec_uchar16 m)
+{
+    const vec_float4 *q = (const vec_float4 *)((uintptr_t)x & ~(uintptr_t)15);
+    return spu_shuffle(q[0], q[1], m);
+}
+
+/* Stores four floats at d, which is 4 byte aligned */
+static inline void Store4(float *d, vec_float4 v)
+{
+    vec_float4 *q = (vec_float4 *)((uintptr_t)d & ~(uintptr_t)15);
+    const uint32_t offset = (uint32_t)(uintptr_t)d & 15;
+    const vec_float4 moved = spu_rlqwbyte(v, 16 - offset);  /* v's first byte at offset */
+    const vec_uint4 mine = spu_rlmaskqwbyte(spu_splats(0xFFFFFFFFU), -(int)offset); /* bytes offset to 15 */
+
+    q[0] = spu_sel(q[0], moved, mine);
+    q[1] = spu_sel(moved, q[1], mine);
+}
+
 /* Puts frames first to first + count - 1 of the input, where frames before
-   the input come from the left padding and frames after it from the right
-   padding, into frames[], one or two vectors each */
-static void LoadFrames(int32_t first, uint32_t count, const float *lpad, const float *rpad)
+   the input come from the left padding, the five after it from the right
+   padding and any after those are silent, one after another in raw[] as
+   they are in the input. Returns where frame first is. */
+static const float *LoadWindow(int32_t first, uint32_t count, const float *lpad, const float *rpad)
 {
     const uint32_t chans = job.chans;
-    const uint32_t vecs = (chans + 3) / 4;
     const int32_t inframes = (int32_t)job.inframes;
+    const int32_t last = first + (int32_t)count - 1;
     const int32_t in_first = first < 0 ? 0 : first;
-    const int32_t in_last = (first + (int32_t)count - 1 < inframes - 1) ? first + (int32_t)count - 1 : inframes - 1;
-    const float *in = (const float *)raw;
-    uint32_t i, c;
+    const int32_t in_last = last < inframes - 1 ? last : inframes - 1;
+    float *win = (float *)(raw + RAW_BEFORE);
+    int32_t t;
+    uint32_t c;
 
     if (in_last >= in_first) {
-        const uint32_t at = GetAround(raw, job.src + (uint64_t)in_first * chans * 4, (uint32_t)(in_last - in_first + 1) * chans * 4, 0);
-        in = (const float *)(raw + at);
-        Wait(0);
+        const uint32_t at = GetAround(raw + RAW_BEFORE, job.src + (uint64_t)in_first * chans * 4, (uint32_t)(in_last - in_first + 1) * chans * 4, 0);
+        win = (float *)(raw + RAW_BEFORE + at) - (in_first - first) * (int32_t)chans;
+        Wait(0); /* the padding goes in the blocks around the input */
     }
-    for (i = 0; i < count; ++i) {
-        const int32_t t = first + (int32_t)i;
-        const float *f;
-        float *v = (float *)&frames[i * vecs];
+    for (t = first; t < 0 && t <= last; ++t) {
+        for (c = 0; c < chans; ++c) {
+            win[(t - first) * (int32_t)chans + (int32_t)c] = lpad[(t + 5) * (int32_t)chans + (int32_t)c];
+        }
+    }
+    for (t = (first > inframes ? first : inframes); t <= last; ++t) {
+        for (c = 0; c < chans; ++c) {
+            win[(t - first) * (int32_t)chans + (int32_t)c] = (t - inframes < 5) ? rpad[(t - inframes) * (int32_t)chans + (int32_t)c] : 0.0f;
+        }
+    }
+    return win;
+}
 
-        if (t < 0) {
-            f = lpad + (t + 5) * (int32_t)chans;
-        } else if (t >= inframes) {
-            f = rpad + (t - inframes) * (int32_t)chans;
-        } else {
-            f = in + (t - in_first) * (int32_t)chans;
-        }
-        if (chans == 2) {
-            v[0] = f[0];
-            v[1] = f[1];
-        } else {
-            for (c = 0; c < chans; ++c) {
-                v[c] = f[c];
-            }
-        }
-    }
+/* The ten taps of a mono output frame, from w on, times the coefficients:
+   a vector that adds up to the output */
+static inline vec_float4 MonoTaps(const float *w, const vec_float4 *c)
+{
+    const vec_float4 *q = (const vec_float4 *)((uintptr_t)w & ~(uintptr_t)15);
+    const vec_uchar16 m = BytesFrom((uint32_t)(uintptr_t)w & 15);
+    /* The last two of the third vector are past the taps, and their
+       coefficients zero (and SPU floats have no NaN or infinity, so that
+       gives zero whatever is there) */
+    vec_float4 a = spu_mul(c[0], spu_shuffle(q[0], q[1], m));
+    const vec_float4 b = spu_mul(c[1], spu_shuffle(q[1], q[2], m));
+    a = spu_madd(c[2], spu_shuffle(q[2], q[3], m), a);
+    return spu_add(a, b);
+}
+
+/* The ten taps of a stereo output frame, from w on, times the
+   coefficients: a vector whose first and third add up to the left
+   channel and second and fourth to the right */
+static inline vec_float4 StereoTaps(const float *w, const vec_float4 *c)
+{
+    const vec_float4 *q = (const vec_float4 *)((uintptr_t)w & ~(uintptr_t)15);
+    const vec_uchar16 m = BytesFrom((uint32_t)(uintptr_t)w & 15);
+    vec_float4 a = spu_mul(spu_shuffle(c[0], c[0], dup_lo), spu_shuffle(q[0], q[1], m));
+    vec_float4 b = spu_mul(spu_shuffle(c[0], c[0], dup_hi), spu_shuffle(q[1], q[2], m));
+    a = spu_madd(spu_shuffle(c[1], c[1], dup_lo), spu_shuffle(q[2], q[3], m), a);
+    b = spu_madd(spu_shuffle(c[1], c[1], dup_hi), spu_shuffle(q[3], q[4], m), b);
+    a = spu_madd(spu_shuffle(c[2], c[2], dup_lo), spu_shuffle(q[4], q[5], m), a);
+    return spu_add(a, b);
 }
 
 static void Resample(void)
@@ -406,6 +481,7 @@ static void Resample(void)
     const uint32_t chans = job.chans, inrate = job.inrate, outrate = job.outrate;
     const uint32_t vecs = (chans + 3) / 4;
     const uint32_t frame_bytes = chans * 4;
+    const uint32_t group = (chans == 1) ? 4 : (chans == 2) ? 2 : 1; /* output frames per vector */
     const uint32_t lpad_at = GetAround(edge[0], job.lpadding, 5 * frame_bytes, 1);
     const uint32_t rpad_at = GetAround(edge[1], job.rpadding, 5 * frame_bytes, 1);
     const float *lpad = (const float *)(edge[0] + lpad_at);
@@ -418,65 +494,123 @@ static void Resample(void)
     Wait(1);
 
     while (i < job.outframes) {
-        /* Output frames whose taps fit in frames[] and whose bytes fit in out[] */
         const int32_t s0 = (int32_t)((uint64_t)i * inrate / outrate);
         const uint32_t out_at = (uint32_t)((job.dst + (uint64_t)i * frame_bytes) & 15);
         uint32_t n = (OUT_BYTES - 16) / frame_bytes;
-        uint32_t k, p, fraction;
-        int32_t s;
-        float *o;
+        uint32_t whole, span, k, p;
+        uint32_t r = 0; /* the first tap of the next output frame, in frames after s0 - 4 */
+        const float *win;
 
+        /* Output frames whose taps fit in raw[]. They're worked out a whole
+           vector at a time, so a few more frames are loaded for the last.
+           With no more than MAX_STEP input frames per output frame, a vector's
+           worth always fits. */
         if (n > job.outframes - i) {
             n = job.outframes - i;
         }
-        while ((uint32_t)((uint64_t)(i + n - 1) * inrate / outrate - (uint64_t)s0) + TAPS > IN_FRAMES + TAPS - 1) {
+        for (;;) {
+            whole = (n + group - 1) & ~(group - 1);
+            span = (uint32_t)((uint64_t)(i + whole - 1) * inrate / outrate - (uint64_t)s0) + TAPS;
+            if (span * frame_bytes <= IN_BYTES || n == 1) {
+                break;
+            }
             n /= 2;
         }
-        LoadFrames(s0 - 4, (uint32_t)((uint64_t)(i + n - 1) * inrate / outrate - (uint64_t)s0) + TAPS, lpad, rpad);
+        win = LoadWindow(s0 - 4, span, lpad, rpad);
 
-        s = s0;
-        fraction = (uint32_t)((uint64_t)i * inrate % outrate);
+        /* Into out[] from its start; moved along after */
         p = (uint32_t)(i % phases);
-        o = (float *)(out + out_at);
-        for (k = 0; k < n; ++k) {
-            const vec_float4 *x = &frames[(uint32_t)(s - s0) * vecs];
-            const float *c = coefs[p];
-            uint32_t v;
+        if (chans == 1) {
+            vec_float4 *o = (vec_float4 *)out;
 
-            for (v = 0; v < vecs; ++v) {
-                const vec_float4 *xv = x + v;
-                vec_float4 a = spu_mul(xv[0], spu_splats(c[0]));
-                vec_float4 b = spu_mul(xv[vecs], spu_splats(c[1]));
-                a = spu_madd(xv[2 * vecs], spu_splats(c[2]), a);
-                b = spu_madd(xv[3 * vecs], spu_splats(c[3]), b);
-                a = spu_madd(xv[4 * vecs], spu_splats(c[4]), a);
-                b = spu_madd(xv[5 * vecs], spu_splats(c[5]), b);
-                a = spu_madd(xv[6 * vecs], spu_splats(c[6]), a);
-                b = spu_madd(xv[7 * vecs], spu_splats(c[7]), b);
-                a = spu_madd(xv[8 * vecs], spu_splats(c[8]), a);
-                b = spu_madd(xv[9 * vecs], spu_splats(c[9]), b);
-                a = spu_add(a, b);
-                if (chans == 2) {
-                    o[0] = spu_extract(a, 0);
-                    o[1] = spu_extract(a, 1);
-                } else {
-                    const uint32_t left = chans - v * 4;
-                    uint32_t c4;
-                    for (c4 = 0; c4 < 4 && c4 < left; ++c4) {
-                        o[v * 4 + c4] = spu_extract(a, (int)c4);
-                    }
+            for (k = 0; k < whole; k += 4) {
+                vec_float4 t0, t1, t2, t3, a, b;
+
+                t0 = MonoTaps(win + r, (const vec_float4 *)coefs[p]);
+                r += steps[p];
+                p = (p + 1 == phases) ? 0 : p + 1;
+                t1 = MonoTaps(win + r, (const vec_float4 *)coefs[p]);
+                r += steps[p];
+                p = (p + 1 == phases) ? 0 : p + 1;
+                t2 = MonoTaps(win + r, (const vec_float4 *)coefs[p]);
+                r += steps[p];
+                p = (p + 1 == phases) ? 0 : p + 1;
+                t3 = MonoTaps(win + r, (const vec_float4 *)coefs[p]);
+                r += steps[p];
+                p = (p + 1 == phases) ? 0 : p + 1;
+
+                /* Adding up across each: t0 to t3 become a vector of four */
+                a = spu_add(spu_shuffle(t0, t1, pick_lo), spu_shuffle(t0, t1, pick_hi));
+                b = spu_add(spu_shuffle(t2, t3, pick_lo), spu_shuffle(t2, t3, pick_hi));
+                *o++ = spu_add(spu_shuffle(a, b, pick_even), spu_shuffle(a, b, pick_odd));
+            }
+        } else if (chans == 2) {
+            vec_float4 *o = (vec_float4 *)out;
+
+            for (k = 0; k < whole; k += 2) {
+                vec_float4 t0, t1;
+
+                t0 = StereoTaps(win + 2 * r, (const vec_float4 *)coefs[p]);
+                r += steps[p];
+                p = (p + 1 == phases) ? 0 : p + 1;
+                t1 = StereoTaps(win + 2 * r, (const vec_float4 *)coefs[p]);
+                r += steps[p];
+                p = (p + 1 == phases) ? 0 : p + 1;
+
+                /* Left and right of both */
+                *o++ = spu_add(spu_shuffle(t0, t1, pick_lo), spu_shuffle(t0, t1, pick_hi));
+            }
+        } else {
+            /* Four channels per vector; the frames are written in order, so
+               each overwrites what the last vector of the one before wrote
+               past it */
+            float *o = (float *)out;
+
+            for (k = 0; k < n; ++k) {
+                const vec_float4 *c = (const vec_float4 *)coefs[p];
+                const vec_float4 c0 = spu_shuffle(c[0], c[0], splat[0]), c1 = spu_shuffle(c[0], c[0], splat[1]);
+                const vec_float4 c2 = spu_shuffle(c[0], c[0], splat[2]), c3 = spu_shuffle(c[0], c[0], splat[3]);
+                const vec_float4 c4 = spu_shuffle(c[1], c[1], splat[0]), c5 = spu_shuffle(c[1], c[1], splat[1]);
+                const vec_float4 c6 = spu_shuffle(c[1], c[1], splat[2]), c7 = spu_shuffle(c[1], c[1], splat[3]);
+                const vec_float4 c8 = spu_shuffle(c[2], c[2], splat[0]), c9 = spu_shuffle(c[2], c[2], splat[1]);
+                const float *w = win + r * chans;
+                /* Four frames are a whole number of blocks, so the taps'
+                   offsets in their blocks repeat every four */
+                const uint32_t at = (uint32_t)(uintptr_t)w;
+                const vec_uchar16 m0 = BytesFrom(at & 15), m1 = BytesFrom((at + frame_bytes) & 15);
+                const vec_uchar16 m2 = BytesFrom((at + 2 * frame_bytes) & 15), m3 = BytesFrom((at + 3 * frame_bytes) & 15);
+                uint32_t v;
+
+                for (v = 0; v < vecs; ++v) {
+                    const float *x = w + 4 * v;
+                    vec_float4 a = spu_mul(c0, Load4(x, m0));
+                    vec_float4 b = spu_mul(c1, Load4(x + chans, m1));
+                    a = spu_madd(c2, Load4(x + 2 * chans, m2), a);
+                    b = spu_madd(c3, Load4(x + 3 * chans, m3), b);
+                    a = spu_madd(c4, Load4(x + 4 * chans, m0), a);
+                    b = spu_madd(c5, Load4(x + 5 * chans, m1), b);
+                    a = spu_madd(c6, Load4(x + 6 * chans, m2), a);
+                    b = spu_madd(c7, Load4(x + 7 * chans, m3), b);
+                    a = spu_madd(c8, Load4(x + 8 * chans, m0), a);
+                    b = spu_madd(c9, Load4(x + 9 * chans, m1), b);
+                    Store4(o + 4 * v, spu_add(a, b));
                 }
+                o += chans;
+                r += steps[p];
+                p = (p + 1 == phases) ? 0 : p + 1;
             }
-            o += chans;
+        }
 
-            fraction += inrate;
-            while (fraction >= outrate) {
-                fraction -= outrate;
-                ++s;
+        /* Moved along to where the destination starts in its block */
+        if (out_at) {
+            const vec_uchar16 m = BytesFrom(16 - out_at);
+            vec_float4 *v = (vec_float4 *)out;
+            uint32_t j = (out_at + n * frame_bytes + 15) / 16;
+
+            while (--j > 0) {
+                v[j] = spu_shuffle(v[j - 1], v[j], m);
             }
-            if (++p == phases) {
-                p = 0;
-            }
+            v[0] = spu_shuffle(v[0], v[0], m); /* the bytes before out_at aren't written */
         }
         PutExact(out, job.dst + (uint64_t)i * frame_bytes, n * frame_bytes, 0);
         Wait(0);
