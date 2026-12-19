@@ -1820,7 +1820,7 @@ void CSoundFile::ProcessMidiMacro(UINT nChn, LPCSTR pszMidiMacro, UINT param)
 //---------------------------------------------------------------------------
 {
 	MODCHANNEL *pChn = &Chn[nChn];
-	DWORD dwMacro = (*((LPDWORD)pszMidiMacro)) & 0x7F5F7F5F;
+	DWORD dwMacro = bswapLE32(*((LPDWORD)pszMidiMacro)) & 0x7F5F7F5F;
 	// Not Internal Device ?
 	if (dwMacro != 0x30463046 && dwMacro != 0x31463046)
 	{
