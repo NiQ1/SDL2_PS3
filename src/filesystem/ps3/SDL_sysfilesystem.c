@@ -35,6 +35,7 @@
 #include "SDL_filesystem.h"
 #include "SDL_hints.h"
 #include "SDL_atomic.h"
+#include "SDL_ps3filesystem.h"
 
 #include <cell/sysmodule.h>
 #include <sysutil/sysutil_gamecontent.h>
@@ -118,6 +119,20 @@ static void PS3_CheckBoot(void)
     if (SDL_asprintf(&ps3_base_path, "%s/", usrdir_path) < 0) {
         ps3_base_path = NULL;
     }
+}
+
+void PS3_GetBootInfo(const char **title_id, const char **title, const char **content_path)
+{
+    SDL_bool loaded;
+
+    SDL_AtomicLock(&ps3_lock);
+    loaded = PS3_LoadGameModule();
+    PS3_CheckBoot();
+    PS3_UnloadGameModule(loaded);
+    SDL_AtomicUnlock(&ps3_lock);
+    *title_id = ps3_title_id[0] ? ps3_title_id : PS3_DEFAULT_TITLE_ID;
+    *title = ps3_title;
+    *content_path = ps3_content_path;
 }
 
 char *SDL_GetBasePath(void)

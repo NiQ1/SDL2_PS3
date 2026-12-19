@@ -164,8 +164,42 @@ Implementation notes:
   app name and 01.00) and a copy of the game's ICON0.PNG, if it has one;
   the XMB shows it with those. Game data that already exists is used as
   it is: an icon added to the game later doesn't reach it.
-  Save data isn't used: only the save data utility may access it, not the
-  file functions games use with these paths.
+  Save data isn't used by these: only the save data utility may access it,
+  not the file functions games use with these paths. SDL_storage.h is for
+  save data.
+- Storage: SDL_storage.h is SDL3's storage API, backported, with save
+  slots added. Title storage is the base path. User storage is save data,
+  one save data directory per slot, named <title ID>-<slot> (the slot in
+  capitals); SDL_OpenUserStorage() opens the "DATA" slot. The whole slot is
+  read into memory when it's opened, and written back as one file
+  (SDLDATA.BIN), with the game's ICON0.PNG, when it's closed, if anything
+  changed. So a slot should hold what's saved together, such as the
+  settings, or one saved game.
+  The flags of SDL_OpenUserStorageSlot() pick how it's loaded and saved:
+  0 is auto-save, which shows nothing but a saving indicator in the corner
+  (SDL_HINT_PS3_SAVEDATA_INDICATOR "0" hides it); CONFIRM_LOAD and
+  CONFIRM_SAVE ask before loading or overwriting that slot; DIALOG_LOAD and
+  DIALOG_SAVE show the system's save data list, of the saves whose names
+  start with <title ID>-<slot> ("SAVE" by default), for the player to pick
+  one, and DIALOG_SAVE also offers a new save, named with the first free
+  number. A slot opened with DIALOG_SAVE alone starts empty; SDL_CloseStorage()
+  shows the list. SDL_GetStorageSlot() gives the slot that was loaded or
+  saved. SDL_SetStorageSaveInfo() sets the text the XMB and the lists show
+  for the save (the game's title, by default, with no subtitle or details).
+  When loading or saving fails, the system tells the player, as Sony
+  requires; a damaged slot then opens empty, and is replaced when it's
+  saved. Opening or closing a slot blocks until the system is done; on the
+  thread that presents frames, the game's last frame stays on screen under
+  the system's dialogs and indicator.
+  SDL_HINT_STORAGE_ICON names another PNG for the save's icon (320x176),
+  relative to the base path. SDL_HINT_PS3_SAVEDATA_SECUREFILEID, 32 hex
+  digits, protects the save (SDLDATA.SEC) with that key, which the game must
+  then always use; data saved before it was set can still be loaded.
+  SDL_CopyFolderToStorage() and SDL_CopyStorageToFolder() copy a folder's
+  files into storage and back out, for a game that already keeps its saves
+  in files (in its pref path, say): copy them out after opening the slot,
+  and in before closing it.
+  PS3/teststorage tests it all; its arguments run the dialogs.
 
 
 SPU usage:
