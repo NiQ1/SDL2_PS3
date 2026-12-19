@@ -40,6 +40,7 @@
 #include <sysutil/sysutil_gamecontent.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <stdio.h>
 #include <string.h>
 
 /* Added to the title ID to name the game data: without it, it would be the
@@ -57,6 +58,7 @@ static SDL_bool ps3_checked_boot;
 static char ps3_title[CELL_GAME_SYSP_TITLE_SIZE];
 static char ps3_title_id[CELL_GAME_SYSP_TITLEID_SIZE];
 static char ps3_version[CELL_GAME_SYSP_VERSION_SIZE];
+static char ps3_content_path[CELL_GAME_PATH_MAX]; /* the booted game's ICON0.PNG and so on */
 
 static SDL_bool PS3_LoadGameModule(void)
 {
@@ -112,6 +114,7 @@ static void PS3_CheckBoot(void)
         SDL_SetError("cellGameContentPermit() failed: 0x%.8x", result);
         return;
     }
+    SDL_strlcpy(ps3_content_path, content_info_path, sizeof(ps3_content_path));
     if (SDL_asprintf(&ps3_base_path, "%s/", usrdir_path) < 0) {
         ps3_base_path = NULL;
     }
@@ -151,8 +154,40 @@ static SDL_bool PS3_IsValidGameDataName(const char *name)
     return SDL_TRUE;
 }
 
-/* Finds the game data, creating it if needed. Must be called with ps3_lock
-   held and the game module loaded. */
+/* Copies the booted game's icon, if it has one, into a game data directory,
+   so the XMB shows it with the game data. Quietly does nothing otherwise. */
+static void PS3_CopyIcon(const char *dir)
+{
+    char from[CELL_GAME_PATH_MAX + 16], to[CELL_GAME_PATH_MAX + 16];
+    FILE *in, *out;
+    char buf[4096];
+    size_t n;
+
+    if (!ps3_content_path[0]) {
+        return;
+    }
+    SDL_snprintf(from, sizeof(from), "%s/ICON0.PNG", ps3_content_path);
+    SDL_snprintf(to, sizeof(to), "%s/ICON0.PNG", dir);
+    in = fopen(from, "rb");
+    if (!in) {
+        return;
+    }
+    out = fopen(to, "wb");
+    if (out) {
+        while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+            if (fwrite(buf, 1, n, out) != n) {
+                break;
+            }
+        }
+        fclose(out);
+    }
+    fclose(in);
+}
+
+/* Finds the game data, creating it if needed (SDL_GetPrefPath() creates
+   what it returns, as on other platforms, so the game can write there; see
+   README.PS3). Must be called with ps3_lock held and the game module
+   loaded. */
 static void PS3_GetGameData(const char *app)
 {
     const char *hint = SDL_GetHint(SDL_HINT_PS3_GAMEDATA);
@@ -192,6 +227,8 @@ static void PS3_GetGameData(const char *app)
             SDL_SetError("cellGameCreateGameData() failed: 0x%.8x", result);
             return;
         }
+        /* What's put in the temporary directory goes with the game data */
+        PS3_CopyIcon(tmp_content_info_path);
     } else if (result != CELL_GAME_RET_OK) {
         SDL_SetError("cellGameDataCheck() failed: 0x%.8x", result);
         return;

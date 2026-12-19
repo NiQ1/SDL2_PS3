@@ -30,8 +30,17 @@ int main(int argc, char *argv[])
     char *base, *pref, *pref2, *path;
     SDL_RWops *rw;
     int runs = 0;
+    int i;
 
-    (void)argc;
+    /* NAME=value arguments set hints, such as SDL_PS3_GAMEDATA */
+    for (i = 1; i < argc; ++i) {
+        char *value = SDL_strchr(argv[i], '=');
+        if (value) {
+            *value++ = '\0';
+            SDL_SetHint(argv[i], value);
+            SDL_Log("FS hint %s=%s", argv[i], value);
+        }
+    }
     if (SDL_Init(0) < 0) {
         SDL_Log("FS SDL_Init failed: %s", SDL_GetError());
         return 1;
