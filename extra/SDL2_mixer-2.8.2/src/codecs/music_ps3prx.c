@@ -30,9 +30,11 @@
    those interfaces (Mix_MusicInterface_MPG123 becomes
    Mix_MusicInterface_MPG123_PRX while music_mpg123.c is compiled) and this
    file puts a wrapper in its place. The wrapper loads the real interface's
-   library when a file is opened with it and unloads it when the last music
-   or chunk using it is freed. Everything else goes straight to the real
-   interface.
+   library when a file is first opened with it, and keeps it until
+   Mix_Quit() (when no music using it is left), as SDL_mixer keeps the
+   libraries it loads; a game that needed a decoder once will most likely
+   need it again, and loading a module takes a while. Everything else goes
+   straight to the real interface.
 
    This way, an MP3 game doesn't load mpg123 at all unless a file needs it,
    such as an MP1, or with SPU decoding turned off (music_ps3adec.c). */
@@ -57,6 +59,9 @@ typedef struct
     const char *file;     /* the module, as given to SDL_LoadObject() */
     SDL_AudioSpec spec;   /* from Open() */
     SDL_bool spec_set;
+    SDL_bool real_loaded; /* the module is loaded */
+    SDL_bool real_opened; /* the real interface is opened with spec */
+    SDL_bool kept;        /* kept loaded until Mix_Quit() */
     int users;            /* open music and chunks */
     SDL_SpinLock lock;
 } PS3PRX_Decoder;
@@ -118,50 +123,64 @@ static int PS3PRX_Open(PS3PRX_Decoder *decoder, const SDL_AudioSpec *spec)
     return 0;
 }
 
-/* Loads and opens the real interface if nothing uses it yet */
+/* Closes and unloads the real interface; with the lock held */
+static void PS3PRX_UnloadReal(PS3PRX_Decoder *decoder)
+{
+    Mix_MusicInterface *real = decoder->real;
+
+    if (decoder->real_opened && real->Close) {
+        real->Close();
+    }
+    decoder->real_opened = SDL_FALSE;
+    if (real->Unload) {
+        real->Unload();
+    }
+    decoder->real_loaded = SDL_FALSE;
+    if (SDL_GetHintBoolean(PS3PRX_HINT_DEBUG_MUSIC_INTERFACES, SDL_FALSE)) {
+        SDL_Log("Unloaded %s\n", decoder->file);
+    }
+}
+
+/* Loads the real interface the first time, and opens it if it isn't */
 static int PS3PRX_Acquire(PS3PRX_Decoder *decoder)
 {
     Mix_MusicInterface *real = decoder->real;
     int result = 0;
 
     SDL_AtomicLock(&decoder->lock);
-    if (decoder->users == 0) {
-        if (!decoder->spec_set) {
-            result = Mix_SetError("Audio device hasn't been opened");
-        } else if (real->Load && real->Load() < 0) {
+    if (!decoder->spec_set) {
+        result = Mix_SetError("Audio device hasn't been opened");
+    } else if (!decoder->real_loaded) {
+        if (real->Load && real->Load() < 0) {
             result = -1;
-        } else if (real->Open && real->Open(&decoder->spec) < 0) {
-            if (real->Unload) {
-                real->Unload();
+        } else {
+            decoder->real_loaded = SDL_TRUE;
+            if (SDL_GetHintBoolean(PS3PRX_HINT_DEBUG_MUSIC_INTERFACES, SDL_FALSE)) {
+                SDL_Log("Loaded %s\n", decoder->file);
             }
+        }
+    }
+    if (result == 0 && !decoder->real_opened) {
+        if (real->Open && real->Open(&decoder->spec) < 0) {
             result = -1;
-        } else if (SDL_GetHintBoolean(PS3PRX_HINT_DEBUG_MUSIC_INTERFACES, SDL_FALSE)) {
-            SDL_Log("Loaded %s\n", decoder->file);
+        } else {
+            decoder->real_opened = SDL_TRUE;
         }
     }
     if (result == 0) {
         ++decoder->users;
+        decoder->kept = SDL_TRUE; /* again, after a Mix_Quit() */
     }
     SDL_AtomicUnlock(&decoder->lock);
     return result;
 }
 
-/* Closes and unloads the real interface when nothing uses it any more */
+/* Unloads the real interface if nothing uses it and Mix_Quit() was called */
 static void PS3PRX_Release(PS3PRX_Decoder *decoder)
 {
-    Mix_MusicInterface *real = decoder->real;
-
     SDL_AtomicLock(&decoder->lock);
-    if (decoder->users > 0 && --decoder->users == 0) {
-        if (real->Close) {
-            real->Close();
-        }
-        if (real->Unload) {
-            real->Unload();
-        }
-        if (SDL_GetHintBoolean(PS3PRX_HINT_DEBUG_MUSIC_INTERFACES, SDL_FALSE)) {
-            SDL_Log("Unloaded %s\n", decoder->file);
-        }
+    if (decoder->users > 0 && --decoder->users == 0 && !decoder->kept && decoder->real_loaded) {
+        PS3PRX_UnloadReal(decoder);
     }
     SDL_AtomicUnlock(&decoder->lock);
 }
@@ -186,9 +205,29 @@ static void PS3PRX_Delete(PS3PRX_Decoder *decoder, void *music)
     PS3PRX_Release(decoder);
 }
 
+/* Mix_CloseAudio(): the real interface is opened again with the next
+   audio device's format */
 static void PS3PRX_Close(PS3PRX_Decoder *decoder)
 {
+    SDL_AtomicLock(&decoder->lock);
     decoder->spec_set = SDL_FALSE;
+    if (decoder->real_opened && decoder->real->Close) {
+        decoder->real->Close();
+    }
+    decoder->real_opened = SDL_FALSE;
+    SDL_AtomicUnlock(&decoder->lock);
+}
+
+/* Mix_Quit(): the module is unloaded now, or when the last music using it
+   is freed */
+static void PS3PRX_Unload(PS3PRX_Decoder *decoder)
+{
+    SDL_AtomicLock(&decoder->lock);
+    decoder->kept = SDL_FALSE;
+    if (decoder->users == 0 && decoder->real_loaded) {
+        PS3PRX_UnloadReal(decoder);
+    }
+    SDL_AtomicUnlock(&decoder->lock);
 }
 
 /* A wrapper for the interface NAME (Mix_MusicInterface_NAME), whose real
@@ -219,6 +258,7 @@ static void PS3PRX_Close(PS3PRX_Decoder *decoder)
     }                                                                                   \
     static void PS3PRX_##NAME##_Unload(void)                                            \
     {                                                                                   \
+        PS3PRX_Unload(&PS3PRX_##NAME);                                                  \
     }                                                                                   \
     Mix_MusicInterface Mix_MusicInterface_##NAME = {                                    \
         TAG, API, TYPE, SDL_FALSE, SDL_FALSE,                                           \

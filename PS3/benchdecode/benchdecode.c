@@ -26,6 +26,9 @@
   /app_home/timidity), with the songs in midi/.
   BENCHDECODE_MOD_ONLY=1 does the same for modplug (mixing on an SPU), with
   the songs in mod/.
+  BENCHDECODE_MODULES_ONLY=1 checks when the decoder modules are loaded and
+  unloaded: loaded by the first file that needs one, kept after it's freed,
+  and unloaded by Mix_Quit() (or after it, by freeing the last music).
 
   The clips (30 seconds of stereo tones and noise at 48 kHz, plus some at
   other rates and settings, and generated 4 and 8 channel MODs) are made on
@@ -47,6 +50,8 @@
 
 #ifdef __PS3__
 #include <sys/ppu_thread.h>
+#include <sys/prx.h>
+#include <cell/sysmodule.h>
 #endif
 
 #define MIX_FREQ   48000
@@ -1114,6 +1119,123 @@ static int SDLCALL RunMidiThread(void *unused)
     return 0;
 }
 
+/* Whether a decoder module is loaded: a PRX module by its name, or one of
+   the firmware's (name NULL) by its system module ID */
+static SDL_bool ModuleLoaded(const char *name, uint16_t sysmodule)
+{
+    if (name) {
+        return sys_prx_get_module_id_by_name(name, 0, NULL) >= 0 ? SDL_TRUE : SDL_FALSE;
+    }
+    return cellSysmoduleIsLoaded(sysmodule) == CELL_SYSMODULE_LOADED ? SDL_TRUE : SDL_FALSE;
+}
+
+/* Opens and frees a file as music, returning the milliseconds it took or
+   a negative number if it didn't open */
+static double OpenAndFree(void *data, size_t size, Mix_MusicType type)
+{
+    const Uint64 start = SDL_GetPerformanceCounter();
+    Mix_Music *music = Mix_LoadMUSType_RW(SDL_RWFromConstMem(data, (int)size), type, 1);
+
+    if (!music) {
+        return -1.0;
+    }
+    Mix_FreeMusic(music);
+    return (double)(SDL_GetPerformanceCounter() - start) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+}
+
+static const char *YesNo(SDL_bool b)
+{
+    return b ? "yes" : "no";
+}
+
+/* When the decoder modules are loaded and unloaded */
+static void RunModules(void)
+{
+    static const struct
+    {
+        const char *file;
+        Mix_MusicType type;
+        SDL_bool chunk; /* Mix_LoadWAV() can tell what it is */
+        const char *module;
+        uint16_t sysmodule;
+    } formats[] = {
+        { "music.ogg", MUS_OGG, SDL_TRUE, "SDL_vorbis", 0 },
+        { "music.opus", MUS_OPUS, SDL_TRUE, "SDL_opus", 0 },
+        { "music.flac", MUS_FLAC, SDL_TRUE, "SDL_flac", 0 },
+        { "mod/m_4ch.mod", MUS_MOD, SDL_TRUE, "SDL_modplug", 0 },
+        { "midi/m_piano.mid", MUS_MID, SDL_TRUE, "SDL_midi", 0 },
+        { "music.mp3", MUS_MP3, SDL_TRUE, NULL, CELL_SYSMODULE_ADEC_MP3 },
+        { "music.mp2", MUS_MP3, SDL_FALSE, NULL, CELL_SYSMODULE_ADEC_M2BC },
+        { "music.mp1", MUS_MP3, SDL_FALSE, "SDL_mpg123", 0 },
+    };
+    int i;
+
+    for (i = 0; i < (int)SDL_arraysize(formats); ++i) {
+        const char *module = formats[i].module;
+        const uint16_t sysmodule = formats[i].sysmodule;
+        size_t size;
+        void *data = ReadClip(formats[i].file, &size);
+        SDL_bool before, kept, kept_open, after_open, kept_chunk = SDL_FALSE, after_chunk = SDL_FALSE, reopened, ok;
+        double first, again;
+        Mix_Music *music;
+
+        if (!data) {
+            SDL_Log("DECODE modules %-18s missing", formats[i].file);
+            continue;
+        }
+        before = ModuleLoaded(module, sysmodule);
+        first = OpenAndFree(data, size, formats[i].type);
+        kept = ModuleLoaded(module, sysmodule);
+        again = OpenAndFree(data, size, formats[i].type);
+
+        /* Mix_Quit() with music open unloads the module when it's freed */
+        music = Mix_LoadMUSType_RW(SDL_RWFromConstMem(data, (int)size), formats[i].type, 1);
+        Mix_Quit();
+        kept_open = ModuleLoaded(module, sysmodule);
+        Mix_FreeMusic(music);
+        after_open = ModuleLoaded(module, sysmodule);
+
+        /* The same for a chunk, which is decoded when it's loaded */
+        if (formats[i].chunk) {
+            Mix_Chunk *chunk = Mix_LoadWAV_RW(SDL_RWFromConstMem(data, (int)size), 1);
+            if (chunk) {
+                Mix_FreeChunk(chunk);
+            }
+            kept_chunk = ModuleLoaded(module, sysmodule);
+            Mix_Quit();
+            after_chunk = ModuleLoaded(module, sysmodule);
+        }
+
+        /* After the audio device is closed and opened again */
+        OpenAndFree(data, size, formats[i].type);
+        Mix_CloseAudio();
+        Mix_OpenAudio(MIX_FREQ, MIX_FORMAT, 2, 2048);
+        music = Mix_LoadMUSType_RW(SDL_RWFromConstMem(data, (int)size), formats[i].type, 1);
+        reopened = music && Mix_PlayMusic(music, 0) == 0;
+        SDL_Delay(200);
+        Mix_HaltMusic();
+        Mix_FreeMusic(music);
+        Mix_Quit();
+
+        ok = !before && first >= 0.0 && kept && again >= 0.0 && kept_open && !after_open &&
+             (!formats[i].chunk || (kept_chunk && !after_chunk)) && reopened &&
+             !ModuleLoaded(module, sysmodule);
+        SDL_Log("DECODE modules %-18s before %s, kept %s (opened in %.2f ms, then %.2f ms), "
+                "Mix_Quit() with music open %s, freed %s, chunk %s/%s, reopened audio %s: %s",
+                formats[i].file, YesNo(before), YesNo(kept), first, again, YesNo(kept_open),
+                YesNo(after_open), formats[i].chunk ? YesNo(kept_chunk) : "-",
+                formats[i].chunk ? YesNo(after_chunk) : "-", YesNo(reopened), ok ? "ok" : "WRONG");
+        SDL_free(data);
+    }
+}
+
+static int SDLCALL RunModulesThread(void *unused)
+{
+    (void)unused;
+    RunModules();
+    return 0;
+}
+
 /* libmodplug's mixing on an SPU against on the PPU, and what it costs */
 static void RunMod(void)
 {
@@ -1345,6 +1467,14 @@ int main(int argc, char *argv[])
         return 0;
     }
 #ifdef __PS3__
+    if (SDL_GetHintBoolean("BENCHDECODE_MODULES_ONLY", SDL_FALSE)) {
+        SDL_WaitThread(SDL_CreateThreadWithStackSize(RunModulesThread, "modules", 1024 * 1024, NULL), NULL);
+        SDL_Log("DECODE done");
+        Mix_CloseAudio();
+        Mix_Quit();
+        SDL_Quit();
+        return 0;
+    }
     if (SDL_GetHintBoolean("BENCHDECODE_MOD_ONLY", SDL_FALSE)) {
         SDL_WaitThread(SDL_CreateThreadWithStackSize(RunModThread, "mod", 1024 * 1024, NULL), NULL);
         SDL_Log("DECODE done");

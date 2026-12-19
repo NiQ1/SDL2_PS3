@@ -22,8 +22,8 @@
 #ifdef MUSIC_FLAC_PS3FLAC
 
 /* FLAC playback on the PS3 with a decoder that runs on an SPU
-   (PS3/prx/flac/spu/ps3flac.spu.c, which is in flac.sprx, loaded while
-   it's used), in SDL's SPURS instance (SDL_PS3AcquireSPURS()), the way
+   (PS3/prx/flac/spu/ps3flac.spu.c, which is in flac.sprx, loaded when
+   it's first used), in SDL's SPURS instance (SDL_PS3AcquireSPURS()), the way
    music_ps3adec.c plays MP3 with the firmware's decoder: the frames are
    found here and given to the decoder one at a time, a few ahead of the
    audio being played. libFLAC, in the same module, is only used for the
@@ -136,11 +136,16 @@ typedef struct
     SDL_bool uses_module;  /* it has a reference to flac.sprx */
 } FLAC_PS3Music;
 
-/* flac.sprx, which has the SPU decoder, is loaded while a stream uses it */
+/* flac.sprx, which has the SPU decoder, is loaded the first time a stream
+   uses it, and kept until Mix_Quit() (or until the last stream using it is
+   freed after that), as SDL_mixer keeps the libraries it loads: a game
+   that needed it once will most likely need it again, and loading a module
+   takes a while */
 static void *module;
 static const Uint8 *module_program;
 static int module_users;
 static SDL_SpinLock module_lock;
+static SDL_bool module_kept;
 
 static int UseModule(void)
 {
@@ -160,6 +165,10 @@ static int UseModule(void)
     }
     if (result == 0) {
         ++module_users;
+        if (!module_kept) {
+            module_kept = SDL_TRUE;
+            ++module_users;
+        }
     }
     SDL_AtomicUnlock(&module_lock);
     return result;
@@ -174,6 +183,21 @@ static void DoneWithModule(void)
         module_program = NULL;
     }
     SDL_AtomicUnlock(&module_lock);
+}
+
+/* Mix_Quit(): the module is unloaded now, or when the last music using it
+   is freed */
+static void FLAC_PS3_Unload(void)
+{
+    SDL_bool kept;
+
+    SDL_AtomicLock(&module_lock);
+    kept = module_kept;
+    module_kept = SDL_FALSE;
+    SDL_AtomicUnlock(&module_lock);
+    if (kept) {
+        DoneWithModule();
+    }
 }
 
 /* All the streams' tasks are in one taskset, which is there while any
@@ -1217,7 +1241,7 @@ Mix_MusicInterface Mix_MusicInterface_PS3FLAC =
     FLAC_PS3_Stop,
     FLAC_PS3_Delete,
     NULL,   /* Close */
-    NULL    /* Unload */
+    FLAC_PS3_Unload  /* Unload: Mix_Quit() */
 };
 
 #endif /* MUSIC_FLAC_PS3FLAC */

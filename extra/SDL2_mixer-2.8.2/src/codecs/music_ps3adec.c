@@ -33,8 +33,8 @@
 
    Layer II (MP2) goes to the firmware's MPEG-2 BC decoder, which gives
    float samples and adds no delay. It doesn't take Layer I or the MPEG-2
-   half sample rates. Each decoder's module is loaded only while music that
-   uses it is open.
+   half sample rates. Each decoder's module is loaded the first time music
+   uses it, and kept until Mix_Quit().
 
    Only MPEG-1 Layer II and III streams (32, 44.1 and 48 kHz) are taken;
    others are left to the next MP3 decoder, as is everything when the hint
@@ -113,11 +113,15 @@ typedef struct
     Uint32 discard;       /* samples still to drop before giving any out */
 } ADEC_Music;
 
-/* The decoders' modules, for Layer II and Layer III, are loaded while
-   music that uses them is open */
+/* The decoders' modules, for Layer II and Layer III, are loaded the first
+   time music uses them, and kept until Mix_Quit() (or until the last music
+   using them is freed after that), as SDL_mixer keeps the libraries it
+   loads: a game that needed one once will most likely need it again, and
+   loading a module takes a while */
 static const uint16_t decoder_modules[2] = { CELL_SYSMODULE_ADEC_M2BC, CELL_SYSMODULE_ADEC_MP3 };
 static SDL_SpinLock module_lock;
 static int module_users[2];
+static SDL_bool module_kept[2];
 
 static int UseModule(int layer)
 {
@@ -129,6 +133,10 @@ static int UseModule(int layer)
         result = Mix_SetError("music_ps3adec: couldn't load the %s decoder module", (layer == 2) ? "MP2" : "MP3");
     } else {
         ++module_users[i];
+        if (!module_kept[i]) {
+            module_kept[i] = SDL_TRUE;
+            ++module_users[i];
+        }
     }
     SDL_AtomicUnlock(&module_lock);
     return result;
@@ -143,6 +151,25 @@ static void DoneWithModule(int layer)
         cellSysmoduleUnloadModule(decoder_modules[i]);
     }
     SDL_AtomicUnlock(&module_lock);
+}
+
+/* Mix_Quit(): the modules are unloaded now, or when the last music using
+   them is freed */
+static void ADEC_Unload(void)
+{
+    int layer;
+
+    for (layer = 2; layer <= 3; ++layer) {
+        SDL_bool kept;
+
+        SDL_AtomicLock(&module_lock);
+        kept = module_kept[layer - 2];
+        module_kept[layer - 2] = SDL_FALSE;
+        SDL_AtomicUnlock(&module_lock);
+        if (kept) {
+            DoneWithModule(layer);
+        }
+    }
 }
 
 static SDL_bool ParseHeader(Uint32 h, FrameInfo *info)
@@ -812,7 +839,7 @@ Mix_MusicInterface Mix_MusicInterface_PS3ADEC =
     ADEC_Stop,
     ADEC_Delete,
     NULL,   /* Close */
-    NULL    /* Unload */
+    ADEC_Unload  /* Unload: Mix_Quit() */
 };
 
 #endif /* MUSIC_MP3_PS3ADEC */
