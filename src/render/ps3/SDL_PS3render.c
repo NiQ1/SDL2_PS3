@@ -874,6 +874,7 @@ static SDL_bool PS3_RunSPUCopy(PS3_RenderData *data, Uint32 timeout, SDL_bool lo
             if (timeout && SDL_GetTicks64() - start > timeout) {
                 return SDL_FALSE;
             }
+            __db16cyc(); /* leaves the issue slots to the other hardware thread */
         }
     }
     __lwsync();
