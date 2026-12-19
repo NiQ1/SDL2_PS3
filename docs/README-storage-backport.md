@@ -47,8 +47,8 @@ are.
 | File here | SDL3 file | Differences beyond the mechanical ones |
 |-----------|-----------|----------------------------------------|
 | `include/SDL_storage.h` | `include/SDL3/SDL_storage.h` | It also holds things SDL3 keeps elsewhere: `SDL_Time` (in SDL3's `SDL_stdinc.h`); `SDL_PathType`, `SDL_PathInfo`, `SDL_GlobFlags`, `SDL_EnumerationResult` and `SDL_EnumerateDirectoryCallback` (in SDL3's `SDL_filesystem.h`); and `SDL_HINT_STORAGE_TITLE_DRIVER` and `SDL_HINT_STORAGE_USER_DRIVER` (in SDL3's `SDL_hints.h`). In SDL3, drop these copies, or they're defined twice. The `SDL_StorageInterface` function pointers return `SDL_bool`. It also has the additions listed in the next section. |
-| `src/storage/SDL_storage.c` | same path | The `SDL_Storage` struct has a third member, `slot_iface`. `SDL_OpenStorage()` calls `SDL_OpenStorageWithSlot()`. Driver selection is in a helper, `GetUserStorageDriver()`. There's no Steam backend. All of the additions are after `SDL_GlobStorageDirectory()`. |
-| `src/storage/SDL_sysstorage.h` | same path | It adds `SDL_StorageSlotInterface`. `UserStorageBootStrap` has two more members, `create_slot` and `has_slot_dialogs`. It adds `SDL_OpenStorageWithSlot()` and `SDL_STORAGE_SLOT_NAME_MAX` (16). |
+| `src/storage/SDL_storage.c` | same path | The `SDL_Storage` struct has a third member, `slot_iface`. `SDL_OpenStorage()` calls `SDL_OpenStorageWithSlot()`. Driver selection is in a helper, `GetUserStorageDriver()`. There's no Steam backend. `SDL_OpenUserStorage()` stops at a driver with `no_fallback` (see below), and keeps the driver's error instead of replacing it with "not available" when a driver was found. All of the additions are after `SDL_GlobStorageDirectory()`. |
+| `src/storage/SDL_sysstorage.h` | same path | It adds `SDL_StorageSlotInterface`. `UserStorageBootStrap` has three more members: `create_slot`, `has_slot_dialogs` and `no_fallback`. It adds `SDL_OpenStorageWithSlot()` and `SDL_STORAGE_SLOT_NAME_MAX` (16). |
 | `src/storage/generic/SDL_genericstorage.c` | same path | Callbacks are `SDLCALL`. The Windows trailing-separator handling is under `SDL_FSOPS_WINDOWS`. A write checks `SDL_RWclose()`. It adds `GENERIC_User_CreateSlot()`, under which a slot is a folder `<pref path>/<slot>/` and any flag fails as unsupported, and `GENERIC_slot_iface`. |
 | `src/filesystem/SDL_filesystem.c` | same path | It has only the fsops wrappers and glob. SDL2 keeps `SDL_GetBasePath()` and `SDL_GetPrefPath()` in the per-platform `SDL_sysfilesystem.c` files, so SDL3's `SDL_GetBasePath`, `SDL_GetPrefPath`, `SDL_GetUserFolder`, `SDL_GetExeName`, `SDL_GlobDirectory` and `SDL_Init/QuitFilesystem` aren't here. Glob's case folding is ASCII only, where SDL3's is Unicode. |
 | `src/filesystem/SDL_sysfilesystem.h` | same path | It picks `SDL_FSOPS_WINDOWS`, `SDL_FSOPS_POSIX` or `SDL_FSOPS_DUMMY` from SDL2's `SDL_FILESYSTEM_*` macros. In SDL3 the build config defines `SDL_FSOPS_*`. It also declares the internal SDL3-named functions (`SDL_RemovePath`, `SDL_CreateDirectory`, `SDL_GetPathInfo`, `SDL_EnumerateDirectory`, `SDL_CopyFile`, `SDL_RenamePath` and `SDL_GetCurrentDirectory`), which are public API in SDL3. |
@@ -108,7 +108,8 @@ These are in `SDL_storage.h`, after the SDL3 API:
 
 In an SDL3 port, the natural way to carry these over:
 - keep the functions with the same names and signatures, changing `SDL_bool` to `bool`;
-- add `slot_iface` to SDL3's `SDL_Storage`, and `create_slot` and `has_slot_dialogs` to its `UserStorageBootStrap`. If SDL3 has a Steam backend in the list, give it NULL and false;
+- add `slot_iface` to SDL3's `SDL_Storage`, and `create_slot`, `has_slot_dialogs` and `no_fallback` to its `UserStorageBootStrap`. If SDL3 has a Steam backend in the list, give it NULL, false and false;
+- keep the `no_fallback` check in the driver loops of `SDL_OpenUserStorage()` and `SDL_OpenUserStorageSlot()`. Without it, SDL3 treats any NULL from a backend as "unavailable" and tries the next one. A failed or cancelled PS3 load then silently opens empty file storage in the pref path, and the real error is replaced. The devkit's `nokey` test caught this;
 - add `GENERIC_User_CreateSlot` to SDL3's generic backend.
 
 These are the only places where our code touches SDL3's own files. Resolve conflicts by taking SDL3's side and then reapplying these few additions.
@@ -117,6 +118,7 @@ These are the only places where our code touches SDL3's own files. Resolve confl
 
 - Writing a file, or renaming to a path, whose parent directory doesn't exist fails. This matches SDL3's generic backend. Only `SDL_CreateStorageDirectory()` creates parents. The PS3 backend first created them implicitly; running `teststorage` on Windows showed the mismatch.
 - Removing a missing path succeeds. Removing a non-empty directory fails.
+- A backend with `no_fallback` (the PS3's) that fails to open is final: no other backend is tried, and its error, such as "Cancelled", is what `SDL_GetError()` returns.
 - Enumeration callbacks may change the storage. The PS3 backend works on a snapshot of the names for this reason.
 
 ## The PS3 backend's design (`src/storage/ps3/SDL_ps3storage.c`)
@@ -151,8 +153,13 @@ These are the only places where our code touches SDL3's own files. Resolve confl
 
 - **PS3 devkit:**
   - `teststorage` with no arguments: 0 failures;
-  - the list save dialog appears over the last frame.
-  - Not yet done with a player: the dialog, confirm and `nokey` modes, the icon hint, and damaged data.
+  - with a player:
+    - `dialogsave` with `SDL_STORAGE_ICON`: the list showed the hint's icon;
+    - `dialogload`: after a load, the system's "Load completed." message waits for ○;
+    - `confirmsave`, which showed the game's ICON0.PNG by default;
+    - `confirmload`;
+    - `nokey`, which found the fallback bug that `no_fallback` fixes;
+    - `makebroken`, then `loadbroken`. Between the two, the slot's `SDLDATA.BIN` was overwritten with garbage of the same size over the custom firmware's FTP, since games can't open save data files even on a devkit. The system showed "The data is corrupted.", the slot opened empty, and saving replaced it.
 - **Windows:**
   - `teststorage` against a MinGW CMake build: 0 failures;
   - the VS2022 `VisualC` project builds.

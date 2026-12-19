@@ -176,18 +176,17 @@ SDL_Storage *SDL_OpenUserStorage(const char *org, const char *app, Uint32 props)
         while (!storage && (driver = GetUserStorageDriver(&driver_attempt)) != NULL) {
             storage = driver->create(org, app, props);
         }
+        if (!storage && !driver) {
+            SDL_SetError("%s not available", driver_name);
+        }
     } else {
         for (i = 0; userbootstrap[i]; ++i) {
             storage = userbootstrap[i]->create(org, app, props);
-            if (storage) {
+            if (storage || userbootstrap[i]->no_fallback) {
                 break;
             }
         }
-    }
-    if (!storage) {
-        if (driver_name) {
-            SDL_SetError("%s not available", driver_name);
-        } else {
+        if (!storage && !userbootstrap[i]) {
             SDL_SetError("No available user storage driver");
         }
     }
@@ -554,7 +553,7 @@ SDL_Storage *SDL_OpenUserStorageSlot(const char *org, const char *app, const cha
         for (i = 0; userbootstrap[i]; ++i) {
             if (userbootstrap[i]->create_slot) {
                 storage = userbootstrap[i]->create_slot(org, app, slot, flags);
-                if (storage) {
+                if (storage || userbootstrap[i]->no_fallback) {
                     break;
                 }
             }

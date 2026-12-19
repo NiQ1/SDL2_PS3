@@ -54,6 +54,10 @@ typedef struct UserStorageBootStrap
     SDL_Storage *(*create_slot)(const char *, const char *, const char *, Uint32);
     /* Whether it shows the SDL_STORAGE_SLOT_* dialogs */
     SDL_bool has_slot_dialogs;
+    /* Whether its failures are final: where it's available, a failure to
+       open (a cancelled or failed load, say) mustn't fall back to the next
+       driver, and its error is kept */
+    SDL_bool no_fallback;
 } UserStorageBootStrap;
 
 /* Not all of these are available in a given build. Use #ifdefs, etc. */

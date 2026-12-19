@@ -384,6 +384,7 @@ UserStorageBootStrap GENERIC_userbootstrap = {
     "SDL generic user storage driver",
     GENERIC_User_Create,
     GENERIC_User_CreateSlot,
+    SDL_FALSE,
     SDL_FALSE
 };
 
