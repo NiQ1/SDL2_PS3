@@ -25,6 +25,9 @@
 
 #include <stddef.h>
 
+/* flac's config.h defines FLAC__NO_DLL, without which FLAC/export.h
+   declares the functions as imports from a DLL */
+#include "config.h"
 #include <FLAC/stream_decoder.h>
 
 #define EXPORT(f) { #f, (void *)f }

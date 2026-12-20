@@ -56,6 +56,10 @@
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>MultiByte</CharacterSet>
   </PropertyGroup>
+  <!-- /p:SDLXbox360Library=Shared builds SDL_net as a DLL; see Xbox360\SDL_Xbox360_Library.props -->
+  <PropertyGroup Condition="'$(SDLXbox360Library)'=='Shared'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+  </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
@@ -242,6 +246,12 @@
     <ClCompile Include="..\src\SDLnetTCP.c" />
     <ClCompile Include="..\src\SDLnetUDP.c" />
   </ItemGroup>
+  <PropertyGroup>
+    <SDLXbox360DLLBase>0x8A000000</SDLXbox360DLLBase>
+    <SDLXbox360DLLHeader>$(ProjectDir)..\include\SDL_net.h</SDLXbox360DLLHeader>
+    <SDLXbox360DLLLibs>$(ProjectDir)..\..\..\Xbox360\SDL\$(Configuration)_Shared\SDL.lib</SDLXbox360DLLLibs>
+  </PropertyGroup>
+  <Import Project="..\..\..\Xbox360\SDL_Xbox360_Library.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

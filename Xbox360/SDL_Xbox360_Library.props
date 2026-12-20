@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Builds SDL or one of its companion libraries (SDL_image, SDL_mixer,
+       SDL_ttf, SDL_net) as a DLL instead of a static library when the
+       projects are built with /p:SDLXbox360Library=Shared. The library's
+       project sets ConfigurationType to DynamicLibrary in that case, and
+       before importing this (at its end) sets:
+
+         SDLXbox360DLLBase     the DLL's base address (the system doesn't
+                               relocate DLLs, so each needs its own)
+         SDLXbox360DLLLibs     what the DLL links, besides the XDK's
+         SDLXbox360DLLHeader   the public header whose functions the DLL
+                               exports (make_dll_exports.ps1 lists them);
+                               SDL itself lists its exports in
+                               src/core/xbox360/SDL_xbox360dll.c instead
+
+       The functions are exported through stubs, because of a problem with the
+       system's loader; see src/core/xbox360/SDL_xbox360dll.h.
+
+       The DLL (<name>.xex) and its import library (<name>.lib) go in
+       <Configuration>_Shared next to the project, apart from the static
+       library's <Configuration> folder; programs import the DLL by that
+       name, so it has to keep it. -->
+  <PropertyGroup Condition="'$(SDLXbox360Library)'=='Shared'">
+    <SDLXbox360Root>$(MSBuildThisFileDirectory)..\</SDLXbox360Root>
+    <OutDir>$(ProjectDir)$(Configuration)_Shared\</OutDir>
+    <IntDir>$(ProjectDir)$(Configuration)_Shared\Intermediate\</IntDir>
+    <!-- Linked as <name>.xex, which is the name programs import it by, and
+         then made into the .xex the system loads -->
+    <OutputFile>$(IntDir)$(ProjectName).xex</OutputFile>
+    <ImageXexOutput>$(OutDir)$(ProjectName).xex</ImageXexOutput>
+    <LinkIncremental>false</LinkIncremental>
+    <!-- The XDK libraries for this configuration -->
+    <SDLXbox360XDKVariant>$(Configuration)</SDLXbox360XDKVariant>
+    <SDLXbox360XDKVariant Condition="'$(Configuration)'=='CodeAnalysis'">Debug</SDLXbox360XDKVariant>
+    <SDLXbox360XDKVariant Condition="'$(Configuration)'=='Profile_FastCap'">FastCap</SDLXbox360XDKVariant>
+    <SDLXbox360XDKVariant Condition="'$(Configuration)'=='Release_LTCG'">Release</SDLXbox360XDKVariant>
+  </PropertyGroup>
+  <!-- The Debug and Profile libraries are built with call profiling
+       (/callcap), whose hooks are in xbdm.lib -->
+  <PropertyGroup Condition="'$(SDLXbox360Library)'=='Shared' and '$(SDLXbox360XDKVariant)'=='Debug'">
+    <SDLXbox360XDKLibs>xapilibd.lib;d3d9d.lib;xgraphicsd.lib;xaudiod2.lib;xmcored.lib;xnetd.lib;xboxkrnl.lib;xbdm.lib</SDLXbox360XDKLibs>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SDLXbox360Library)'=='Shared' and '$(SDLXbox360XDKVariant)'=='Profile'">
+    <SDLXbox360XDKLibs>xapilibi.lib;d3d9i.lib;xgraphics.lib;xaudio2.lib;xmcorei.lib;xnet.lib;xboxkrnl.lib;xbdm.lib</SDLXbox360XDKLibs>
+  </PropertyGroup>
+  <!-- Fastcap code is built against the release libraries (it brings in
+       xapilib.lib itself) -->
+  <PropertyGroup Condition="'$(SDLXbox360Library)'=='Shared' and '$(SDLXbox360XDKVariant)'=='FastCap'">
+    <SDLXbox360XDKLibs>xapilib.lib;d3d9.lib;xgraphics.lib;xaudio2.lib;xmcore.lib;xnet.lib;xboxkrnl.lib;xbdm.lib</SDLXbox360XDKLibs>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SDLXbox360Library)'=='Shared' and '$(SDLXbox360XDKVariant)'=='Release'">
+    <SDLXbox360XDKLibs>xapilib.lib;d3d9.lib;xgraphics.lib;xaudio2.lib;xmcore.lib;xnet.lib;xboxkrnl.lib</SDLXbox360XDKLibs>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(SDLXbox360Library)'=='Shared'">
+    <ClCompile>
+      <PreprocessorDefinitions>SDL_XBOX360_SHARED_LIBRARY;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <LinkDLL>true</LinkDLL>
+      <EntryPointSymbol>_DllMainCRTStartup</EntryPointSymbol>
+      <BaseAddress>$(SDLXbox360DLLBase)</BaseAddress>
+      <ImportLibrary>$(OutDir)$(ProjectName).lib</ImportLibrary>
+      <ProgramDatabaseFile>$(OutDir)$(ProjectName).pdb</ProgramDatabaseFile>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>$(SDLXbox360DLLLibs);$(SDLXbox360XDKLibs)</AdditionalDependencies>
+    </Link>
+    <PreBuildEvent Condition="'$(SDLXbox360DLLHeader)'!=''">
+      <Message>Listing $(ProjectName)'s exports</Message>
+      <Command>if not exist "$(IntDir)" mkdir "$(IntDir)"
+"$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(SDLXbox360Root)Xbox360\make_dll_exports.ps1" $(ProjectName) "$(SDLXbox360DLLHeader)" "$(IntDir)$(ProjectName)_exports.c"</Command>
+    </PreBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemGroup Condition="'$(SDLXbox360Library)'=='Shared' and '$(SDLXbox360DLLHeader)'!=''">
+    <ClCompile Include="$(IntDir)$(ProjectName)_exports.c">
+      <AdditionalIncludeDirectories>$(SDLXbox360Root)src\core\xbox360;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemGroup>
+  <ItemDefinitionGroup Condition="'$(SDLXbox360Library)'=='Shared' and '$(SDLXbox360XDKVariant)'!='Debug'">
+    <Link>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

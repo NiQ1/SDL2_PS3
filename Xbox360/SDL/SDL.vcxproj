@@ -56,6 +56,10 @@
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>MultiByte</CharacterSet>
   </PropertyGroup>
+  <!-- /p:SDLXbox360Library=Shared builds SDL as a DLL; see ..\SDL_Xbox360_Library.props -->
+  <PropertyGroup Condition="'$(SDLXbox360Library)'=='Shared'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+  </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
@@ -251,6 +255,7 @@
     <ClCompile Include="..\..\src\audio\SDL_wave.c" />
     <ClCompile Include="..\..\src\audio\xbox360\SDL_xbox360audio.c" />
     <ClCompile Include="..\..\src\core\xbox360\SDL_xbox360.c" />
+    <ClCompile Include="..\..\src\core\xbox360\SDL_xbox360dll.c" Condition="'$(SDLXbox360Library)'=='Shared'" />
     <ClCompile Include="..\..\src\cpuinfo\SDL_cpuinfo.c" />
     <ClCompile Include="..\..\src\events\SDL_clipboardevents.c" />
     <ClCompile Include="..\..\src\events\SDL_displayevents.c" />
@@ -554,6 +559,10 @@
     <ClInclude Include="..\..\src\filesystem\SDL_sysfilesystem.h" />
     <ClInclude Include="..\..\src\storage\SDL_sysstorage.h" />
   </ItemGroup>
+  <PropertyGroup>
+    <SDLXbox360DLLBase>0x88000000</SDLXbox360DLLBase>
+  </PropertyGroup>
+  <Import Project="..\SDL_Xbox360_Library.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

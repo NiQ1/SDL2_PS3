@@ -264,6 +264,9 @@
     <ClCompile Include="..\..\src\core\xbox360\SDL_xbox360.c">
       <Filter>Source Files\core\xbox360</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\core\xbox360\SDL_xbox360dll.c">
+      <Filter>Source Files\core\xbox360</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\cpuinfo\SDL_cpuinfo.c">
       <Filter>Source Files\cpuinfo</Filter>
     </ClCompile>

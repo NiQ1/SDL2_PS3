@@ -42,6 +42,41 @@ Applications provide their own main() (SDL doesn't redefine it on the
 Xbox 360), and include SDL.h with ../include in the include path.
 
 
+Static or shared libraries:
+
+SDL and SDL_image, SDL_mixer, SDL_ttf and SDL_net are static libraries by
+default. Building with /p:SDLXbox360Library=Shared (passed to the
+solution's or the game's MSBuild) makes them DLLs instead: SDL.xex and
+SDL_image.xex, SDL_mixer.xex, SDL_ttf.xex and SDL_net.xex, each with what it
+uses (libpng, freetype and so on) built in, and an import library (.lib)
+next to it. They go in <Configuration>_Shared next to each project, so both
+kinds can be built side by side.
+
+A game then links the import libraries in place of the static ones (and no
+freetype.lib and the others), and ships the .xex files in its folder
+(game:\), where the system loads them from when the game starts, SDL.xex
+included. Its code doesn't change. Xbox360/SDL_Xbox360.props sets
+$(SDLXbox360Lib_SDL), $(SDLXbox360Lib_SDL_mixer) and so on to what a
+program links either way, and puts a shared build's program in
+<Configuration>_Shared too; the test programs use it.
+
+Each DLL has its own copy of the C library, with its own heap and files:
+free what SDL allocates with SDL_free(), and don't pass a FILE * to SDL
+(SDL_RWFromFP()) from a game built this way.
+
+The system doesn't relocate DLLs, so each has its own address: SDL.xex at
+0x88000000, SDL_image.xex 0x88800000, SDL_mixer.xex 0x89000000, SDL_ttf.xex
+0x89800000, SDL_net.xex 0x8A000000, and SDL_mixer's decoder DLLs from
+0x9A000000. A game's own DLLs need others.
+
+The DLLs export the libraries' whole API by number (the only way the system
+finds a DLL's exports): SDL's from src/dynapi/SDL_dynapi_procs.h, the
+others' from their public headers (Xbox360/make_dll_exports.ps1 lists them
+when building). The exports are small stubs that jump to the functions,
+because the system's loader gets the calls wrong for a function at an
+address whose low 16 bits are 0 (see src/core/xbox360/SDL_xbox360dll.h).
+
+
 Implementation notes:
 
 - The platform is detected from the compiler (_XBOX_VER and _M_PPC) and the
