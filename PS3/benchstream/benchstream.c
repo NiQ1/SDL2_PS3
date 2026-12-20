@@ -184,6 +184,10 @@ static void CheckUpdate(SDL_Renderer *renderer, SDL_Surface *surface, SDL_Surfac
 
 /* An update from pixels on a thread's stack, which the PS3's SPUs can't
    reach: it has to be copied some other way, not crash */
+#ifdef __PS3__
+/* On the PS3, SPUs copy texture updates, and pixels on a thread's stack
+   are in memory they reach differently. SDL's renderers are only meant to
+   be used from one thread, so this only runs where it matters. */
 typedef struct
 {
     SDL_Renderer *renderer;
@@ -209,6 +213,7 @@ static int SDLCALL CheckStackUpdate(void *data)
     }
     return 0;
 }
+#endif /* __PS3__ */
 
 static void CheckUpdates(SDL_Renderer *renderer, SDL_Surface *surface)
 {
@@ -231,6 +236,7 @@ static void CheckUpdates(SDL_Renderer *renderer, SDL_Surface *surface)
     CheckUpdate(renderer, surface, readback, &rect); /* aligned part of the rows */
     rect.x = 3; rect.y = 5; rect.w = surface->w - 10; rect.h = 300;
     CheckUpdate(renderer, surface, readback, &rect); /* unaligned, copied by the CPU */
+#ifdef __PS3__
     {
         StackCheck check;
         SDL_Thread *thread;
@@ -240,6 +246,7 @@ static void CheckUpdates(SDL_Renderer *renderer, SDL_Surface *surface)
         thread = SDL_CreateThreadWithStackSize(CheckStackUpdate, "stack check", 1024 * 1024, &check);
         SDL_WaitThread(thread, NULL);
     }
+#endif
     SDL_FreeSurface(readback);
 }
 

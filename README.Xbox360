@@ -17,8 +17,11 @@ Build instructions:
 Xbox360/testsdl is a small test program (video, renderer, render targets,
 YUV textures, audio, controllers, threads) that also shows what an
 application needs to link. Its log goes to the debugger output.
-Xbox360/teststorage checks storage (it builds PS3/teststorage/teststorage.c);
-it needs a signed-in profile, and the first time, a storage device picked.
+Xbox360/rendercompare, benchsprites and benchstream build the PS3's
+renderer tests (correctness against the software renderer, sprite costs,
+full screen streaming). Xbox360/teststorage checks storage (it builds
+PS3/teststorage/teststorage.c); it needs a signed-in profile, and the first
+time, a storage device picked.
 
 
 Linking an application:
@@ -128,7 +131,12 @@ Implementation notes:
   geometry, render targets and YV12/IYUV textures. Render targets use EDRAM;
   their contents are resolved into textures and restored when the target
   changes, so they behave like on other platforms. Render targets have to
-  fit in EDRAM (10 MB, e.g. up to about 1600x1600).
+  fit in EDRAM (10 MB, e.g. up to about 1600x1600). Rectangles and copies
+  are quads, and consecutive draws with the same texture and blend mode are
+  merged into one, like on the PS3: a 64x64 sprite costs about 0.7 us of
+  CPU time, and the GPU fits about 5400 of them in a 60 fps frame at
+  1280x720 (it fills about 2 Gpixels/s). Texture updates wait for the GPU
+  to finish drawing with the texture, which can include the frame before.
 - Audio: XAudio2, 16-bit or float PCM at any rate (XAudio2 resamples to
   the console's 48 kHz).
 - SDL_LoadObject() loads Xbox 360 DLLs built with

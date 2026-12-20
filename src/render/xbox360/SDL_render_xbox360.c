@@ -41,6 +41,8 @@
      back into EDRAM, so targets (and the backbuffer) keep their contents
      like on other platforms. The target is bound lazily, right before
      drawing, so presenting always happens from the backbuffer.
+   - Rectangles and copies are quads (D3DPT_QUADLIST), and consecutive
+     draws with the same state are merged into one.
 */
 
 #include "SDL_hints.h"
@@ -52,7 +54,7 @@
 
 #include "SDL_shaders_xbox360_compiled.h"
 
-/* Maximum number of vertices per DrawPrimitiveUP call (a multiple of 3),
+/* Maximum number of vertices per DrawPrimitiveUP call (a multiple of 3 and 4),
    so large batches don't overflow the command ring buffer */
 #define XBOX360_MAX_UP_VERTICES 6000
 
@@ -281,6 +283,9 @@ static void XBOX360_DrawUP(XBOX360_RenderData *data, D3DPRIMITIVETYPE type, cons
         case D3DPT_LINESTRIP:
             primitives = n - 1;
             break;
+        case D3DPT_QUADLIST:
+            primitives = n / 4;
+            break;
         default:
             primitives = n;
             break;
@@ -412,6 +417,21 @@ static SDL_bool XBOX360_SupportsBlendMode(SDL_Renderer *renderer, SDL_BlendMode 
         return SDL_FALSE;
     }
     return SDL_TRUE;
+}
+
+/* Unsets the textures from the device. A texture's fence, which says when
+   the GPU is done with it, is only set when the texture is unset, so this
+   comes before waiting for one (D3DResource_BlockUntilNotBusy() returns
+   at once for a texture that's still set). */
+static void XBOX360_UnsetTextures(XBOX360_RenderData *data)
+{
+    if (data->drawstate.texture_valid && !data->drawstate.texture) {
+        return; /* none is set */
+    }
+    IDirect3DDevice9_SetTexture(data->device, 0, NULL);
+    IDirect3DDevice9_SetTexture(data->device, 1, NULL);
+    IDirect3DDevice9_SetTexture(data->device, 2, NULL);
+    data->drawstate.texture_valid = SDL_FALSE;
 }
 
 static int XBOX360_CreateTextureRep(D3DDevice *device, D3DTexture **texture, Uint32 format, SDL_bool tiled, int w, int h)
@@ -568,6 +588,7 @@ static int XBOX360_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
     if (!texturedata) {
         return SDL_SetError("Texture is not currently available");
     }
+    XBOX360_UnsetTextures((XBOX360_RenderData *)renderer->driverdata);
 
     if (XBOX360_UpdateTextureRep(texturedata->texture, bpp, rect->x, rect->y, rect->w, rect->h, pixels, pitch) < 0) {
         return -1;
@@ -603,6 +624,7 @@ static int XBOX360_UpdateTextureYUV(SDL_Renderer *renderer, SDL_Texture *texture
     if (!texturedata) {
         return SDL_SetError("Texture is not currently available");
     }
+    XBOX360_UnsetTextures((XBOX360_RenderData *)renderer->driverdata);
 
     if (XBOX360_UpdateTextureRep(texturedata->texture, 1, rect->x, rect->y, rect->w, rect->h, Yplane, Ypitch) < 0) {
         return -1;
@@ -651,6 +673,7 @@ static int XBOX360_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
         d3drect.top = rect->y;
         d3drect.bottom = (LONG)rect->y + rect->h;
 
+        XBOX360_UnsetTextures((XBOX360_RenderData *)renderer->driverdata);
         D3DResource_BlockUntilNotBusy((D3DResource *)texturedata->texture);
         SDL_zero(locked);
         IDirect3DTexture9_LockRect(texturedata->texture, 0, &locked, &d3drect, 0);
@@ -779,6 +802,143 @@ static int XBOX360_QueueGeometry(SDL_Renderer *renderer, SDL_RenderCommand *cmd,
 
         verts += 1;
     }
+    return 0;
+}
+
+/* Rectangles and copies are quads of four vertices, in this order:
+   top left, top right, bottom right, bottom left */
+static void XBOX360_SetQuad(Vertex *verts, const float *xy, const float *uv, DWORD color)
+{
+    int i;
+
+    for (i = 0; i < 4; ++i, ++verts) {
+        verts->x = xy[i * 2] - 0.5f;
+        verts->y = xy[i * 2 + 1] - 0.5f;
+        verts->z = 0.0f;
+        verts->color = color;
+        verts->u = uv[i * 2];
+        verts->v = uv[i * 2 + 1];
+    }
+}
+
+static void XBOX360_GetRectCorners(const SDL_FRect *rect, float *xy)
+{
+    xy[0] = rect->x;
+    xy[1] = rect->y;
+    xy[2] = rect->x + rect->w;
+    xy[3] = rect->y;
+    xy[4] = rect->x + rect->w;
+    xy[5] = rect->y + rect->h;
+    xy[6] = rect->x;
+    xy[7] = rect->y + rect->h;
+}
+
+static int XBOX360_QueueFillRects(SDL_Renderer *renderer, SDL_RenderCommand *cmd, const SDL_FRect *rects, int count)
+{
+    Vertex *verts = (Vertex *)SDL_AllocateRenderVertices(renderer, count * 4 * sizeof(Vertex), 0, &cmd->data.draw.first);
+    const DWORD color = D3DCOLOR_ARGB(cmd->data.draw.a, cmd->data.draw.r, cmd->data.draw.g, cmd->data.draw.b);
+    static const float uv[8] = { 0.0f };
+    int i;
+
+    if (!verts) {
+        return -1;
+    }
+    cmd->data.draw.count = count * 4;
+    for (i = 0; i < count; ++i, verts += 4) {
+        float xy[8];
+
+        XBOX360_GetRectCorners(&rects[i], xy);
+        XBOX360_SetQuad(verts, xy, uv, color);
+    }
+    return 0;
+}
+
+static void XBOX360_GetTextureCoords(const SDL_Texture *texture, const SDL_Rect *srcrect, float *uv)
+{
+    const float minu = (float)srcrect->x / (float)texture->w;
+    const float minv = (float)srcrect->y / (float)texture->h;
+    const float maxu = (float)(srcrect->x + srcrect->w) / (float)texture->w;
+    const float maxv = (float)(srcrect->y + srcrect->h) / (float)texture->h;
+
+    uv[0] = minu;
+    uv[1] = minv;
+    uv[2] = maxu;
+    uv[3] = minv;
+    uv[4] = maxu;
+    uv[5] = maxv;
+    uv[6] = minu;
+    uv[7] = maxv;
+}
+
+static int XBOX360_QueueCopy(SDL_Renderer *renderer, SDL_RenderCommand *cmd, SDL_Texture *texture,
+                             const SDL_Rect *srcrect, const SDL_FRect *dstrect)
+{
+    Vertex *verts = (Vertex *)SDL_AllocateRenderVertices(renderer, 4 * sizeof(Vertex), 0, &cmd->data.draw.first);
+    float xy[8], uv[8];
+
+    if (!verts) {
+        return -1;
+    }
+    cmd->data.draw.count = 4;
+    XBOX360_GetRectCorners(dstrect, xy);
+    XBOX360_GetTextureCoords(texture, srcrect, uv);
+    XBOX360_SetQuad(verts, xy, uv, D3DCOLOR_ARGB(cmd->data.draw.a, cmd->data.draw.r, cmd->data.draw.g, cmd->data.draw.b));
+    return 0;
+}
+
+static int XBOX360_QueueCopyEx(SDL_Renderer *renderer, SDL_RenderCommand *cmd, SDL_Texture *texture,
+                               const SDL_Rect *srcrect, const SDL_FRect *dstrect,
+                               const double angle, const SDL_FPoint *center, const SDL_RendererFlip flip,
+                               float scale_x, float scale_y)
+{
+    Vertex *verts = (Vertex *)SDL_AllocateRenderVertices(renderer, 4 * sizeof(Vertex), 0, &cmd->data.draw.first);
+    const float radians = (float)((M_PI * angle) / 180.0);
+    const float s = SDL_sinf(radians);
+    const float c = SDL_cosf(radians);
+    const float centerx = center->x + dstrect->x;
+    const float centery = center->y + dstrect->y;
+    float minx, miny, maxx, maxy;
+    float xy[8], uv[8];
+    int i;
+
+    if (!verts) {
+        return -1;
+    }
+    cmd->data.draw.count = 4;
+
+    /* Flipping swaps the corners the texture's corners go to */
+    if (flip & SDL_FLIP_HORIZONTAL) {
+        minx = dstrect->x + dstrect->w;
+        maxx = dstrect->x;
+    } else {
+        minx = dstrect->x;
+        maxx = dstrect->x + dstrect->w;
+    }
+    if (flip & SDL_FLIP_VERTICAL) {
+        miny = dstrect->y + dstrect->h;
+        maxy = dstrect->y;
+    } else {
+        miny = dstrect->y;
+        maxy = dstrect->y + dstrect->h;
+    }
+    xy[0] = minx;
+    xy[1] = miny;
+    xy[2] = maxx;
+    xy[3] = miny;
+    xy[4] = maxx;
+    xy[5] = maxy;
+    xy[6] = minx;
+    xy[7] = maxy;
+
+    /* Rotate around the center, then scale */
+    for (i = 0; i < 4; ++i) {
+        const float x = xy[i * 2] - centerx;
+        const float y = xy[i * 2 + 1] - centery;
+        xy[i * 2] = (c * x - s * y + centerx) * scale_x;
+        xy[i * 2 + 1] = (s * x + c * y + centery) * scale_y;
+    }
+    XBOX360_GetTextureCoords(texture, srcrect, uv);
+    XBOX360_SetQuad(verts, xy, uv, D3DCOLOR_ARGB(cmd->data.draw.a, cmd->data.draw.r, cmd->data.draw.g, cmd->data.draw.b));
     return 0;
 }
 
@@ -913,6 +1073,50 @@ static int SetDrawState(XBOX360_RenderData *data, const SDL_RenderCommand *cmd)
     return 0;
 }
 
+/* The primitive a draw command's vertices make (lines are drawn apart) */
+static D3DPRIMITIVETYPE XBOX360_GetPrimitive(const SDL_RenderCommand *cmd)
+{
+    switch (cmd->command) {
+    case SDL_RENDERCMD_DRAW_POINTS:
+        return D3DPT_POINTLIST;
+    case SDL_RENDERCMD_FILL_RECTS:
+    case SDL_RENDERCMD_COPY:
+    case SDL_RENDERCMD_COPY_EX:
+        return D3DPT_QUADLIST;
+    case SDL_RENDERCMD_GEOMETRY:
+        return D3DPT_TRIANGLELIST;
+    default:
+        return D3DPT_FORCE_DWORD;
+    }
+}
+
+/* Merges the following draws of the same primitive and state into this
+   one, returning the last command merged; *count gets the vertices of them
+   all, which follow one another. Draw color changes in between don't
+   matter, the color is in the vertices. */
+static SDL_RenderCommand *XBOX360_MergeCommands(SDL_RenderCommand *cmd, size_t *count)
+{
+    const D3DPRIMITIVETYPE primitive = XBOX360_GetPrimitive(cmd);
+    SDL_RenderCommand *last = cmd;
+    SDL_RenderCommand *next;
+
+    *count = cmd->data.draw.count;
+    for (next = cmd->next; next; next = next->next) {
+        if (next->command == SDL_RENDERCMD_SETDRAWCOLOR || next->command == SDL_RENDERCMD_NO_OP) {
+            continue;
+        }
+        if (XBOX360_GetPrimitive(next) != primitive ||
+            next->data.draw.texture != cmd->data.draw.texture ||
+            next->data.draw.blend != cmd->data.draw.blend ||
+            next->data.draw.first != cmd->data.draw.first + *count * sizeof(Vertex)) {
+            break;
+        }
+        *count += next->data.draw.count;
+        last = next;
+    }
+    return last;
+}
+
 static int XBOX360_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cmd, void *vertices, size_t vertsize)
 {
     XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
@@ -979,12 +1183,13 @@ static int XBOX360_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cm
 
         case SDL_RENDERCMD_DRAW_POINTS:
         {
-            const size_t count = cmd->data.draw.count;
-            const size_t first = cmd->data.draw.first;
-            const Vertex *verts = (Vertex *)(((Uint8 *)vertices) + first);
+            size_t count;
+            SDL_RenderCommand *last = XBOX360_MergeCommands(cmd, &count);
+            const Vertex *verts = (Vertex *)(((Uint8 *)vertices) + cmd->data.draw.first);
             if (SetDrawState(data, cmd) == 0) {
                 XBOX360_DrawUP(data, D3DPT_POINTLIST, verts, (UINT)count);
             }
+            cmd = last;
             break;
         }
 
@@ -1007,23 +1212,18 @@ static int XBOX360_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cm
             break;
         }
 
-        case SDL_RENDERCMD_FILL_RECTS: /* unused */
-            break;
-
-        case SDL_RENDERCMD_COPY: /* unused */
-            break;
-
-        case SDL_RENDERCMD_COPY_EX: /* unused */
-            break;
-
+        case SDL_RENDERCMD_FILL_RECTS:
+        case SDL_RENDERCMD_COPY:
+        case SDL_RENDERCMD_COPY_EX:
         case SDL_RENDERCMD_GEOMETRY:
         {
-            const size_t count = cmd->data.draw.count;
-            const size_t first = cmd->data.draw.first;
-            const Vertex *verts = (Vertex *)(((Uint8 *)vertices) + first);
+            size_t count;
+            SDL_RenderCommand *last = XBOX360_MergeCommands(cmd, &count);
+            const Vertex *verts = (Vertex *)(((Uint8 *)vertices) + cmd->data.draw.first);
             if (SetDrawState(data, cmd) == 0) {
-                XBOX360_DrawUP(data, D3DPT_TRIANGLELIST, verts, (UINT)count);
+                XBOX360_DrawUP(data, XBOX360_GetPrimitive(cmd), verts, (UINT)count);
             }
+            cmd = last;
             break;
         }
 
@@ -1071,6 +1271,7 @@ static int XBOX360_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect
     d3drect.top = rect->y;
     d3drect.bottom = (LONG)rect->y + rect->h;
 
+    XBOX360_UnsetTextures(data);
     D3DResource_BlockUntilNotBusy((D3DResource *)texture);
     SDL_zero(locked);
     IDirect3DTexture9_LockRect(texture, 0, &locked, NULL, D3DLOCK_READONLY);
@@ -1128,13 +1329,7 @@ static void XBOX360_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         /* Don't keep a surface that's about to be released bound */
         XBOX360_BindTarget(renderdata, NULL);
     }
-    if (renderdata->drawstate.texture == texture) {
-        renderdata->drawstate.texture_valid = SDL_FALSE;
-        renderdata->drawstate.texture = NULL;
-    }
-    IDirect3DDevice9_SetTexture(renderdata->device, 0, NULL);
-    IDirect3DDevice9_SetTexture(renderdata->device, 1, NULL);
-    IDirect3DDevice9_SetTexture(renderdata->device, 2, NULL);
+    XBOX360_UnsetTextures(renderdata);
 
     /* Make sure the GPU is done with the resources before releasing them */
     if (data->texture) {
@@ -1285,6 +1480,9 @@ static int XBOX360_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Ui
     renderer->QueueSetDrawColor = XBOX360_QueueNoOp; /* SetViewport and SetDrawColor are no-ops. */
     renderer->QueueDrawPoints = XBOX360_QueueDrawPoints;
     renderer->QueueDrawLines = XBOX360_QueueDrawPoints; /* lines and points queue vertices the same way. */
+    renderer->QueueFillRects = XBOX360_QueueFillRects;
+    renderer->QueueCopy = XBOX360_QueueCopy;
+    renderer->QueueCopyEx = XBOX360_QueueCopyEx;
     renderer->QueueGeometry = XBOX360_QueueGeometry;
     renderer->RunCommandQueue = XBOX360_RunCommandQueue;
     renderer->RenderReadPixels = XBOX360_RenderReadPixels;
