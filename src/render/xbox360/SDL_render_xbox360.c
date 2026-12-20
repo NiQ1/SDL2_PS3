@@ -29,6 +29,10 @@
 
    - There is no fixed function pipeline, everything is drawn with the
      shaders in shaders/SDL_xbox360_shaders.hlsl.
+   - The GPU reads the common 32 and 16 bit formats directly: each format's
+     swizzle puts the channels in order (see XBOX360_TextureFormats).
+     Render targets are always ARGB8888 or RGB888, and updates of targets
+     in other formats are converted.
    - Textures live in unified memory and are linear (D3DFMT_LIN_*), so they
      are written in place after waiting for the GPU to stop using them.
      Textures get a second copy instead, the first time the whole texture
@@ -121,6 +125,7 @@ typedef struct
     D3DTexture *texture;
     D3DTexture *spare;   /* the texture's other copy, or NULL */
     D3DSurface *surface; /* EDRAM surface, for target textures */
+    Uint32 storage_format; /* the format the texture is kept in */
     D3DTEXTUREFILTERTYPE scaleMode;
     int w, h;
 
@@ -149,19 +154,73 @@ static int XBOX360_SetError(const char *prefix, HRESULT result)
     return SDL_SetError("%s: error 0x%.8lx", prefix, (unsigned long)result);
 }
 
+/* The texture formats the GPU reads directly. A format's endian swap makes
+   the GPU see the pixel as the CPU's 32 or 16 bit value, its components
+   X, Y, Z and W are that value's channels from the lowest bits up, and the
+   swizzle says which of them are red, green, blue and alpha. */
+#define XBOX360_SWIZZLE(r, g, b, a) ((r) | (g) << 3 | (b) << 6 | (a) << 9)
+#define XBOX360_LINEAR_FORMAT(gpuformat, endian, r, g, b, a)                                \
+    (D3DFORMAT)MAKED3DFMT(gpuformat, endian, FALSE, GPUSIGN_ALL_UNSIGNED, GPUNUMFORMAT_FRACTION, \
+                          XBOX360_SWIZZLE(GPUSWIZZLE_##r, GPUSWIZZLE_##g, GPUSWIZZLE_##b, GPUSWIZZLE_##a))
+#define XBOX360_FORMAT_32(r, g, b, a) XBOX360_LINEAR_FORMAT(GPUTEXTUREFORMAT_8_8_8_8, GPUENDIAN_8IN32, r, g, b, a)
+#define XBOX360_FORMAT_16(gpuformat, r, g, b, a) XBOX360_LINEAR_FORMAT(gpuformat, GPUENDIAN_8IN16, r, g, b, a)
+
+static const struct
+{
+    Uint32 format;
+    D3DFORMAT d3dformat;
+} XBOX360_TextureFormats[] = {
+    { SDL_PIXELFORMAT_ARGB8888, XBOX360_FORMAT_32(Z, Y, X, W) },
+    { SDL_PIXELFORMAT_RGB888, XBOX360_FORMAT_32(Z, Y, X, 1) },
+    { SDL_PIXELFORMAT_ABGR8888, XBOX360_FORMAT_32(X, Y, Z, W) },
+    { SDL_PIXELFORMAT_BGR888, XBOX360_FORMAT_32(X, Y, Z, 1) },
+    { SDL_PIXELFORMAT_RGBA8888, XBOX360_FORMAT_32(W, Z, Y, X) },
+    { SDL_PIXELFORMAT_RGBX8888, XBOX360_FORMAT_32(W, Z, Y, 1) },
+    { SDL_PIXELFORMAT_BGRA8888, XBOX360_FORMAT_32(Y, Z, W, X) },
+    { SDL_PIXELFORMAT_BGRX8888, XBOX360_FORMAT_32(Y, Z, W, 1) },
+    { SDL_PIXELFORMAT_RGB565, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_5_6_5, Z, Y, X, 1) },
+    { SDL_PIXELFORMAT_BGR565, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_5_6_5, X, Y, Z, 1) },
+    { SDL_PIXELFORMAT_ARGB1555, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_1_5_5_5, Z, Y, X, W) },
+    { SDL_PIXELFORMAT_RGB555, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_1_5_5_5, Z, Y, X, 1) },
+    { SDL_PIXELFORMAT_ARGB4444, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_4_4_4_4, Z, Y, X, W) },
+    { SDL_PIXELFORMAT_RGB444, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_4_4_4_4, Z, Y, X, 1) },
+    { SDL_PIXELFORMAT_YV12, D3DFMT_LIN_L8 },
+    { SDL_PIXELFORMAT_IYUV, D3DFMT_LIN_L8 }
+};
+
+/* Render targets are written by Resolve, so they're always kept as
+   ARGB8888 or RGB888, and updates in other formats are converted */
+static Uint32 XBOX360_GetStorageFormat(const SDL_Texture *texture)
+{
+    if (texture->access != SDL_TEXTUREACCESS_TARGET || SDL_ISPIXELFORMAT_FOURCC(texture->format)) {
+        return texture->format;
+    }
+    return SDL_ISPIXELFORMAT_ALPHA(texture->format) ? SDL_PIXELFORMAT_ARGB8888 : SDL_PIXELFORMAT_RGB888;
+}
+
 static D3DFORMAT PixelFormatToD3DFMT(Uint32 format, SDL_bool tiled)
 {
-    switch (format) {
-    case SDL_PIXELFORMAT_ARGB8888:
-        return tiled ? D3DFMT_A8R8G8B8 : D3DFMT_LIN_A8R8G8B8;
-    case SDL_PIXELFORMAT_RGB888:
-        return tiled ? D3DFMT_X8R8G8B8 : D3DFMT_LIN_X8R8G8B8;
-    case SDL_PIXELFORMAT_YV12:
-    case SDL_PIXELFORMAT_IYUV:
-        return tiled ? D3DFMT_L8 : D3DFMT_LIN_L8;
-    default:
-        return D3DFMT_UNKNOWN;
+    size_t i;
+
+    if (tiled) {
+        switch (format) {
+        case SDL_PIXELFORMAT_ARGB8888:
+            return D3DFMT_A8R8G8B8;
+        case SDL_PIXELFORMAT_RGB888:
+            return D3DFMT_X8R8G8B8;
+        case SDL_PIXELFORMAT_YV12:
+        case SDL_PIXELFORMAT_IYUV:
+            return D3DFMT_L8;
+        default:
+            return D3DFMT_UNKNOWN;
+        }
     }
+    for (i = 0; i < SDL_arraysize(XBOX360_TextureFormats); ++i) {
+        if (XBOX360_TextureFormats[i].format == format) {
+            return XBOX360_TextureFormats[i].d3dformat;
+        }
+    }
+    return D3DFMT_UNKNOWN;
 }
 
 static D3DBLEND GetBlendFunc(SDL_BlendFactor factor)
@@ -584,10 +643,11 @@ static int XBOX360_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     texturedata->scaleMode = (texture->scaleMode == SDL_ScaleModeNearest) ? D3DTEXF_POINT : D3DTEXF_LINEAR;
     texturedata->w = texture->w;
     texturedata->h = texture->h;
+    texturedata->storage_format = XBOX360_GetStorageFormat(texture);
 
     texture->driverdata = texturedata;
 
-    if (XBOX360_CreateTextureRep(data->device, &texturedata->texture, texture->format, texture->access == SDL_TEXTUREACCESS_TARGET, texture->w, texture->h) < 0) {
+    if (XBOX360_CreateTextureRep(data->device, &texturedata->texture, texturedata->storage_format, texture->access == SDL_TEXTUREACCESS_TARGET, texture->w, texture->h) < 0) {
         return -1;
     }
 
@@ -640,6 +700,25 @@ static int XBOX360_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
         return SDL_SetError("Texture is not currently available");
     }
     XBOX360_PrepareWrite((XBOX360_RenderData *)renderer->driverdata, texture, rect);
+
+    if (texturedata->storage_format != texture->format) {
+        /* A render target in a format other than the one it's kept in */
+        const int converted_pitch = rect->w * SDL_BYTESPERPIXEL(texturedata->storage_format);
+        void *converted = SDL_malloc((size_t)converted_pitch * rect->h);
+        int status;
+
+        if (!converted) {
+            return SDL_OutOfMemory();
+        }
+        status = SDL_ConvertPixels(rect->w, rect->h, texture->format, pixels, pitch,
+                                   texturedata->storage_format, converted, converted_pitch);
+        if (status == 0) {
+            status = XBOX360_UpdateTextureRep(texturedata->texture, SDL_BYTESPERPIXEL(texturedata->storage_format),
+                                              rect->x, rect->y, rect->w, rect->h, converted, converted_pitch);
+        }
+        SDL_free(converted);
+        return status;
+    }
 
     if (XBOX360_UpdateTextureRep(texturedata->texture, bpp, rect->x, rect->y, rect->w, rect->h, pixels, pitch) < 0) {
         return -1;
@@ -1636,8 +1715,12 @@ SDL_RenderDriver XBOX360_RenderDriver = {
     XBOX360_CreateRenderer,
     { "xbox360",
       (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE),
-      4,
-      { SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB888, SDL_PIXELFORMAT_YV12, SDL_PIXELFORMAT_IYUV },
+      16,
+      { SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB888, /* first, for SDL's own choices */
+        SDL_PIXELFORMAT_ABGR8888, SDL_PIXELFORMAT_BGR888, SDL_PIXELFORMAT_RGBA8888, SDL_PIXELFORMAT_RGBX8888,
+        SDL_PIXELFORMAT_BGRA8888, SDL_PIXELFORMAT_BGRX8888, SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_BGR565,
+        SDL_PIXELFORMAT_ARGB1555, SDL_PIXELFORMAT_RGB555, SDL_PIXELFORMAT_ARGB4444, SDL_PIXELFORMAT_RGB444,
+        SDL_PIXELFORMAT_YV12, SDL_PIXELFORMAT_IYUV },
       8192,
       8192 }
 };
