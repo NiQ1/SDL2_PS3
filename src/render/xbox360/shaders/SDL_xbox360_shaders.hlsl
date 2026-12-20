@@ -51,43 +51,49 @@ float4 PS_Texture(PixelInput input) : COLOR
     return tex2D(TextureY, input.tex) * input.color;
 }
 
-float4 YUVToRGB(PixelInput input, float3 offset, float3 Rcoeff, float3 Gcoeff, float3 Bcoeff)
+// YUV textures: c0 is added to Y, U and V, and c1-c3 turn the result into
+// red, green and blue (SDL's JPEG, BT.601 or BT.709 conversion). Each plane's
+// texture format puts the values the shader reads in red (and green).
+float4 YUVOffset : register(c0);
+float4 YUVRed : register(c1);
+float4 YUVGreen : register(c2);
+float4 YUVBlue : register(c3);
+
+float4 YUVToRGB(float3 yuv, float4 color)
+{
+    float4 rgba;
+
+    yuv += YUVOffset.xyz;
+    rgba.r = dot(yuv, YUVRed.xyz);
+    rgba.g = dot(yuv, YUVGreen.xyz);
+    rgba.b = dot(yuv, YUVBlue.xyz);
+    rgba.a = 1.0f;
+    return rgba * color;
+}
+
+// Y, U and V planes (YV12, IYUV)
+float4 PS_YUV_Planar(PixelInput input) : COLOR
 {
     float3 yuv;
-    float4 rgba;
 
     yuv.x = tex2D(TextureY, input.tex).r;
     yuv.y = tex2D(TextureU, input.tex).r;
     yuv.z = tex2D(TextureV, input.tex).r;
-    yuv += offset;
-
-    rgba.r = dot(yuv, Rcoeff);
-    rgba.g = dot(yuv, Gcoeff);
-    rgba.b = dot(yuv, Bcoeff);
-    rgba.a = 1.0f;
-    return rgba * input.color;
+    return YUVToRGB(yuv, input.color);
 }
 
-float4 PS_YUV_JPEG(PixelInput input) : COLOR
+// A Y plane and a plane of U and V pairs (NV12, NV21)
+float4 PS_YUV_NV(PixelInput input) : COLOR
 {
-    return YUVToRGB(input, float3(0.0, -0.501960814, -0.501960814),
-                    float3(1.0000, 0.0000, 1.4020),
-                    float3(1.0000, -0.3441, -0.7141),
-                    float3(1.0000, 1.7720, 0.0000));
+    float3 yuv;
+
+    yuv.x = tex2D(TextureY, input.tex).r;
+    yuv.yz = tex2D(TextureU, input.tex).rg;
+    return YUVToRGB(yuv, input.color);
 }
 
-float4 PS_YUV_BT601(PixelInput input) : COLOR
+// Y, U and V packed in one texture (YUY2, UYVY)
+float4 PS_YUV_Packed(PixelInput input) : COLOR
 {
-    return YUVToRGB(input, float3(-0.0627451017, -0.501960814, -0.501960814),
-                    float3(1.1644, 0.0000, 1.5960),
-                    float3(1.1644, -0.3918, -0.8130),
-                    float3(1.1644, 2.0172, 0.0000));
-}
-
-float4 PS_YUV_BT709(PixelInput input) : COLOR
-{
-    return YUVToRGB(input, float3(-0.0627451017, -0.501960814, -0.501960814),
-                    float3(1.1644, 0.0000, 1.7927),
-                    float3(1.1644, -0.2132, -0.5329),
-                    float3(1.1644, 2.1124, 0.0000));
+    return YUVToRGB(tex2D(TextureY, input.tex).rgb, input.color);
 }

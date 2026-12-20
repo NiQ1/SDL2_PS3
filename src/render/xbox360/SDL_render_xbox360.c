@@ -30,7 +30,11 @@
    - There is no fixed function pipeline, everything is drawn with the
      shaders in shaders/SDL_xbox360_shaders.hlsl.
    - The GPU reads the common 32 and 16 bit formats directly: each format's
-     swizzle puts the channels in order (see XBOX360_TextureFormats).
+     swizzle puts the channels in order (see XBOX360_TextureFormats). YUV
+     textures are converted by the pixel shaders, with the conversion's
+     constants; planar and NV formats are a texture for each plane, and
+     the packed ones (YUY2, UYVY) one texture whose format gives each pixel
+     its Y and its pair's U and V.
      Render targets are always ARGB8888 or RGB888, and updates of targets
      in other formats are converted.
    - Textures live in unified memory and are linear (D3DFMT_LIN_*), so they
@@ -75,9 +79,9 @@ typedef enum
 {
     SHADER_SOLID,
     SHADER_TEXTURE,
-    SHADER_YUV_JPEG,
-    SHADER_YUV_BT601,
-    SHADER_YUV_BT709,
+    SHADER_YUV_PLANAR,
+    SHADER_YUV_NV,
+    SHADER_YUV_PACKED,
     NUM_SHADERS
 } XBOX360_Shader;
 
@@ -126,13 +130,15 @@ typedef struct
     D3DTexture *spare;   /* the texture's other copy, or NULL */
     D3DSurface *surface; /* EDRAM surface, for target textures */
     Uint32 storage_format; /* the format the texture is kept in */
+    XBOX360_Shader shader; /* the pixel shader that reads it */
     D3DTEXTUREFILTERTYPE scaleMode;
     int w, h;
 
 #if SDL_HAVE_YUV
-    /* YV12 texture support */
+    /* YUV textures in planes: YV12 and IYUV (Y, U and V) or NV12 and NV21
+       (Y and UV). Packed YUY2 and UYVY are one texture. */
     SDL_bool yuv;
-    D3DTexture *utexture;
+    D3DTexture *utexture; /* U, or UV */
     D3DTexture *vtexture;
     D3DTexture *uspare;
     D3DTexture *vspare;
@@ -175,18 +181,70 @@ static const struct
     { SDL_PIXELFORMAT_ABGR8888, XBOX360_FORMAT_32(X, Y, Z, W) },
     { SDL_PIXELFORMAT_BGR888, XBOX360_FORMAT_32(X, Y, Z, 1) },
     { SDL_PIXELFORMAT_RGBA8888, XBOX360_FORMAT_32(W, Z, Y, X) },
-    { SDL_PIXELFORMAT_RGBX8888, XBOX360_FORMAT_32(W, Z, Y, 1) },
     { SDL_PIXELFORMAT_BGRA8888, XBOX360_FORMAT_32(Y, Z, W, X) },
-    { SDL_PIXELFORMAT_BGRX8888, XBOX360_FORMAT_32(Y, Z, W, 1) },
     { SDL_PIXELFORMAT_RGB565, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_5_6_5, Z, Y, X, 1) },
-    { SDL_PIXELFORMAT_BGR565, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_5_6_5, X, Y, Z, 1) },
     { SDL_PIXELFORMAT_ARGB1555, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_1_5_5_5, Z, Y, X, W) },
     { SDL_PIXELFORMAT_RGB555, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_1_5_5_5, Z, Y, X, 1) },
     { SDL_PIXELFORMAT_ARGB4444, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_4_4_4_4, Z, Y, X, W) },
-    { SDL_PIXELFORMAT_RGB444, XBOX360_FORMAT_16(GPUTEXTUREFORMAT_4_4_4_4, Z, Y, X, 1) },
+    /* The first plane of YUV formats: Y, or for packed formats, Y, U and V
+       in red, green and blue. The two pixels of a 32 bit word share U and V,
+       and the GPU gives each its own Y. */
     { SDL_PIXELFORMAT_YV12, D3DFMT_LIN_L8 },
-    { SDL_PIXELFORMAT_IYUV, D3DFMT_LIN_L8 }
+    { SDL_PIXELFORMAT_IYUV, D3DFMT_LIN_L8 },
+    { SDL_PIXELFORMAT_NV12, D3DFMT_LIN_L8 },
+    { SDL_PIXELFORMAT_NV21, D3DFMT_LIN_L8 },
+    { SDL_PIXELFORMAT_YUY2, XBOX360_LINEAR_FORMAT(GPUTEXTUREFORMAT_Cr_Y1_Cb_Y0_REP, GPUENDIAN_NONE, Y, Z, X, 1) }, /* Y0 U Y1 V */
+    { SDL_PIXELFORMAT_UYVY, XBOX360_LINEAR_FORMAT(GPUTEXTUREFORMAT_Y1_Cr_Y0_Cb_REP, GPUENDIAN_NONE, Y, Z, X, 1) }  /* U Y0 V Y1 */
 };
+
+/* The format of a YUV texture's second (and third) plane, at half the size:
+   U or V, or U and V in red and green */
+static D3DFORMAT XBOX360_GetChromaFormat(Uint32 format)
+{
+    switch (format) {
+    case SDL_PIXELFORMAT_NV12:
+        return XBOX360_LINEAR_FORMAT(GPUTEXTUREFORMAT_8_8, GPUENDIAN_NONE, X, Y, 0, 1); /* U V */
+    case SDL_PIXELFORMAT_NV21:
+        return XBOX360_LINEAR_FORMAT(GPUTEXTUREFORMAT_8_8, GPUENDIAN_NONE, Y, X, 0, 1); /* V U */
+    default:
+        return D3DFMT_LIN_L8;
+    }
+}
+
+/* What a YUV shader adds to Y, U and V, and the rows that turn them into
+   red, green and blue */
+static const float *XBOX360_GetYUVConstants(const SDL_Texture *texture)
+{
+    static const float jpeg[16] = {
+        0.0f, -0.501960814f, -0.501960814f, 0.0f,
+        1.0000f, 0.0000f, 1.4020f, 0.0f,
+        1.0000f, -0.3441f, -0.7141f, 0.0f,
+        1.0000f, 1.7720f, 0.0000f, 0.0f
+    };
+    static const float bt601[16] = {
+        -0.0627451017f, -0.501960814f, -0.501960814f, 0.0f,
+        1.1644f, 0.0000f, 1.5960f, 0.0f,
+        1.1644f, -0.3918f, -0.8130f, 0.0f,
+        1.1644f, 2.0172f, 0.0000f, 0.0f
+    };
+    static const float bt709[16] = {
+        -0.0627451017f, -0.501960814f, -0.501960814f, 0.0f,
+        1.1644f, 0.0000f, 1.7927f, 0.0f,
+        1.1644f, -0.2132f, -0.5329f, 0.0f,
+        1.1644f, 2.1124f, 0.0000f, 0.0f
+    };
+
+    switch (SDL_GetYUVConversionModeForResolution(texture->w, texture->h)) {
+    case SDL_YUV_CONVERSION_JPEG:
+        return jpeg;
+    case SDL_YUV_CONVERSION_BT601:
+        return bt601;
+    case SDL_YUV_CONVERSION_BT709:
+        return bt709;
+    default:
+        return NULL;
+    }
+}
 
 /* Render targets are written by Resolve, so they're always kept as
    ARGB8888 or RGB888, and updates in other formats are converted */
@@ -196,6 +254,12 @@ static Uint32 XBOX360_GetStorageFormat(const SDL_Texture *texture)
         return texture->format;
     }
     return SDL_ISPIXELFORMAT_ALPHA(texture->format) ? SDL_PIXELFORMAT_ARGB8888 : SDL_PIXELFORMAT_RGB888;
+}
+
+/* Packed YUV textures take pixels in pairs; their width is rounded up */
+static SDL_bool XBOX360_IsPackedYUV(Uint32 format)
+{
+    return (format == SDL_PIXELFORMAT_YUY2 || format == SDL_PIXELFORMAT_UYVY) ? SDL_TRUE : SDL_FALSE;
 }
 
 static D3DFORMAT PixelFormatToD3DFMT(Uint32 format, SDL_bool tiled)
@@ -208,9 +272,6 @@ static D3DFORMAT PixelFormatToD3DFMT(Uint32 format, SDL_bool tiled)
             return D3DFMT_A8R8G8B8;
         case SDL_PIXELFORMAT_RGB888:
             return D3DFMT_X8R8G8B8;
-        case SDL_PIXELFORMAT_YV12:
-        case SDL_PIXELFORMAT_IYUV:
-            return D3DFMT_L8;
         default:
             return D3DFMT_UNKNOWN;
         }
@@ -500,12 +561,15 @@ static void XBOX360_UnsetTextures(XBOX360_RenderData *data)
     data->drawstate.texture_valid = SDL_FALSE;
 }
 
-static int XBOX360_CreateTextureRep(D3DDevice *device, D3DTexture **texture, Uint32 format, SDL_bool tiled, int w, int h)
+static int XBOX360_CreateTextureRep(D3DDevice *device, D3DTexture **texture, D3DFORMAT format, int w, int h)
 {
     HRESULT result;
 
-    result = IDirect3DDevice9_CreateTexture(device, w, h, 1, 0, PixelFormatToD3DFMT(format, tiled),
-                                            D3DPOOL_DEFAULT, texture, NULL);
+    if (format == D3DFMT_UNKNOWN) {
+        *texture = NULL;
+        return SDL_SetError("Unsupported texture format");
+    }
+    result = IDirect3DDevice9_CreateTexture(device, w, h, 1, 0, format, D3DPOOL_DEFAULT, texture, NULL);
     if (FAILED(result) || !*texture) {
         *texture = NULL;
         return XBOX360_SetError("CreateTexture()", result);
@@ -516,7 +580,7 @@ static int XBOX360_CreateTextureRep(D3DDevice *device, D3DTexture **texture, Uin
 /* Before the CPU writes all of a texture's plane: if the GPU
    still uses it, switches to the spare copy, so the write doesn't wait for
    the GPU. The textures must be unset (see XBOX360_UnsetTextures()). */
-static void XBOX360_SwapIfBusy(XBOX360_RenderData *data, Uint32 format, D3DTexture **plane, D3DTexture **spare)
+static void XBOX360_SwapIfBusy(XBOX360_RenderData *data, D3DFORMAT format, D3DTexture **plane, D3DTexture **spare)
 {
     D3DTexture *texture = *plane;
 
@@ -527,7 +591,7 @@ static void XBOX360_SwapIfBusy(XBOX360_RenderData *data, Uint32 format, D3DTextu
         D3DSURFACE_DESC desc;
 
         IDirect3DTexture9_GetLevelDesc(texture, 0, &desc);
-        if (XBOX360_CreateTextureRep(data->device, spare, format, SDL_FALSE, desc.Width, desc.Height) < 0) {
+        if (XBOX360_CreateTextureRep(data->device, spare, format, desc.Width, desc.Height) < 0) {
             SDL_ClearError();
             return; /* out of memory: wait instead */
         }
@@ -548,11 +612,13 @@ static void XBOX360_PrepareWrite(XBOX360_RenderData *data, SDL_Texture *texture,
         rect->x != 0 || rect->y != 0 || rect->w != texture->w || rect->h != texture->h) {
         return;
     }
-    XBOX360_SwapIfBusy(data, texture->format, &texturedata->texture, &texturedata->spare);
+    XBOX360_SwapIfBusy(data, PixelFormatToD3DFMT(texture->format, SDL_FALSE), &texturedata->texture, &texturedata->spare);
 #if SDL_HAVE_YUV
-    if (texturedata->yuv) {
-        XBOX360_SwapIfBusy(data, texture->format, &texturedata->utexture, &texturedata->uspare);
-        XBOX360_SwapIfBusy(data, texture->format, &texturedata->vtexture, &texturedata->vspare);
+    if (texturedata->utexture) {
+        XBOX360_SwapIfBusy(data, XBOX360_GetChromaFormat(texture->format), &texturedata->utexture, &texturedata->uspare);
+    }
+    if (texturedata->vtexture) {
+        XBOX360_SwapIfBusy(data, XBOX360_GetChromaFormat(texture->format), &texturedata->vtexture, &texturedata->vspare);
     }
 #endif
 }
@@ -644,10 +710,13 @@ static int XBOX360_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     texturedata->w = texture->w;
     texturedata->h = texture->h;
     texturedata->storage_format = XBOX360_GetStorageFormat(texture);
+    texturedata->shader = SHADER_TEXTURE;
 
     texture->driverdata = texturedata;
 
-    if (XBOX360_CreateTextureRep(data->device, &texturedata->texture, texturedata->storage_format, texture->access == SDL_TEXTUREACCESS_TARGET, texture->w, texture->h) < 0) {
+    if (XBOX360_CreateTextureRep(data->device, &texturedata->texture,
+                                 PixelFormatToD3DFMT(texturedata->storage_format, texture->access == SDL_TEXTUREACCESS_TARGET),
+                                 XBOX360_IsPackedYUV(texture->format) ? (texture->w + 1) & ~1 : texture->w, texture->h) < 0) {
         return -1;
     }
 
@@ -675,16 +744,31 @@ static int XBOX360_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     }
 
 #if SDL_HAVE_YUV
-    if (texture->format == SDL_PIXELFORMAT_YV12 ||
-        texture->format == SDL_PIXELFORMAT_IYUV) {
+    switch (texture->format) {
+    case SDL_PIXELFORMAT_YV12:
+    case SDL_PIXELFORMAT_IYUV:
         texturedata->yuv = SDL_TRUE;
-
-        if (XBOX360_CreateTextureRep(data->device, &texturedata->utexture, texture->format, SDL_FALSE, (texture->w + 1) / 2, (texture->h + 1) / 2) < 0) {
+        texturedata->shader = SHADER_YUV_PLANAR;
+        if (XBOX360_CreateTextureRep(data->device, &texturedata->vtexture, D3DFMT_LIN_L8, (texture->w + 1) / 2, (texture->h + 1) / 2) < 0) {
             return -1;
         }
-        if (XBOX360_CreateTextureRep(data->device, &texturedata->vtexture, texture->format, SDL_FALSE, (texture->w + 1) / 2, (texture->h + 1) / 2) < 0) {
+        SDL_FALLTHROUGH;
+    case SDL_PIXELFORMAT_NV12:
+    case SDL_PIXELFORMAT_NV21:
+        texturedata->yuv = SDL_TRUE;
+        if (texturedata->shader == SHADER_TEXTURE) {
+            texturedata->shader = SHADER_YUV_NV;
+        }
+        if (XBOX360_CreateTextureRep(data->device, &texturedata->utexture, XBOX360_GetChromaFormat(texture->format), (texture->w + 1) / 2, (texture->h + 1) / 2) < 0) {
             return -1;
         }
+        break;
+    case SDL_PIXELFORMAT_YUY2:
+    case SDL_PIXELFORMAT_UYVY:
+        texturedata->shader = SHADER_YUV_PACKED;
+        break;
+    default:
+        break;
     }
 #endif
     return 0;
@@ -720,6 +804,16 @@ static int XBOX360_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
         return status;
     }
 
+    if (XBOX360_IsPackedYUV(texture->format)) {
+        /* Pixels come in pairs that share U and V */
+        D3DSURFACE_DESC desc;
+        int w = (rect->w + 1) & ~1;
+
+        IDirect3DTexture9_GetLevelDesc(texturedata->texture, 0, &desc);
+        w = SDL_min(w, (int)desc.Width - rect->x);
+        return XBOX360_UpdateTextureRep(texturedata->texture, bpp, rect->x, rect->y, w, rect->h, pixels, pitch);
+    }
+
     if (XBOX360_UpdateTextureRep(texturedata->texture, bpp, rect->x, rect->y, rect->w, rect->h, pixels, pitch) < 0) {
         return -1;
     }
@@ -727,6 +821,12 @@ static int XBOX360_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
     if (texturedata->yuv) {
         /* Skip to the correct offset into the next texture */
         pixels = (const void *)((const Uint8 *)pixels + rect->h * pitch);
+
+        if (!texturedata->vtexture) {
+            /* NV12 and NV21: pairs of U and V, as many bytes a row as Y */
+            return XBOX360_UpdateTextureRep(texturedata->utexture, 2, rect->x / 2, rect->y / 2, (rect->w + 1) / 2, (rect->h + 1) / 2,
+                                            pixels, 2 * ((pitch + 1) / 2));
+        }
 
         if (XBOX360_UpdateTextureRep(texture->format == SDL_PIXELFORMAT_YV12 ? texturedata->vtexture : texturedata->utexture, 1, rect->x / 2, rect->y / 2, (rect->w + 1) / 2, (rect->h + 1) / 2, pixels, (pitch + 1) / 2) < 0) {
             return -1;
@@ -767,6 +867,24 @@ static int XBOX360_UpdateTextureYUV(SDL_Renderer *renderer, SDL_Texture *texture
     }
     return 0;
 }
+
+static int XBOX360_UpdateTextureNV(SDL_Renderer *renderer, SDL_Texture *texture,
+                                   const SDL_Rect *rect,
+                                   const Uint8 *Yplane, int Ypitch,
+                                   const Uint8 *UVplane, int UVpitch)
+{
+    XBOX360_TextureData *texturedata = (XBOX360_TextureData *)texture->driverdata;
+
+    if (!texturedata) {
+        return SDL_SetError("Texture is not currently available");
+    }
+    XBOX360_PrepareWrite((XBOX360_RenderData *)renderer->driverdata, texture, rect);
+
+    if (XBOX360_UpdateTextureRep(texturedata->texture, 1, rect->x, rect->y, rect->w, rect->h, Yplane, Ypitch) < 0) {
+        return -1;
+    }
+    return XBOX360_UpdateTextureRep(texturedata->utexture, 2, rect->x / 2, rect->y / 2, (rect->w + 1) / 2, (rect->h + 1) / 2, UVplane, UVpitch);
+}
 #endif
 
 static int XBOX360_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
@@ -784,7 +902,8 @@ static int XBOX360_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
         /* It's more efficient to upload directly... */
         if (!texturedata->pixels) {
             texturedata->pitch = texture->w;
-            texturedata->pixels = (Uint8 *)SDL_malloc((texture->h * texturedata->pitch * 3) / 2);
+            texturedata->pixels = (Uint8 *)SDL_malloc((size_t)texture->h * texturedata->pitch +
+                                                      (size_t)((texture->h + 1) / 2) * ((texturedata->pitch + 1) / 2) * 2);
             if (!texturedata->pixels) {
                 return SDL_OutOfMemory();
             }
@@ -802,6 +921,9 @@ static int XBOX360_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
         d3drect.right = (LONG)rect->x + rect->w;
         d3drect.top = rect->y;
         d3drect.bottom = (LONG)rect->y + rect->h;
+        if (XBOX360_IsPackedYUV(texture->format)) {
+            d3drect.right = (d3drect.right + 1) & ~1; /* whole pairs of pixels */
+        }
 
         XBOX360_PrepareWrite((XBOX360_RenderData *)renderer->driverdata, texture, rect);
         D3DResource_BlockUntilNotBusy((D3DResource *)texturedata->texture);
@@ -1082,27 +1204,23 @@ static int SetupTextureState(XBOX360_RenderData *data, SDL_Texture *texture, D3D
 
     XBOX360_SetSampler(data, 0, texturedata->scaleMode);
     IDirect3DDevice9_SetTexture(data->device, 0, (D3DBaseTexture *)texturedata->texture);
-    *shader = data->shaders[SHADER_TEXTURE];
+    *shader = data->shaders[texturedata->shader];
 
 #if SDL_HAVE_YUV
-    if (texturedata->yuv) {
-        switch (SDL_GetYUVConversionModeForResolution(texture->w, texture->h)) {
-        case SDL_YUV_CONVERSION_JPEG:
-            *shader = data->shaders[SHADER_YUV_JPEG];
-            break;
-        case SDL_YUV_CONVERSION_BT601:
-            *shader = data->shaders[SHADER_YUV_BT601];
-            break;
-        case SDL_YUV_CONVERSION_BT709:
-            *shader = data->shaders[SHADER_YUV_BT709];
-            break;
-        default:
+    if (texturedata->shader != SHADER_TEXTURE) {
+        const float *constants = XBOX360_GetYUVConstants(texture);
+
+        if (!constants) {
             return SDL_SetError("Unsupported YUV conversion mode");
         }
-
+        IDirect3DDevice9_SetPixelShaderConstantF(data->device, 0, constants, 4);
+    }
+    if (texturedata->utexture) {
         XBOX360_SetSampler(data, 1, texturedata->scaleMode);
-        XBOX360_SetSampler(data, 2, texturedata->scaleMode);
         IDirect3DDevice9_SetTexture(data->device, 1, (D3DBaseTexture *)texturedata->utexture);
+    }
+    if (texturedata->vtexture) {
+        XBOX360_SetSampler(data, 2, texturedata->scaleMode);
         IDirect3DDevice9_SetTexture(data->device, 2, (D3DBaseTexture *)texturedata->vtexture);
     }
 #endif
@@ -1136,8 +1254,10 @@ static int SetDrawState(XBOX360_RenderData *data, const SDL_RenderCommand *cmd)
         XBOX360_TextureData *texturedata = (XBOX360_TextureData *)texture->driverdata;
         XBOX360_SetSampler(data, 0, texturedata->scaleMode);
 #if SDL_HAVE_YUV
-        if (texturedata->yuv) {
+        if (texturedata->utexture) {
             XBOX360_SetSampler(data, 1, texturedata->scaleMode);
+        }
+        if (texturedata->vtexture) {
             XBOX360_SetSampler(data, 2, texturedata->scaleMode);
         }
 #endif
@@ -1597,9 +1717,9 @@ static int XBOX360_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Ui
     static const DWORD *shader_code[NUM_SHADERS] = {
         XBOX360_PS_Solid,
         XBOX360_PS_Texture,
-        XBOX360_PS_YUV_JPEG,
-        XBOX360_PS_YUV_BT601,
-        XBOX360_PS_YUV_BT709
+        XBOX360_PS_YUV_Planar,
+        XBOX360_PS_YUV_NV,
+        XBOX360_PS_YUV_Packed
     };
 
     data = (XBOX360_RenderData *)SDL_calloc(1, sizeof(*data));
@@ -1613,6 +1733,7 @@ static int XBOX360_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Ui
     renderer->UpdateTexture = XBOX360_UpdateTexture;
 #if SDL_HAVE_YUV
     renderer->UpdateTextureYUV = XBOX360_UpdateTextureYUV;
+    renderer->UpdateTextureNV = XBOX360_UpdateTextureNV;
 #endif
     renderer->LockTexture = XBOX360_LockTexture;
     renderer->UnlockTexture = XBOX360_UnlockTexture;
@@ -1717,10 +1838,10 @@ SDL_RenderDriver XBOX360_RenderDriver = {
       (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE),
       16,
       { SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB888, /* first, for SDL's own choices */
-        SDL_PIXELFORMAT_ABGR8888, SDL_PIXELFORMAT_BGR888, SDL_PIXELFORMAT_RGBA8888, SDL_PIXELFORMAT_RGBX8888,
-        SDL_PIXELFORMAT_BGRA8888, SDL_PIXELFORMAT_BGRX8888, SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_BGR565,
-        SDL_PIXELFORMAT_ARGB1555, SDL_PIXELFORMAT_RGB555, SDL_PIXELFORMAT_ARGB4444, SDL_PIXELFORMAT_RGB444,
-        SDL_PIXELFORMAT_YV12, SDL_PIXELFORMAT_IYUV },
+        SDL_PIXELFORMAT_ABGR8888, SDL_PIXELFORMAT_BGR888, SDL_PIXELFORMAT_RGBA8888, SDL_PIXELFORMAT_BGRA8888,
+        SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_ARGB1555, SDL_PIXELFORMAT_RGB555, SDL_PIXELFORMAT_ARGB4444,
+        SDL_PIXELFORMAT_YV12, SDL_PIXELFORMAT_IYUV, SDL_PIXELFORMAT_NV12, SDL_PIXELFORMAT_NV21,
+        SDL_PIXELFORMAT_YUY2, SDL_PIXELFORMAT_UYVY }, /* as many as SDL_RendererInfo has room for */
       8192,
       8192 }
 };

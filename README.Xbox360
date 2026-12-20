@@ -128,11 +128,13 @@ Implementation notes:
 - Rendering: Direct3D 9 with the vertex and pixel shaders in
   src/render/xbox360/shaders (the GPU has no fixed function pipeline). Run
   build_shaders.bat there after changing them. Supports blend modes,
-  geometry, render targets and YV12/IYUV textures. The GPU reads the common
-  32 and 16 bit texture formats directly (ARGB/ABGR/RGBA/BGRA8888 and their
-  X variants, RGB/BGR565, ARGB1555, RGB555, ARGB4444, RGB444), so updates
-  aren't converted; render targets are kept as ARGB8888 or RGB888, and
-  updates of targets in other formats are converted. Render targets use EDRAM;
+  geometry and render targets. The GPU reads the common texture formats
+  directly, so updates aren't converted: ARGB8888, RGB888, ABGR8888,
+  BGR888, RGBA8888, BGRA8888, RGB565, ARGB1555, RGB555 and ARGB4444, and
+  the YUV formats YV12, IYUV, NV12, NV21, YUY2 and UYVY, which the pixel
+  shaders convert (the same 16 as on the PS3, as many as SDL2 can list;
+  SDL converts others on the CPU). Render targets are kept as ARGB8888 or
+  RGB888, and updates of targets in other formats are converted. Render targets use EDRAM;
   their contents are resolved into textures and restored when the target
   changes, so they behave like on other platforms. Render targets have to
   fit in EDRAM (10 MB, e.g. up to about 1600x1600). Rectangles and copies
