@@ -135,8 +135,12 @@ Implementation notes:
   are quads, and consecutive draws with the same texture and blend mode are
   merged into one, like on the PS3: a 64x64 sprite costs about 0.7 us of
   CPU time, and the GPU fits about 5400 of them in a 60 fps frame at
-  1280x720 (it fills about 2 Gpixels/s). Texture updates wait for the GPU
-  to finish drawing with the texture, which can include the frame before.
+  1280x720 (it fills about 2 Gpixels/s). Textures are written in place by
+  the CPU, after the GPU is done drawing with them. A texture whose whole
+  area is updated or locked while the GPU still uses it (as when it's
+  updated every frame) gets a second copy, and the two take turns, so
+  that doesn't wait; partial updates still wait, because the CPU reads
+  texture memory too slowly to copy the rest over.
 - Audio: XAudio2, 16-bit or float PCM at any rate (XAudio2 resamples to
   the console's 48 kHz).
 - SDL_LoadObject() loads Xbox 360 DLLs built with

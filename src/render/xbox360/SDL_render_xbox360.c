@@ -31,6 +31,10 @@
      shaders in shaders/SDL_xbox360_shaders.hlsl.
    - Textures live in unified memory and are linear (D3DFMT_LIN_*), so they
      are written in place after waiting for the GPU to stop using them.
+     Textures get a second copy instead, the first time the whole texture
+     is written while the GPU still uses it (as when it's updated every
+     frame), and the two take turns. (Textures are write-combined memory, too slow for the CPU to
+     read, so partial writes can't copy the rest over, and wait.)
      The exceptions are target textures and the backbuffer copy: Resolve
      always writes tiled data, so those are tiled, and pixels are tiled and
      untiled with XGTileTextureLevel()/XGUntileTextureLevel() when the CPU
@@ -115,6 +119,7 @@ typedef struct
 typedef struct
 {
     D3DTexture *texture;
+    D3DTexture *spare;   /* the texture's other copy, or NULL */
     D3DSurface *surface; /* EDRAM surface, for target textures */
     D3DTEXTUREFILTERTYPE scaleMode;
     int w, h;
@@ -124,6 +129,8 @@ typedef struct
     SDL_bool yuv;
     D3DTexture *utexture;
     D3DTexture *vtexture;
+    D3DTexture *uspare;
+    D3DTexture *vspare;
     Uint8 *pixels;
     int pitch;
     SDL_Rect locked_rect;
@@ -447,6 +454,50 @@ static int XBOX360_CreateTextureRep(D3DDevice *device, D3DTexture **texture, Uin
     return 0;
 }
 
+/* Before the CPU writes all of a texture's plane: if the GPU
+   still uses it, switches to the spare copy, so the write doesn't wait for
+   the GPU. The textures must be unset (see XBOX360_UnsetTextures()). */
+static void XBOX360_SwapIfBusy(XBOX360_RenderData *data, Uint32 format, D3DTexture **plane, D3DTexture **spare)
+{
+    D3DTexture *texture = *plane;
+
+    if (!D3DResource_IsBusy((D3DResource *)texture)) {
+        return;
+    }
+    if (!*spare) {
+        D3DSURFACE_DESC desc;
+
+        IDirect3DTexture9_GetLevelDesc(texture, 0, &desc);
+        if (XBOX360_CreateTextureRep(data->device, spare, format, SDL_FALSE, desc.Width, desc.Height) < 0) {
+            SDL_ClearError();
+            return; /* out of memory: wait instead */
+        }
+    }
+    *plane = *spare;
+    *spare = texture;
+}
+
+/* Switches a texture's planes to their spare copies where the GPU still
+   uses them, if 'rect' is the whole texture. Not for render targets,
+   whose textures are written by the GPU. */
+static void XBOX360_PrepareWrite(XBOX360_RenderData *data, SDL_Texture *texture, const SDL_Rect *rect)
+{
+    XBOX360_TextureData *texturedata = (XBOX360_TextureData *)texture->driverdata;
+
+    XBOX360_UnsetTextures(data);
+    if (texture->access == SDL_TEXTUREACCESS_TARGET ||
+        rect->x != 0 || rect->y != 0 || rect->w != texture->w || rect->h != texture->h) {
+        return;
+    }
+    XBOX360_SwapIfBusy(data, texture->format, &texturedata->texture, &texturedata->spare);
+#if SDL_HAVE_YUV
+    if (texturedata->yuv) {
+        XBOX360_SwapIfBusy(data, texture->format, &texturedata->utexture, &texturedata->uspare);
+        XBOX360_SwapIfBusy(data, texture->format, &texturedata->vtexture, &texturedata->vspare);
+    }
+#endif
+}
+
 static DWORD XBOX360_TileFlags(D3DTexture *texture)
 {
     return XGIsPackedTexture((D3DBaseTexture *)texture) ? 0 : XGTILE_NONPACKED;
@@ -588,7 +639,7 @@ static int XBOX360_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
     if (!texturedata) {
         return SDL_SetError("Texture is not currently available");
     }
-    XBOX360_UnsetTextures((XBOX360_RenderData *)renderer->driverdata);
+    XBOX360_PrepareWrite((XBOX360_RenderData *)renderer->driverdata, texture, rect);
 
     if (XBOX360_UpdateTextureRep(texturedata->texture, bpp, rect->x, rect->y, rect->w, rect->h, pixels, pitch) < 0) {
         return -1;
@@ -624,7 +675,7 @@ static int XBOX360_UpdateTextureYUV(SDL_Renderer *renderer, SDL_Texture *texture
     if (!texturedata) {
         return SDL_SetError("Texture is not currently available");
     }
-    XBOX360_UnsetTextures((XBOX360_RenderData *)renderer->driverdata);
+    XBOX360_PrepareWrite((XBOX360_RenderData *)renderer->driverdata, texture, rect);
 
     if (XBOX360_UpdateTextureRep(texturedata->texture, 1, rect->x, rect->y, rect->w, rect->h, Yplane, Ypitch) < 0) {
         return -1;
@@ -673,7 +724,7 @@ static int XBOX360_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
         d3drect.top = rect->y;
         d3drect.bottom = (LONG)rect->y + rect->h;
 
-        XBOX360_UnsetTextures((XBOX360_RenderData *)renderer->driverdata);
+        XBOX360_PrepareWrite((XBOX360_RenderData *)renderer->driverdata, texture, rect);
         D3DResource_BlockUntilNotBusy((D3DResource *)texturedata->texture);
         SDL_zero(locked);
         IDirect3DTexture9_LockRect(texturedata->texture, 0, &locked, &d3drect, 0);
@@ -1336,6 +1387,10 @@ static void XBOX360_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         D3DResource_BlockUntilNotBusy((D3DResource *)data->texture);
         IDirect3DTexture9_Release(data->texture);
     }
+    if (data->spare) {
+        D3DResource_BlockUntilNotBusy((D3DResource *)data->spare);
+        IDirect3DTexture9_Release(data->spare);
+    }
     if (data->surface) {
         IDirect3DSurface9_Release(data->surface);
     }
@@ -1347,6 +1402,14 @@ static void XBOX360_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     if (data->vtexture) {
         D3DResource_BlockUntilNotBusy((D3DResource *)data->vtexture);
         IDirect3DTexture9_Release(data->vtexture);
+    }
+    if (data->uspare) {
+        D3DResource_BlockUntilNotBusy((D3DResource *)data->uspare);
+        IDirect3DTexture9_Release(data->uspare);
+    }
+    if (data->vspare) {
+        D3DResource_BlockUntilNotBusy((D3DResource *)data->vspare);
+        IDirect3DTexture9_Release(data->vspare);
     }
     SDL_free(data->pixels);
 #endif
