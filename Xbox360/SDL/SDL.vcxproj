@@ -268,7 +268,8 @@
     <ClCompile Include="..\..\src\events\SDL_touch.c" />
     <ClCompile Include="..\..\src\events\SDL_windowevents.c" />
     <ClCompile Include="..\..\src\file\SDL_rwops.c" />
-    <ClCompile Include="..\..\src\filesystem\dummy\SDL_sysfilesystem.c" />
+    <ClCompile Include="..\..\src\file\xbox360\SDL_rwopsxbox360.c" />
+    <ClCompile Include="..\..\src\filesystem\xbox360\SDL_sysfilesystem.c" />
     <ClCompile Include="..\..\src\haptic\SDL_haptic.c" />
     <ClCompile Include="..\..\src\haptic\dummy\SDL_syshaptic.c" />
     <ClCompile Include="..\..\src\hidapi\SDL_hidapi.c" />
@@ -358,9 +359,10 @@
     <ClCompile Include="..\..\src\video\xbox360\SDL_xbox360video.c" />
     <ClCompile Include="..\..\src\video\yuv2rgb\yuv_rgb_std.c" />
     <ClCompile Include="..\..\src\filesystem\SDL_filesystem.c" />
-    <ClCompile Include="..\..\src\filesystem\dummy\SDL_sysfsops.c" />
+    <ClCompile Include="..\..\src\filesystem\xbox360\SDL_sysfsops.c" />
     <ClCompile Include="..\..\src\storage\SDL_storage.c" />
     <ClCompile Include="..\..\src\storage\generic\SDL_genericstorage.c" />
+    <ClCompile Include="..\..\src\storage\xbox360\SDL_xbox360storage.c" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\include\SDL.h" />
@@ -558,6 +560,8 @@
     <ClInclude Include="..\..\include\SDL_storage.h" />
     <ClInclude Include="..\..\src\filesystem\SDL_sysfilesystem.h" />
     <ClInclude Include="..\..\src\storage\SDL_sysstorage.h" />
+    <ClInclude Include="..\..\src\core\xbox360\SDL_xbox360.h" />
+    <ClInclude Include="..\..\src\file\xbox360\SDL_rwopsxbox360.h" />
   </ItemGroup>
   <PropertyGroup>
     <SDLXbox360DLLBase>0x88000000</SDLXbox360DLLBase>

@@ -61,6 +61,10 @@
 #include "n3ds/SDL_rwopsromfs.h"
 #endif /* __3DS__ */
 
+#ifdef __XBOX360__
+#include "xbox360/SDL_rwopsxbox360.h"
+#endif /* __XBOX360__ */
+
 #ifdef __ANDROID__
 #include "../core/android/SDL_android.h"
 #include "SDL_system.h"
@@ -642,6 +646,8 @@ SDL_RWops *SDL_RWFromFile(const char *file, const char *mode)
         fopen_s(&fp, file, mode);
 #elif defined(__3DS__)
         FILE *fp = N3DS_FileOpen(file, mode);
+#elif defined(__XBOX360__)
+        FILE *fp = XBOX360_FileOpen(file, mode);
 #else
         FILE *fp = fopen(file, mode);
 #endif

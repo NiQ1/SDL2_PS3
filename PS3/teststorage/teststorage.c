@@ -124,6 +124,8 @@ static void TestTitleStorage(void)
     Uint64 size = 0;
 #ifdef __PS3__
     const char *program = "teststorage.self";
+#elif defined(__XBOX360__)
+    const char *program = "teststorage.xex";
 #elif defined(_WIN32)
     const char *program = "teststorage.exe";
 #else
@@ -300,6 +302,11 @@ static void TestFolderCopy(void)
     char *pref = SDL_GetPrefPath(ORG, APP);
     char *folder = NULL;
 
+    if (!pref) {
+        /* The Xbox 360 has none; the program's folder is writable on a
+           devkit */
+        pref = SDL_GetBasePath();
+    }
     if (!pref) {
         Check(SDL_FALSE, "SDL_GetPrefPath for the folder copy");
         return;

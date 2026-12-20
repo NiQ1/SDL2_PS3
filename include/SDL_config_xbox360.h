@@ -129,7 +129,8 @@
 #define SDL_HAPTIC_DUMMY 1
 #define SDL_SENSOR_DUMMY 1
 #define SDL_LOADSO_XBOX360 1
-#define SDL_FILESYSTEM_DUMMY 1
+#define SDL_FILESYSTEM_XBOX360 1
+#define SDL_STORAGE_PRIVATE 1 /* saved games */
 #define SDL_POWER_HARDWIRED 1
 
 /* Win32 threads: critical section mutexes, kernel semaphores and the generic

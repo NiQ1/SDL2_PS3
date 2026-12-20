@@ -46,6 +46,7 @@
 #include "SDL_hints.h"
 #include "../SDL_sysrender.h"
 #include "../../core/windows/SDL_windows.h"
+#include "../../core/xbox360/SDL_xbox360.h"
 
 #include <xgraphics.h>
 
@@ -105,6 +106,7 @@ typedef struct
     D3DVertexShader *vertex_shader;
     D3DPixelShader *shaders[NUM_SHADERS];
     SDL_bool beginScene;
+    DWORD render_thread; /* the thread that presents */
     XBOX360_DrawStateCache drawstate;
 } XBOX360_RenderData;
 
@@ -1106,6 +1108,7 @@ static int XBOX360_RenderPresent(SDL_Renderer *renderer)
 
     /* Resolves the backbuffer to the front buffer and flips */
     IDirect3DDevice9_Present(data->device, NULL, NULL, NULL, NULL);
+    data->render_thread = GetCurrentThreadId();
 
     /* The backbuffer contents are undefined after presenting */
     data->backbuffer_saved = SDL_FALSE;
@@ -1156,12 +1159,45 @@ static void XBOX360_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     texture->driverdata = NULL;
 }
 
+/* Shows the last frame again, for the system to draw its UI over it while
+   SDL waits for that UI (see XBOX360_SetSystemUIFrameFunc()) */
+static SDL_bool XBOX360_ShowSystemUIFrame(void *userdata)
+{
+    XBOX360_RenderData *data = (XBOX360_RenderData *)userdata;
+    const SDL_bool in_scene = data->beginScene ? SDL_FALSE : SDL_TRUE;
+    D3DTexture *front;
+
+    if (GetCurrentThreadId() != data->render_thread) {
+        return SDL_FALSE;
+    }
+    front = D3DDevice_GetFrontBuffer(data->device);
+    if (!front) {
+        return SDL_FALSE;
+    }
+    if (in_scene) {
+        /* Swapping discards EDRAM: keep what's drawn of this frame */
+        XBOX360_BindTarget(data, NULL);
+        XBOX360_SaveTarget(data);
+        IDirect3DDevice9_EndScene(data->device);
+    }
+    IDirect3DDevice9_SynchronizeToPresentationInterval(data->device);
+    IDirect3DDevice9_Swap(data->device, (D3DBaseTexture *)front, NULL);
+    IDirect3DTexture9_Release(front);
+    if (in_scene) {
+        IDirect3DDevice9_BeginScene(data->device);
+        XBOX360_DrawFullscreenTexture(data, data->backbuffer_copy, data->pparams.BackBufferWidth, data->pparams.BackBufferHeight);
+    }
+    return SDL_TRUE;
+}
+
 static void XBOX360_DestroyRenderer(SDL_Renderer *renderer)
 {
     XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
 
     if (data) {
         int i;
+
+        XBOX360_SetSystemUIFrameFunc(NULL, NULL);
 
         if (data->device) {
             IDirect3DDevice9_SetVertexShader(data->device, NULL);
@@ -1328,6 +1364,9 @@ static int XBOX360_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Ui
 
     data->edram_owner = NULL;
     XBOX360_InitRenderState(data);
+
+    data->render_thread = GetCurrentThreadId();
+    XBOX360_SetSystemUIFrameFunc(XBOX360_ShowSystemUIFrame, data);
 
     return 0;
 }

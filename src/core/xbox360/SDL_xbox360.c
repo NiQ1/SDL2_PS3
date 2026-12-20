@@ -23,10 +23,12 @@
 #ifdef __XBOX360__
 
 /* The Xbox 360 reuses SDL's Win32 thread and timer code; these are the
-   helpers from core/windows/SDL_windows.c that it needs. */
+   helpers from core/windows/SDL_windows.c that it needs. And the path
+   conversion its files and filesystem operations share. */
 
 #include "../windows/SDL_windows.h"
 #include "SDL_error.h"
+#include "SDL_xbox360.h"
 
 /* Sets an error message based on an HRESULT (the XDK has no FormatMessage()) */
 int WIN_SetErrorFromHRESULT(const char *prefix, HRESULT hr)
@@ -39,6 +41,54 @@ int WIN_SetErrorFromHRESULT(const char *prefix, HRESULT hr)
 int WIN_SetError(const char *prefix)
 {
     return WIN_SetErrorFromHRESULT(prefix, GetLastError());
+}
+
+char *XBOX360_ConvertPath(const char *path)
+{
+    const char *prefix = "";
+    char *result;
+    size_t i;
+
+    if (!SDL_strchr(path, ':')) {
+        /* Relative to the game's folder; "./" and leading separators add
+           nothing to that */
+        prefix = "game:\\";
+        for (;;) {
+            if (*path == '/' || *path == '\\') {
+                ++path;
+            } else if (path[0] == '.' && (path[1] == '/' || path[1] == '\\')) {
+                path += 2;
+            } else {
+                break;
+            }
+        }
+    }
+    if (SDL_asprintf(&result, "%s%s", prefix, path) < 0) {
+        SDL_OutOfMemory();
+        return NULL;
+    }
+    for (i = 0; result[i]; ++i) {
+        if (result[i] == '/') {
+            result[i] = '\\';
+        }
+    }
+    return result;
+}
+
+static XBOX360_SystemUIFrameFunc XBOX360_system_ui_frame;
+static void *XBOX360_system_ui_frame_data;
+
+void XBOX360_SetSystemUIFrameFunc(XBOX360_SystemUIFrameFunc func, void *userdata)
+{
+    XBOX360_system_ui_frame = func;
+    XBOX360_system_ui_frame_data = userdata;
+}
+
+void XBOX360_SystemUIFrame(void)
+{
+    if (!XBOX360_system_ui_frame || !XBOX360_system_ui_frame(XBOX360_system_ui_frame_data)) {
+        Sleep(16);
+    }
 }
 
 #endif /* __XBOX360__ */

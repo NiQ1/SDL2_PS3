@@ -15,12 +15,12 @@ against that tag's file to see the exact changes.
   and arguments, so that game code can move to SDL3 unchanged. Our
   additions are marked "Additions, which SDL 3 doesn't have" at the end of
   the header.
-- On platforms other than the PS3, the backend is SDL3's generic one
+- On platforms other than the consoles, the backend is SDL3's generic one
   (files under the base path and pref path), on top of SDL3's filesystem
   operations ("fsops").
-- The PS3 backend plugs in through SDL3's own hook for private console
-  backends: `SDL_STORAGE_PRIVATE` and `PRIVATE_userbootstrap`. Shared
-  code never mentions the PS3.
+- The PS3 and Xbox 360 backends plug in through SDL3's own hook for private
+  console backends: `SDL_STORAGE_PRIVATE` and `PRIVATE_userbootstrap`.
+  Shared code never mentions the consoles.
 - The code is C89, so that the Xbox 360's VS2010 compiler accepts it:
   declarations at the top of blocks, `/* */` comments and no `bool`.
 
@@ -54,7 +54,7 @@ are.
 | `src/filesystem/SDL_sysfilesystem.h` | same path | It picks `SDL_FSOPS_WINDOWS`, `SDL_FSOPS_POSIX` or `SDL_FSOPS_DUMMY` from SDL2's `SDL_FILESYSTEM_*` macros. In SDL3 the build config defines `SDL_FSOPS_*`. It also declares the internal SDL3-named functions (`SDL_RemovePath`, `SDL_CreateDirectory`, `SDL_GetPathInfo`, `SDL_EnumerateDirectory`, `SDL_CopyFile`, `SDL_RenamePath` and `SDL_GetCurrentDirectory`), which are public API in SDL3. |
 | `src/filesystem/posix/SDL_sysfsops.c` | same path | Relative paths on Android and iOS go through an `SDL_SYS_AbsolutePath` helper. The Android asset fallbacks were dropped. Times are in seconds, except timespec on Apple. Copying uses `SDL_RWops`. It hasn't been built on Linux, macOS or Android. |
 | `src/filesystem/windows/SDL_sysfsops.c` | same path | It has a local `SDL_TimeFromWindows`, and adds `SDL_SYS_GetCurrentDirectory`, which uses `GetCurrentDirectoryW` and turns `\` into `/`. |
-| `src/filesystem/dummy/SDL_sysfsops.c` | same path | It's guarded by `SDL_FSOPS_DUMMY`. The Xbox 360, WinRT and Xbox GDK use it for now. |
+| `src/filesystem/dummy/SDL_sysfsops.c` | same path | It's guarded by `SDL_FSOPS_DUMMY`. WinRT and the Xbox GDK use it for now. |
 
 ### Ours (keep them, and adapt them to SDL3 when porting)
 
@@ -63,11 +63,20 @@ are.
 | `src/storage/ps3/SDL_ps3storage.c` | The PS3 backend, in save data. Guarded by `SDL_STORAGE_PRIVATE && __PS3__`. Its design is described below. |
 | `src/filesystem/ps3/SDL_sysfsops.c` | PS3 fsops on POSIX-like calls. The type tests use `CELL_FS_S_IFMT`, `CELL_FS_S_IFDIR` and `CELL_FS_S_IFREG`, since there's no `S_ISDIR`. `GetCurrentDirectory` is the base path. Guarded by `SDL_FILESYSTEM_PS3`; in SDL3, give it its own `SDL_FSOPS_PS3`, or use `SDL_FSOPS_POSIX` with tweaks. |
 | `src/filesystem/ps3/SDL_ps3filesystem.h` | Declares `PS3_GetBootInfo(&title_id, &title, &content_path)`. It's implemented in `src/filesystem/ps3/SDL_sysfilesystem.c`. |
-| `PS3/teststorage/` | A test program, portable to the desktop. Without arguments it runs the automatic checks. The arguments `dialogsave`, `dialogload`, `confirmsave`, `confirmload` and `nokey` need a player. |
+| `PS3/teststorage/` | A test program, portable to the desktop and the Xbox 360. Without arguments it runs the automatic checks. The arguments `dialogsave`, `dialogload`, `confirmsave`, `confirmload` and `nokey` need a player. |
+| `src/storage/xbox360/SDL_xbox360storage.c` | The Xbox 360 backend, in saved games (XContent). Guarded by `SDL_STORAGE_PRIVATE && __XBOX360__`. Its design is described below. |
+| `src/filesystem/xbox360/SDL_sysfsops.c` | Xbox 360 fsops on the ANSI Win32 file functions, from SDL3's Windows ones. Paths go through `XBOX360_ConvertPath()`. `GetCurrentDirectory` is `game:\`. Guarded by `SDL_FILESYSTEM_XBOX360`; in SDL3, give it its own `SDL_FSOPS_XBOX360`. |
+| `src/filesystem/xbox360/SDL_sysfilesystem.c` | `SDL_GetBasePath()` is `game:\`; `SDL_GetPrefPath()` fails. |
+| `src/core/xbox360/SDL_xbox360.c` and `.h` | `XBOX360_ConvertPath()`: '/' to '\', and relative paths in `game:\`. `XBOX360_SetSystemUIFrameFunc()` and `XBOX360_SystemUIFrame()`: the renderer shows its last frame again while SDL waits for the system's screens, which the system only draws when a frame is shown. |
+| `src/file/xbox360/SDL_rwopsxbox360.c` and `.h` | `XBOX360_FileOpen()`, `fopen()` with the path converted, like the 3DS's `N3DS_FileOpen()`. |
+| `Xbox360/teststorage/` | Builds `PS3/teststorage/teststorage.c` for the Xbox 360, with a title ID. |
 
 ### Small edits to existing files
 
 - `include/SDL_config_ps3.h`: `#define SDL_STORAGE_PRIVATE 1`.
+- `include/SDL_config_xbox360.h`: `SDL_FILESYSTEM_XBOX360` instead of `SDL_FILESYSTEM_DUMMY`, and `SDL_STORAGE_PRIVATE`.
+- `src/file/SDL_rwops.c`: on the Xbox 360, `SDL_RWFromFile()` calls `XBOX360_FileOpen()`, next to the 3DS's hook (6 lines).
+- `src/render/xbox360/SDL_render_xbox360.c`: registers the frame function for the system's screens (Swap of the front buffer, keeping a frame in progress).
 - `include/SDL.h`: includes `SDL_storage.h`.
 - `src/video/ps3/SDL_PS3video.c` and `.h`:
   - `PS3_SetDisplayedBuffer()` records the calling thread;
@@ -149,6 +158,18 @@ These are the only places where our code touches SDL3's own files. Resolve confl
   - On the thread that presents frames, the caller pumps `cellSysutilCheckCallback()` and presents the last frame through `PS3_Begin/Present/EndDialogFrames`, like the message box. It adds 30 frames after the dialog modes. On other threads it just waits.
 - **Space remaining:** the free space reported at load, adjusted by the size change. It's `SDL_MAX_UINT64` before the first load. `cellFsGetFreeSize` isn't used, to avoid linking libfs.
 
+## The Xbox 360 backend's design (`src/storage/xbox360/SDL_xbox360storage.c`)
+
+- **Slots:** a slot is a saved game (`XCONTENTTYPE_SAVEDGAME`) of the signed-in profile, whose file name is the slot's name in capitals; `SDL_OpenUserStorage()` uses "DATA". The profile is the first one signed in; if none is, `XShowSigninUI()` is shown and waited for (`XN_SYS_UI` notifications).
+- **Files:** while the storage is open, the saved game is mounted (`XContentCreate()`) as a drive, `sdlsave<n>:\`, and the storage's operations are fsops and `SDL_RWFromFile()` on it. `GENERIC_OpenFileStorage()` isn't used: it takes `sdlsave0:\` for a relative path. Closing is `XContentClose()`, which keeps the changes.
+- **Creating:** a slot that doesn't exist opens empty, and the saved game is created at the first write (`XCONTENTFLAG_CREATEALWAYS`). The device is the one picked earlier in the session (per profile), or `XShowDeviceSelectorUI()` picks it, without showing anything when there's only one device. If the player cancels, writes to that storage fail without asking again. Existing saved games are found with `XContentCreateEnumerator()` on any device.
+- **Damaged:** `ERROR_FILE_CORRUPT` opens empty; the first write deletes and recreates it.
+- **Names:** the display name, set at creation only (the system can't change it later): `SDL_SetStorageSaveInfo()`'s subtitle, or its title, or "<app> - <slot>" ("<app>" for "DATA"). `SDL_HINT_STORAGE_ICON` is the thumbnail (`XContentSetThumbnail()`).
+- **Flags:** none are supported (no system save and load screens), so `has_slot_dialogs` is false. `no_fallback` is true.
+- **System screens:** they're only drawn when the game shows a frame, so the waits call `XBOX360_SystemUIFrame()`.
+- **Space remaining:** the device's free space (`XContentGetDeviceData()`), or `SDL_MAX_UINT64` before a device is picked.
+- Without a title ID, every XContent call fails with `ERROR_FUNCTION_FAILED` (1627); the error says so.
+
 ## Testing status (2026-12-19)
 
 - **PS3 devkit:**
@@ -164,4 +185,4 @@ These are the only places where our code touches SDL3's own files. Resolve confl
   - `teststorage` against a MinGW CMake build: 0 failures;
   - the VS2022 `VisualC` project builds.
 - **Builds:** PS3 static and shared (.sprx) and the Xbox 360 build cleanly.
-- **Xbox 360:** builds only. User storage needs real fsops and its own backend (XContent).
+- **Xbox 360 devkit (2026-12-20):** `teststorage`: 0 failures, with the device selector answered through xbdm's input automation (four devices, so it's always shown) and seen drawn over the game; cancelling it fails the writes with "No storage device was picked to save to"; the sign-in screen (forced, in a temporary build) is drawn and its end detected; a saved game overwritten with garbage over xbdm opened empty and was replaced.

@@ -17,6 +17,8 @@ Build instructions:
 Xbox360/testsdl is a small test program (video, renderer, render targets,
 YUV textures, audio, controllers, threads) that also shows what an
 application needs to link. Its log goes to the debugger output.
+Xbox360/teststorage checks storage (it builds PS3/teststorage/teststorage.c);
+it needs a signed-in profile, and the first time, a storage device picked.
 
 
 Linking an application:
@@ -83,6 +85,36 @@ Implementation notes:
   SDL sources use __XBOX360__. Like the Xbox One/Series (GDK) port,
   __WIN32__ is not defined; the Win32 thread and timer backends are reused
   (the XDK provides that subset of Win32) and files go through stdio.
+- Files: the system only takes '\' as a path separator, and has no current
+  directory. SDL_RWFromFile() and the storage functions accept '/' too, and
+  take a relative path (one without a drive, like "data/level1.dat") from
+  game:\, the game's folder, which SDL_GetBasePath() returns. There's no
+  preferences folder (SDL_GetPrefPath() fails): saves go in storage.
+- Storage: SDL_storage.h is SDL3's storage API, backported (see
+  docs/README-storage-backport.md). Title storage is game:\. User storage is
+  the signed-in profile's saved games: SDL_OpenUserStorageSlot() opens the
+  saved game named after the slot, in capitals, and SDL_OpenUserStorage()
+  the "DATA" slot. While it's open, the saved game is mounted as a drive
+  and the storage's files are its files; the system keeps the changes when
+  it's closed. The profile is the first one signed in; if nobody is, the
+  system's sign-in screen is shown, and if the player doesn't sign in, the
+  open fails. A slot that doesn't exist yet opens empty, and the saved game
+  is created when something is first written to it: the storage device
+  selector is shown then if there's more than one device, once per session
+  (if the player cancels it, writing fails, and the player is asked again
+  the next time storage is opened; TCR 050 wants the game to say that
+  nothing will be saved). A damaged saved game opens empty and is replaced
+  when something is written to it. The dashboard shows the saved game's
+  name: when it's created, the subtitle given to SDL_SetStorageSaveInfo()
+  (or else its title, or else the application's name and the slot's), and
+  the SDL_HINT_STORAGE_ICON PNG as its thumbnail. There are no save and load
+  screens, so the slot flags fail. While the system's screens are shown,
+  the thread that renders shows its last frame again, which the system
+  draws them over (it only draws them when a frame is shown); on other
+  threads, SDL just waits. The program needs a title ID (Image Conversion
+  settings), or the system won't store content; Xbox360/teststorage uses
+  the samples' 0xFFFF07D1. Telling the player when a save is in progress
+  (TCR 047) is up to the game.
 - Threads: Win32 threads, critical section mutexes, kernel semaphores and
   SDL's generic condition variable. Atomics use the Interlocked intrinsics
   with lwsync barriers, since on the Xbox 360 they don't imply a barrier.
@@ -126,8 +158,7 @@ Implementation notes:
 Not supported:
 
 - Mouse (only available through the devkit's debug channel).
-- Filesystem paths (SDL_GetBasePath/SDL_GetPrefPath); use game:\ and the
-  XContent APIs directly.
+- SDL_GetPrefPath(); use storage for saves.
 - Haptic and sensor APIs (controller rumble works through
   SDL_GameControllerRumble()/SDL_JoystickRumble()).
 

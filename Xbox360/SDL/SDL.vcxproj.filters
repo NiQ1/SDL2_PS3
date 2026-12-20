@@ -109,8 +109,11 @@
     <Filter Include="Source Files\filesystem">
       <UniqueIdentifier>{a404c83d-25cc-53a9-8d01-84a0356a10e0}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\filesystem\dummy">
+    <Filter Include="Source Files\filesystem\xbox360">
       <UniqueIdentifier>{2df78927-8129-5243-a5b8-d21324a264a0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\file\xbox360">
+      <UniqueIdentifier>{960a1191-abc0-48a0-b1c2-8be8f540f9d3}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files\haptic">
       <UniqueIdentifier>{e8b1cc7b-f10a-53e4-b65d-e6bd2bafb757}</UniqueIdentifier>
@@ -201,6 +204,9 @@
     </Filter>
     <Filter Include="Source Files\storage\generic">
       <UniqueIdentifier>{114a8206-289d-4912-987f-2e864e474a06}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\storage\xbox360">
+      <UniqueIdentifier>{6fb0f45b-a0e7-4881-bd10-495c277b5e1f}</UniqueIdentifier>
     </Filter>
     <Filter Include="Header Files\filesystem">
       <UniqueIdentifier>{c23fba6d-1bc5-49e2-8586-af8013d77f40}</UniqueIdentifier>
@@ -303,8 +309,11 @@
     <ClCompile Include="..\..\src\file\SDL_rwops.c">
       <Filter>Source Files\file</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\filesystem\dummy\SDL_sysfilesystem.c">
-      <Filter>Source Files\filesystem\dummy</Filter>
+    <ClCompile Include="..\..\src\file\xbox360\SDL_rwopsxbox360.c">
+      <Filter>Source Files\file\xbox360</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\filesystem\xbox360\SDL_sysfilesystem.c">
+      <Filter>Source Files\filesystem\xbox360</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\haptic\SDL_haptic.c">
       <Filter>Source Files\haptic</Filter>
@@ -573,14 +582,17 @@
     <ClCompile Include="..\..\src\filesystem\SDL_filesystem.c">
       <Filter>Source Files\filesystem</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\filesystem\dummy\SDL_sysfsops.c">
-      <Filter>Source Files\filesystem\dummy</Filter>
+    <ClCompile Include="..\..\src\filesystem\xbox360\SDL_sysfsops.c">
+      <Filter>Source Files\filesystem\xbox360</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\storage\SDL_storage.c">
       <Filter>Source Files\storage</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\storage\generic\SDL_genericstorage.c">
       <Filter>Source Files\storage\generic</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\storage\xbox360\SDL_xbox360storage.c">
+      <Filter>Source Files\storage\xbox360</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -1168,6 +1180,12 @@
     </ClInclude>
     <ClInclude Include="..\..\src\storage\SDL_sysstorage.h">
       <Filter>Header Files\storage</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\core\xbox360\SDL_xbox360.h">
+      <Filter>Source Files\core\xbox360</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\file\xbox360\SDL_rwopsxbox360.h">
+      <Filter>Source Files\file\xbox360</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>
