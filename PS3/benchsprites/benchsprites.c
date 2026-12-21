@@ -44,7 +44,11 @@ typedef enum
     DRAW_COLOR_GEOMETRY,
     DRAW_TEXTURED_GEOMETRY,
     DRAW_OPAQUE_FULLSCREEN,
-    DRAW_BLEND_FULLSCREEN
+    DRAW_BLEND_FULLSCREEN,
+    DRAW_POINTS,
+    DRAW_LINES,
+    DRAW_TARGET_ROUND_TRIP,
+    DRAW_SCREEN_TARGET
 } DrawKind;
 
 typedef struct
@@ -66,7 +70,11 @@ static const Scenario scenarios[] = {
     { DRAW_COLOR_GEOMETRY, "colored geometry quad 64x64", 16 },
     { DRAW_TEXTURED_GEOMETRY, "blended textured geometry quad 64x64", 16 },
     { DRAW_OPAQUE_FULLSCREEN, "opaque full screen copy", 1 },
-    { DRAW_BLEND_FULLSCREEN, "blended full screen layer", 1 }
+    { DRAW_BLEND_FULLSCREEN, "blended full screen layer", 1 },
+    { DRAW_POINTS, "colored point", 256 },
+    { DRAW_LINES, "colored line 64 long", 64 },
+    { DRAW_TARGET_ROUND_TRIP, "64x64 render target drawn and copied", 1 },
+    { DRAW_SCREEN_TARGET, "frame drawn in a screen sized target", 1 }
 };
 
 typedef struct
@@ -198,6 +206,8 @@ typedef struct
     SDL_Texture *opaque_sprite;
     SDL_Texture *layer;
     SDL_Texture *opaque_layer;
+    SDL_Texture *target;
+    SDL_Texture *screen_target;
 } Resources;
 
 static void DrawScene(SDL_Renderer *renderer, const Resources *res, DrawKind kind, int count)
@@ -274,6 +284,47 @@ static void DrawScene(SDL_Renderer *renderer, const Resources *res, DrawKind kin
         for (i = 0; i < count; ++i) {
             SDL_RenderCopy(renderer, (kind == DRAW_OPAQUE_FULLSCREEN) ? res->opaque_layer : res->layer, NULL, NULL);
         }
+        break;
+    case DRAW_POINTS:
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        for (i = 0; i < count; ++i) {
+            SDL_SetRenderDrawColor(renderer, sprites[i].color.r, sprites[i].color.g, sprites[i].color.b, 255);
+            SDL_RenderDrawPoint(renderer, (int)sprites[i].x, (int)sprites[i].y);
+        }
+        break;
+    case DRAW_LINES:
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        for (i = 0; i < count; ++i) {
+            const int x = (int)sprites[i].x, y = (int)sprites[i].y;
+            SDL_SetRenderDrawColor(renderer, sprites[i].color.r, sprites[i].color.g, sprites[i].color.b, 255);
+            SDL_RenderDrawLine(renderer, x, y, x + ((i & 1) ? SPRITE_SIZE - 1 : 0), y + ((i & 1) ? 0 : SPRITE_SIZE - 1));
+        }
+        break;
+    case DRAW_TARGET_ROUND_TRIP:
+        for (i = 0; i < count; ++i) {
+            dst.x = (int)sprites[i].x;
+            dst.y = (int)sprites[i].y;
+            SDL_SetRenderTarget(renderer, res->target);
+            SDL_SetRenderDrawColor(renderer, sprites[i].color.r, sprites[i].color.g, sprites[i].color.b, 255);
+            SDL_RenderClear(renderer);
+            SDL_RenderCopy(renderer, res->sprite, NULL, NULL);
+            SDL_SetRenderTarget(renderer, NULL);
+            SDL_RenderCopy(renderer, res->target, NULL, &dst);
+        }
+        break;
+    case DRAW_SCREEN_TARGET:
+        /* How many ported games draw: each frame in a target, then scaled
+           to the screen; count is the sprites drawn in it */
+        SDL_SetRenderTarget(renderer, res->screen_target);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        for (i = 0; i < count; ++i) {
+            dst.x = (int)sprites[i].x;
+            dst.y = (int)sprites[i].y;
+            SDL_RenderCopy(renderer, res->sprite, NULL, &dst);
+        }
+        SDL_SetRenderTarget(renderer, NULL);
+        SDL_RenderCopy(renderer, res->screen_target, NULL, NULL);
         break;
     }
 }
@@ -356,7 +407,9 @@ int main(int argc, char *argv[])
     res.opaque_sprite = CreateSpriteTexture(renderer, SDL_TRUE);
     res.layer = CreateLayerTexture(renderer, SDL_FALSE);
     res.opaque_layer = CreateLayerTexture(renderer, SDL_TRUE);
-    if (!verts || !res.sprite || !res.opaque_sprite || !res.layer || !res.opaque_layer) {
+    res.target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, SPRITE_SIZE, SPRITE_SIZE);
+    res.screen_target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, SCREEN_W, SCREEN_H);
+    if (!verts || !res.sprite || !res.opaque_sprite || !res.layer || !res.opaque_layer || !res.target || !res.screen_target) {
         SDL_Log("Setup failed: %s", SDL_GetError());
         return 1;
     }

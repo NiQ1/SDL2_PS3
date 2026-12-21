@@ -47,12 +47,16 @@
      always writes tiled data, so those are tiled, and pixels are tiled and
      untiled with XGTileTextureLevel()/XGUntileTextureLevel() when the CPU
      writes or reads them.
-   - Rendering happens in EDRAM. Every target texture has an EDRAM surface;
-     when the render target changes, the EDRAM contents of the old target
-     are resolved into its texture and the new target's texture is drawn
-     back into EDRAM, so targets (and the backbuffer) keep their contents
-     like on other platforms. The target is bound lazily, right before
-     drawing, so presenting always happens from the backbuffer.
+   - Rendering happens in EDRAM. Every target texture has an EDRAM surface:
+     above the backbuffer's if it fits there, or else at the start of EDRAM,
+     over the backbuffer. When the render target changes, what was drawn in
+     the old target is resolved into its texture, and the new target's
+     texture is drawn back into EDRAM if another target used that part of
+     it since (unless the first thing drawn is a clear), so targets (and the
+     backbuffer) keep their contents like on other platforms. The backbuffer
+     is only resolved when a target at the start of EDRAM is drawn to. The
+     target is bound lazily, right before drawing, so presenting always
+     happens from the backbuffer.
    - Rectangles and copies are quads (D3DPT_QUADLIST), and consecutive
      draws with the same state are merged into one.
 */
@@ -72,8 +76,6 @@
 
 /* EDRAM is 10 MB: 2048 tiles of 80x16 32-bit pixels */
 #define XBOX360_EDRAM_TILES  2048
-#define XBOX360_TILE_WIDTH   80
-#define XBOX360_TILE_HEIGHT  16
 
 typedef enum
 {
@@ -113,9 +115,13 @@ typedef struct
     D3DDevice *device;
     D3DPRESENT_PARAMETERS pparams;
     D3DSurface *backbuffer;      /* default render target (EDRAM) */
-    D3DTexture *backbuffer_copy; /* backbuffer contents while a texture is the target */
+    D3DTexture *backbuffer_copy; /* backbuffer contents while a target is over them in EDRAM */
     SDL_bool backbuffer_saved;
-    SDL_Texture *edram_owner; /* the target whose contents are in EDRAM, NULL for the backbuffer */
+    SDL_Texture *edram_owner;     /* the target being drawn to, NULL for the backbuffer */
+    SDL_bool backbuffer_in_edram; /* the backbuffer's contents are in EDRAM */
+    SDL_Texture *edram_upper;     /* the target whose contents are in EDRAM above the backbuffer */
+    SDL_Texture *edram_lower;     /* the target whose contents are in EDRAM over the backbuffer */
+    DWORD upper_base;             /* the first EDRAM tile above the backbuffer */
     D3DVertexDeclaration *vertex_decl;
     D3DVertexShader *vertex_shader;
     D3DPixelShader *shaders[NUM_SHADERS];
@@ -129,6 +135,7 @@ typedef struct
     D3DTexture *texture;
     D3DTexture *spare;   /* the texture's other copy, or NULL */
     D3DSurface *surface; /* EDRAM surface, for target textures */
+    SDL_bool upper;      /* the surface is above the backbuffer in EDRAM */
     Uint32 storage_format; /* the format the texture is kept in */
     XBOX360_Shader shader; /* the pixel shader that reads it */
     D3DTEXTUREFILTERTYPE scaleMode;
@@ -143,8 +150,10 @@ typedef struct
     D3DTexture *uspare;
     D3DTexture *vspare;
     Uint8 *pixels;
+    void *pixels_allocation; /* where pixels is */
     int pitch;
     SDL_Rect locked_rect;
+    SDL_bool staged; /* locked through pixels */
 #endif
 } XBOX360_TextureData;
 
@@ -471,7 +480,8 @@ static void XBOX360_DrawFullscreenTexture(XBOX360_RenderData *data, D3DTexture *
     XBOX360_InvalidateDrawState(data);
 }
 
-/* Copies the EDRAM contents into the texture of the target that owns it */
+/* Copies what's drawn in EDRAM into the texture of the target being drawn
+   to (or the backbuffer copy) */
 static void XBOX360_SaveTarget(XBOX360_RenderData *data)
 {
     D3DTexture *dest;
@@ -487,30 +497,80 @@ static void XBOX360_SaveTarget(XBOX360_RenderData *data)
                              (D3DBaseTexture *)dest, NULL, 0, 0, NULL, 0.0f, 0, NULL);
 }
 
-/* Makes the EDRAM hold the contents of the given target (NULL for the backbuffer) */
-static void XBOX360_BindTarget(XBOX360_RenderData *data, SDL_Texture *target)
+/* Whether a target's contents (NULL for the backbuffer) are in EDRAM */
+static SDL_bool XBOX360_InEDRAM(XBOX360_RenderData *data, SDL_Texture *target)
 {
-    if (target == data->edram_owner) {
+    if (!target) {
+        return data->backbuffer_in_edram;
+    }
+    return (target == data->edram_upper || target == data->edram_lower) ? SDL_TRUE : SDL_FALSE;
+}
+
+/* EDRAM doesn't hold a target's contents anymore, after the CPU wrote its
+   texture or the target was destroyed */
+static void XBOX360_ForgetTarget(XBOX360_RenderData *data, SDL_Texture *target)
+{
+    if (data->edram_upper == target) {
+        data->edram_upper = NULL;
+    }
+    if (data->edram_lower == target) {
+        data->edram_lower = NULL;
+    }
+}
+
+/* Draws to the given target (NULL for the backbuffer), with its contents in
+   EDRAM; they aren't restored if the first thing drawn clears it */
+static void XBOX360_BindTarget(XBOX360_RenderData *data, SDL_Texture *target, SDL_bool clears)
+{
+    XBOX360_TextureData *texturedata = target ? (XBOX360_TextureData *)target->driverdata : NULL;
+
+    if (target != data->edram_owner) {
+        /* What was drawn in a target is likely to be drawn with next */
+        if (data->edram_owner && XBOX360_InEDRAM(data, data->edram_owner)) {
+            XBOX360_SaveTarget(data);
+        }
+        IDirect3DDevice9_SetRenderTarget(data->device, 0, texturedata ? texturedata->surface : data->backbuffer);
+        data->edram_owner = target;
+        XBOX360_InvalidateDrawState(data);
+    }
+    if (XBOX360_InEDRAM(data, target)) {
         return;
     }
 
-    XBOX360_SaveTarget(data);
-
-    if (target) {
-        XBOX360_TextureData *texturedata = (XBOX360_TextureData *)target->driverdata;
-        IDirect3DDevice9_SetRenderTarget(data->device, 0, texturedata->surface);
-        XBOX360_DrawFullscreenTexture(data, texturedata->texture, texturedata->w, texturedata->h);
-    } else {
-        IDirect3DDevice9_SetRenderTarget(data->device, 0, data->backbuffer);
-        if (data->backbuffer_saved) {
+    if (!target) {
+        data->edram_lower = NULL;
+        data->backbuffer_in_edram = SDL_TRUE;
+        if (data->backbuffer_saved && !clears) {
             XBOX360_DrawFullscreenTexture(data, data->backbuffer_copy, data->pparams.BackBufferWidth, data->pparams.BackBufferHeight);
         }
+        return;
     }
-    data->edram_owner = target;
-    XBOX360_InvalidateDrawState(data);
+
+    if (texturedata->upper) {
+        /* A target over the backbuffer reaches into this part of EDRAM */
+        data->edram_lower = NULL;
+        data->edram_upper = target;
+    } else {
+        if (data->backbuffer_in_edram) {
+            /* The target goes over the backbuffer */
+            IDirect3DDevice9_SetRenderTarget(data->device, 0, data->backbuffer);
+            IDirect3DDevice9_Resolve(data->device, D3DRESOLVE_RENDERTARGET0 | D3DRESOLVE_ALLFRAGMENTS, NULL,
+                                     (D3DBaseTexture *)data->backbuffer_copy, NULL, 0, 0, NULL, 0.0f, 0, NULL);
+            IDirect3DDevice9_SetRenderTarget(data->device, 0, texturedata->surface);
+            data->backbuffer_saved = SDL_TRUE;
+            data->backbuffer_in_edram = SDL_FALSE;
+        }
+        /* It doesn't fit above the backbuffer, so it reaches over that
+           part of EDRAM too */
+        data->edram_upper = NULL;
+        data->edram_lower = target;
+    }
+    if (!clears) {
+        XBOX360_DrawFullscreenTexture(data, texturedata->texture, texturedata->w, texturedata->h);
+    }
 }
 
-static int XBOX360_ActivateRenderer(SDL_Renderer *renderer)
+static int XBOX360_ActivateRenderer(SDL_Renderer *renderer, SDL_bool clears)
 {
     XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
 
@@ -518,8 +578,28 @@ static int XBOX360_ActivateRenderer(SDL_Renderer *renderer)
         IDirect3DDevice9_BeginScene(data->device);
         data->beginScene = SDL_FALSE;
     }
-    XBOX360_BindTarget(data, renderer->target);
+    XBOX360_BindTarget(data, renderer->target, clears);
     return 0;
+}
+
+/* Whether the first thing a command queue draws is a clear, which covers
+   the whole target */
+static SDL_bool XBOX360_StartsWithClear(const SDL_RenderCommand *cmd)
+{
+    for (; cmd; cmd = cmd->next) {
+        switch (cmd->command) {
+        case SDL_RENDERCMD_NO_OP:
+        case SDL_RENDERCMD_SETDRAWCOLOR:
+        case SDL_RENDERCMD_SETVIEWPORT:
+        case SDL_RENDERCMD_SETCLIPRECT:
+            break;
+        case SDL_RENDERCMD_CLEAR:
+            return SDL_TRUE;
+        default:
+            return SDL_FALSE;
+        }
+    }
+    return SDL_FALSE;
 }
 
 static int XBOX360_GetOutputSize(SDL_Renderer *renderer, int *w, int *h)
@@ -722,18 +802,18 @@ static int XBOX360_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
 
     if (texture->access == SDL_TEXTUREACCESS_TARGET) {
         D3DSURFACE_PARAMETERS params;
-        const int tiles = ((texture->w + XBOX360_TILE_WIDTH - 1) / XBOX360_TILE_WIDTH) *
-                          ((texture->h + XBOX360_TILE_HEIGHT - 1) / XBOX360_TILE_HEIGHT);
+        const DWORD tiles = XGSurfaceSize(texture->w, texture->h, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE);
         HRESULT result;
 
         if (tiles > XBOX360_EDRAM_TILES) {
             return SDL_SetError("Render target %dx%d doesn't fit in EDRAM", texture->w, texture->h);
         }
 
-        /* All the targets share the start of EDRAM with the backbuffer; the
-           contents are saved and restored whenever the target changes. */
+        /* Targets that fit go above the backbuffer and share that part of
+           EDRAM; the others go over the backbuffer (see BindTarget()) */
         SDL_zero(params);
-        params.Base = 0;
+        texturedata->upper = (tiles <= XBOX360_EDRAM_TILES - data->upper_base) ? SDL_TRUE : SDL_FALSE;
+        params.Base = texturedata->upper ? data->upper_base : 0;
         params.HierarchicalZBase = 0xFFFFFFFF;
         result = IDirect3DDevice9_CreateRenderTarget(data->device, texture->w, texture->h, D3DFMT_A8R8G8B8,
                                                      D3DMULTISAMPLE_NONE, 0, FALSE, &texturedata->surface, &params);
@@ -782,6 +862,15 @@ static int XBOX360_UpdateTexture(SDL_Renderer *renderer, SDL_Texture *texture,
 
     if (!texturedata) {
         return SDL_SetError("Texture is not currently available");
+    }
+    if (texture->access == SDL_TEXTUREACCESS_TARGET) {
+        /* Keep what was drawn, and then the texture has the contents */
+        XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
+
+        if (data->edram_owner == texture && XBOX360_InEDRAM(data, texture)) {
+            XBOX360_SaveTarget(data);
+        }
+        XBOX360_ForgetTarget(data, texture);
     }
     XBOX360_PrepareWrite((XBOX360_RenderData *)renderer->driverdata, texture, rect);
 
@@ -887,6 +976,42 @@ static int XBOX360_UpdateTextureNV(SDL_Renderer *renderer, SDL_Texture *texture,
 }
 #endif
 
+/* SDL keeps a texture in a format the renderer doesn't list in a texture
+   of a listed format, which it converts into when it's unlocked. Some of
+   its conversions write a byte at a time, and write some bytes twice,
+   which is very slow in texture memory (the CPU combines writes to it
+   only when they're in order), so those textures are locked through a
+   copy in normal memory. This returns the texture it stands in for. */
+static SDL_Texture *XBOX360_StandsInFor(SDL_Renderer *renderer, SDL_Texture *texture)
+{
+    SDL_Texture *other;
+
+    for (other = renderer->textures; other; other = other->next) {
+        if (other->native == texture) {
+            return other;
+        }
+    }
+    return NULL;
+}
+
+/* The copy is converted into from the other texture's pixels, which are as
+   large and as aligned. If the source and destination of each pixel were
+   the same distance into a 4 KB page, they'd compete for the same cache
+   lines and conversions would be several times slower (47 ms instead of
+   13 for RGBX8888 at 1280x720), so the copy starts 2 KB and a cache line
+   further into a page than the source. */
+static Uint8 *XBOX360_AllocStandInPixels(XBOX360_TextureData *texturedata, const void *source, size_t size)
+{
+    const size_t page = 4096, offset = 2048 + 128;
+    Uint8 *allocation = (Uint8 *)SDL_malloc(size + page);
+
+    if (!allocation) {
+        return NULL;
+    }
+    texturedata->pixels_allocation = allocation;
+    return allocation + (((uintptr_t)source + offset - (uintptr_t)allocation) & (page - 1));
+}
+
 static int XBOX360_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
                                const SDL_Rect *rect, void **pixels, int *pitch)
 {
@@ -895,9 +1020,10 @@ static int XBOX360_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
     if (!texturedata) {
         return SDL_SetError("Texture is not currently available");
     }
-#if SDL_HAVE_YUV
     texturedata->locked_rect = *rect;
+    texturedata->staged = SDL_FALSE;
 
+#if SDL_HAVE_YUV
     if (texturedata->yuv) {
         /* It's more efficient to upload directly... */
         if (!texturedata->pixels) {
@@ -908,12 +1034,30 @@ static int XBOX360_LockTexture(SDL_Renderer *renderer, SDL_Texture *texture,
                 return SDL_OutOfMemory();
             }
         }
-        *pixels = (void *)(texturedata->pixels + rect->y * texturedata->pitch +
-                           rect->x * SDL_BYTESPERPIXEL(texture->format));
-        *pitch = texturedata->pitch;
+        texturedata->staged = SDL_TRUE;
     } else
 #endif
     {
+        SDL_Texture *original = XBOX360_StandsInFor(renderer, texture);
+
+        if (original) {
+            if (!texturedata->pixels) {
+                texturedata->pitch = texture->w * SDL_BYTESPERPIXEL(texture->format);
+                texturedata->pixels = XBOX360_AllocStandInPixels(texturedata, original->pixels,
+                                                                 (size_t)texture->h * texturedata->pitch);
+                if (!texturedata->pixels) {
+                    return SDL_OutOfMemory();
+                }
+            }
+            texturedata->staged = SDL_TRUE;
+        }
+    }
+
+    if (texturedata->staged) {
+        *pixels = (void *)(texturedata->pixels + rect->y * texturedata->pitch +
+                           rect->x * SDL_BYTESPERPIXEL(texture->format));
+        *pitch = texturedata->pitch;
+    } else {
         RECT d3drect;
         D3DLOCKED_RECT locked;
 
@@ -945,15 +1089,13 @@ static void XBOX360_UnlockTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     if (!texturedata) {
         return;
     }
-#if SDL_HAVE_YUV
-    if (texturedata->yuv) {
+    if (texturedata->staged) {
         const SDL_Rect *rect = &texturedata->locked_rect;
         void *pixels = (void *)(texturedata->pixels + rect->y * texturedata->pitch +
                                 rect->x * SDL_BYTESPERPIXEL(texture->format));
+        texturedata->staged = SDL_FALSE;
         XBOX360_UpdateTexture(renderer, texture, rect, pixels, texturedata->pitch);
-    } else
-#endif
-    {
+    } else {
         IDirect3DTexture9_UnlockRect(texturedata->texture, 0);
     }
 }
@@ -1372,7 +1514,7 @@ static int XBOX360_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cm
     XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
     const SDL_bool istarget = renderer->target != NULL;
 
-    if (XBOX360_ActivateRenderer(renderer) < 0) {
+    if (XBOX360_ActivateRenderer(renderer, XBOX360_StartsWithClear(cmd)) < 0) {
         return -1;
     }
 
@@ -1487,6 +1629,86 @@ static int XBOX360_RunCommandQueue(SDL_Renderer *renderer, SDL_RenderCommand *cm
     return 0;
 }
 
+static SDL_INLINE void XBOX360_ReorderPixel(Uint8 *pixel, const Uint8 *order)
+{
+    const Uint8 bytes[5] = { pixel[0], pixel[1], pixel[2], pixel[3], 0 };
+
+    pixel[0] = bytes[order[0]];
+    pixel[1] = bytes[order[1]];
+    pixel[2] = bytes[order[2]];
+    pixel[3] = bytes[order[3]];
+}
+
+/* Reorders ARGB8888 pixels in place into another 32-bit format (with a
+   zero byte where the format has no alpha, as SDL's conversions have) */
+/* Rows untiled and reordered at a time when reading pixels (160 KB at
+   1280 wide, which stays in the cache) */
+#define XBOX360_READ_BAND 32
+
+static void XBOX360_ReorderARGB(Uint32 format, void *pixels, int w, int h, int pitch)
+{
+    /* Where each byte comes from, for each format; 16 is a zero byte (for
+       4 pixels; the first 4 entries are for one, with 4 as the zero) */
+    static const __declspec(align(16)) Uint8 abgr[16] = { 0, 3, 2, 1, 4, 7, 6, 5, 8, 11, 10, 9, 12, 15, 14, 13 };
+    static const __declspec(align(16)) Uint8 rgba[16] = { 1, 2, 3, 0, 5, 6, 7, 4, 9, 10, 11, 8, 13, 14, 15, 12 };
+    static const __declspec(align(16)) Uint8 bgra[16] = { 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12 };
+    static const __declspec(align(16)) Uint8 xrgb[16] = { 16, 1, 2, 3, 16, 5, 6, 7, 16, 9, 10, 11, 16, 13, 14, 15 };
+    static const __declspec(align(16)) Uint8 xbgr[16] = { 16, 3, 2, 1, 16, 7, 6, 5, 16, 11, 10, 9, 16, 15, 14, 13 };
+    static const __declspec(align(16)) Uint8 rgbx[16] = { 1, 2, 3, 16, 5, 6, 7, 16, 9, 10, 11, 16, 13, 14, 15, 16 };
+    static const __declspec(align(16)) Uint8 bgrx[16] = { 3, 2, 1, 16, 7, 6, 5, 16, 11, 10, 9, 16, 15, 14, 13, 16 };
+    const Uint8 *order;
+    Uint8 single[4];
+    __vector4 control;
+    const __vector4 zero = __vzero();
+    int i, x, y;
+
+    switch (format) {
+    case SDL_PIXELFORMAT_ABGR8888:
+        order = abgr;
+        break;
+    case SDL_PIXELFORMAT_RGBA8888:
+        order = rgba;
+        break;
+    case SDL_PIXELFORMAT_BGRA8888:
+        order = bgra;
+        break;
+    case SDL_PIXELFORMAT_RGB888:
+        order = xrgb;
+        break;
+    case SDL_PIXELFORMAT_BGR888:
+        order = xbgr;
+        break;
+    case SDL_PIXELFORMAT_RGBX8888:
+        order = rgbx;
+        break;
+    case SDL_PIXELFORMAT_BGRX8888:
+        order = bgrx;
+        break;
+    default:
+        return;
+    }
+    control = __lvx(order, 0);
+    for (i = 0; i < 4; ++i) {
+        single[i] = (order[i] == 16) ? 4 : order[i];
+    }
+
+    for (y = 0; y < h; ++y) {
+        Uint8 *row = (Uint8 *)pixels + y * pitch;
+        const int bytes = w * 4;
+        /* One pixel at a time up to a 16 byte boundary, then 4 at a time */
+        const int aligned = SDL_min((int)((16 - ((uintptr_t)row & 15)) & 15), bytes);
+        for (x = 0; x < aligned; x += 4) {
+            XBOX360_ReorderPixel(row + x, single);
+        }
+        for (; x + 16 <= bytes; x += 16) {
+            __stvx(__vperm(__lvx(row, x), zero, control), row, x);
+        }
+        for (; x < bytes; x += 4) {
+            XBOX360_ReorderPixel(row + x, single);
+        }
+    }
+}
+
 static int XBOX360_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect,
                                     Uint32 format, void *pixels, int pitch)
 {
@@ -1495,11 +1717,16 @@ static int XBOX360_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect
     D3DSURFACE_DESC desc;
     D3DLOCKED_RECT locked;
     RECT d3drect;
-    const int linear_pitch = rect->w * 4;
+    const SDL_bool direct = (format == SDL_PIXELFORMAT_ARGB8888 || format == SDL_PIXELFORMAT_ABGR8888 ||
+                             format == SDL_PIXELFORMAT_RGBA8888 || format == SDL_PIXELFORMAT_BGRA8888 ||
+                             format == SDL_PIXELFORMAT_RGB888 || format == SDL_PIXELFORMAT_BGR888 ||
+                             format == SDL_PIXELFORMAT_RGBX8888 || format == SDL_PIXELFORMAT_BGRX8888) &&
+                            (((uintptr_t)pixels | (uintptr_t)pitch) & 3) == 0;
+    const int linear_pitch = direct ? pitch : rect->w * 4;
     void *linear;
-    int status;
+    int band, status = 0;
 
-    if (XBOX360_ActivateRenderer(renderer) < 0) {
+    if (XBOX360_ActivateRenderer(renderer, SDL_FALSE) < 0) {
         return -1;
     }
 
@@ -1511,36 +1738,56 @@ static int XBOX360_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect
         texture = data->backbuffer_copy;
     }
 
-    linear = SDL_malloc((size_t)linear_pitch * rect->h);
-    if (!linear) {
-        return SDL_OutOfMemory();
+    /* The 32-bit RGB formats are untiled straight into the pixels and
+       reordered there */
+    if (direct) {
+        linear = pixels;
+    } else {
+        linear = SDL_malloc((size_t)linear_pitch * rect->h);
+        if (!linear) {
+            return SDL_OutOfMemory();
+        }
     }
 
     d3drect.left = rect->x;
     d3drect.right = (LONG)rect->x + rect->w;
-    d3drect.top = rect->y;
-    d3drect.bottom = (LONG)rect->y + rect->h;
 
     XBOX360_UnsetTextures(data);
     D3DResource_BlockUntilNotBusy((D3DResource *)texture);
     SDL_zero(locked);
     IDirect3DTexture9_LockRect(texture, 0, &locked, NULL, D3DLOCK_READONLY);
     if (!locked.pBits) {
-        SDL_free(linear);
+        if (!direct) {
+            SDL_free(linear);
+        }
         return SDL_SetError("LockRect() failed");
     }
 
-    /* Resolve destinations are tiled */
+    /* Resolve destinations are tiled. Untiling takes about 19 ms for
+       1280x720, whether it reads texture memory or a copy in normal memory.
+       It's done in bands, which are reordered while they're in the cache. */
     IDirect3DTexture9_GetLevelDesc(texture, 0, &desc);
-    XGUntileTextureLevel(desc.Width, desc.Height, 0, XGGetGpuFormat(desc.Format), XBOX360_TileFlags(texture),
-                         linear, linear_pitch, NULL, locked.pBits, &d3drect);
+    for (band = 0; band < rect->h; band += XBOX360_READ_BAND) {
+        const int rows = SDL_min(XBOX360_READ_BAND, rect->h - band);
+        Uint8 *dest = (Uint8 *)linear + (size_t)band * linear_pitch;
+
+        d3drect.top = (LONG)rect->y + band;
+        d3drect.bottom = d3drect.top + rows;
+        XGUntileTextureLevel(desc.Width, desc.Height, 0, XGGetGpuFormat(desc.Format), XBOX360_TileFlags(texture),
+                             dest, linear_pitch, NULL, locked.pBits, &d3drect);
+        if (direct) {
+            XBOX360_ReorderARGB(format, dest, rect->w, rows, pitch);
+        }
+    }
 
     IDirect3DTexture9_UnlockRect(texture, 0);
 
-    status = SDL_ConvertPixels(rect->w, rect->h,
-                               SDL_PIXELFORMAT_ARGB8888, linear, linear_pitch,
-                               format, pixels, pitch);
-    SDL_free(linear);
+    if (!direct) {
+        status = SDL_ConvertPixels(rect->w, rect->h,
+                                   SDL_PIXELFORMAT_ARGB8888, linear, linear_pitch,
+                                   format, pixels, pitch);
+        SDL_free(linear);
+    }
 
     return status;
 }
@@ -1550,7 +1797,7 @@ static int XBOX360_RenderPresent(SDL_Renderer *renderer)
     XBOX360_RenderData *data = (XBOX360_RenderData *)renderer->driverdata;
 
     /* Present always shows the backbuffer */
-    XBOX360_BindTarget(data, NULL);
+    XBOX360_BindTarget(data, NULL, SDL_FALSE);
 
     if (!data->beginScene) {
         IDirect3DDevice9_EndScene(data->device);
@@ -1561,8 +1808,10 @@ static int XBOX360_RenderPresent(SDL_Renderer *renderer)
     IDirect3DDevice9_Present(data->device, NULL, NULL, NULL, NULL);
     data->render_thread = GetCurrentThreadId();
 
-    /* The backbuffer contents are undefined after presenting */
+    /* The backbuffer contents are undefined after presenting, and the
+       targets' contents were resolved when they were left */
     data->backbuffer_saved = SDL_FALSE;
+    data->edram_upper = NULL;
     return 0;
 }
 
@@ -1577,8 +1826,10 @@ static void XBOX360_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
 
     if (renderdata->edram_owner == texture) {
         /* Don't keep a surface that's about to be released bound */
-        XBOX360_BindTarget(renderdata, NULL);
+        XBOX360_ForgetTarget(renderdata, texture);
+        XBOX360_BindTarget(renderdata, NULL, SDL_FALSE);
     }
+    XBOX360_ForgetTarget(renderdata, texture);
     XBOX360_UnsetTextures(renderdata);
 
     /* Make sure the GPU is done with the resources before releasing them */
@@ -1610,8 +1861,12 @@ static void XBOX360_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         D3DResource_BlockUntilNotBusy((D3DResource *)data->vspare);
         IDirect3DTexture9_Release(data->vspare);
     }
-    SDL_free(data->pixels);
 #endif
+    if (data->pixels_allocation) {
+        SDL_free(data->pixels_allocation);
+    } else {
+        SDL_free(data->pixels);
+    }
     SDL_free(data);
     texture->driverdata = NULL;
 }
@@ -1632,9 +1887,11 @@ static SDL_bool XBOX360_ShowSystemUIFrame(void *userdata)
         return SDL_FALSE;
     }
     if (in_scene) {
-        /* Swapping discards EDRAM: keep what's drawn of this frame */
-        XBOX360_BindTarget(data, NULL);
+        /* Swapping discards EDRAM: keep what's drawn of this frame (the
+           targets' contents were resolved when they were left) */
+        XBOX360_BindTarget(data, NULL, SDL_FALSE);
         XBOX360_SaveTarget(data);
+        data->edram_upper = NULL;
         IDirect3DDevice9_EndScene(data->device);
     }
     IDirect3DDevice9_SynchronizeToPresentationInterval(data->device);
@@ -1824,6 +2081,8 @@ static int XBOX360_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Ui
     }
 
     data->edram_owner = NULL;
+    data->backbuffer_in_edram = SDL_TRUE;
+    data->upper_base = XGSurfaceSize(w, h, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE);
     XBOX360_InitRenderState(data);
 
     data->render_thread = GetCurrentThreadId();

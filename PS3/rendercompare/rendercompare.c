@@ -372,6 +372,92 @@ static void FillStreaming(SDL_Texture *t, Uint32 color)
 
 /* More render targets than the PS3 has tile regions, created and destroyed
    every time */
+/* Targets drawn to again without a clear after other targets were drawn
+   to, a target as large as 1600x1200, drawn to in two parts with the
+   screen drawn to in between, the smaller targets drawn to again after it,
+   and an update of the target being drawn to */
+static void SceneTargetsKept(SDL_Renderer *r, Resources *res)
+{
+    SDL_Texture *other = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 60, 50);
+    SDL_Texture *large = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 1600, 1200);
+    Uint32 pixels[20 * 10];
+    SDL_Rect area;
+    int i;
+
+    Background(r);
+    if (!other || !large) {
+        SDL_Log("RCMP couldn't create render targets: %s", SDL_GetError());
+        return;
+    }
+
+    SDL_SetRenderTarget(r, res->target);
+    SDL_SetRenderDrawColor(r, 200, 30, 30, 255);
+    SDL_RenderClear(r);
+    Rect(r, 5, 5, 30, 20, 0, 0, 255, 255, SDL_BLENDMODE_NONE);
+    SDL_SetRenderTarget(r, NULL);
+    Rect(r, 200, 150, 40, 40, 255, 255, 0, 255, SDL_BLENDMODE_NONE);
+
+    SDL_SetRenderTarget(r, other);
+    SDL_SetRenderDrawColor(r, 30, 200, 30, 255);
+    SDL_RenderClear(r);
+    Rect(r, 10, 10, 20, 20, 255, 255, 255, 128, SDL_BLENDMODE_BLEND);
+
+    /* The first target again, without a clear */
+    SDL_SetRenderTarget(r, res->target);
+    Rect(r, 50, 40, 40, 30, 0, 255, 255, 255, SDL_BLENDMODE_NONE);
+
+    /* An update of the target being drawn to, between draws */
+    for (i = 0; i < (int)SDL_arraysize(pixels); ++i) {
+        pixels[i] = 0xFF000000 | (Uint32)(i * 0x010203);
+    }
+    area.x = 70;
+    area.y = 5;
+    area.w = 20;
+    area.h = 10;
+    SDL_RenderFlush(r);
+    SDL_UpdateTexture(res->target, &area, pixels, 20 * 4);
+    Rect(r, 80, 10, 15, 15, 255, 0, 255, 255, SDL_BLENDMODE_NONE);
+
+    /* The large target, in two parts */
+    SDL_SetRenderTarget(r, large);
+    SDL_SetRenderDrawColor(r, 40, 40, 120, 255);
+    SDL_RenderClear(r);
+    Rect(r, 1500, 1100, 60, 60, 255, 128, 0, 255, SDL_BLENDMODE_NONE);
+    /* Where the smaller targets are in EDRAM, on the Xbox 360 */
+    Rect(r, 0, 560, 320, 40, 0, 200, 200, 255, SDL_BLENDMODE_NONE);
+    SDL_SetRenderTarget(r, NULL);
+    Rect(r, 250, 10, 40, 30, 128, 0, 255, 255, SDL_BLENDMODE_NONE);
+    SDL_SetRenderTarget(r, large);
+    Rect(r, 1520, 1120, 30, 30, 0, 128, 0, 255, SDL_BLENDMODE_NONE);
+
+    /* The smaller targets again, without a clear, after the large one
+       and in between it */
+    SDL_SetRenderTarget(r, res->target);
+    Rect(r, 5, 55, 20, 20, 255, 255, 255, 255, SDL_BLENDMODE_NONE);
+    SDL_SetRenderTarget(r, other);
+    Rect(r, 35, 30, 20, 15, 255, 128, 128, 255, SDL_BLENDMODE_NONE);
+    SDL_SetRenderTarget(r, large);
+    Rect(r, 1490, 1090, 20, 20, 0, 0, 0, 255, SDL_BLENDMODE_NONE);
+    SDL_SetRenderTarget(r, NULL);
+
+    SDL_SetTextureBlendMode(res->target, SDL_BLENDMODE_NONE);
+    SDL_SetTextureScaleMode(res->target, SDL_ScaleModeNearest);
+    Copy(r, res->target, 10, 10, 100, 80);
+    SDL_SetTextureBlendMode(other, SDL_BLENDMODE_NONE);
+    Copy(r, other, 120, 10, 60, 50);
+    {
+        SDL_Rect src = { 1480, 1080, 100, 100 };
+        SDL_Rect dst = { 10, 120, 100, 100 };
+        SDL_Rect src2 = { 0, 550, 200, 60 };
+        SDL_Rect dst2 = { 115, 120, 200, 60 };
+        SDL_SetTextureBlendMode(large, SDL_BLENDMODE_NONE);
+        SDL_RenderCopy(r, large, &src, &dst);
+        SDL_RenderCopy(r, large, &src2, &dst2);
+    }
+    SDL_DestroyTexture(other);
+    SDL_DestroyTexture(large);
+}
+
 static void SceneManyTargets(SDL_Renderer *r, Resources *res)
 {
     SDL_Texture *targets[20];
@@ -478,6 +564,7 @@ static const Scene scenes[] = {
     { "fill then copy", SceneFillThenCopy, 0.0 },
     { "copy blended only", SceneCopyBlendedOnly, 0.5 },
     { "many render targets", SceneManyTargets, 0.5 },
+    { "targets kept", SceneTargetsKept, 0.0 },
 };
 
 static int ChannelDiff(Uint32 a, Uint32 b)

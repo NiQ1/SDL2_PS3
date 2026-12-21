@@ -537,6 +537,86 @@ static void RunVSync(SDL_Renderer *renderer, int vsync)
     SDL_Log("BENCH clear and present, vsync %-3s      %5.1f fps", vsync ? "on" : "off", FRAMES * 1000.0 / Ms(Now() - start));
 }
 
+/* Reading the whole screen back with SDL_RenderReadPixels(), checking it */
+static void RunReadPixels(SDL_Renderer *renderer, int w, int h, Uint32 format)
+{
+    const int count = 10;
+    const int pitch = w * 4;
+    Uint32 *pixels = (Uint32 *)SDL_malloc((size_t)pitch * h);
+    Uint64 total = 0, again = 0;
+    int i, wrong = 0;
+
+    if (!pixels) {
+        SDL_Log("BENCH out of memory");
+        return;
+    }
+    for (i = 0; i < count; ++i) {
+        Uint64 start;
+
+        SDL_SetRenderDrawColor(renderer, 0x10, 0x80, 0xF0, 255);
+        SDL_RenderClear(renderer);
+        start = Now();
+        if (SDL_RenderReadPixels(renderer, NULL, format, pixels, pitch) < 0) {
+            SDL_Log("BENCH read pixels: %s", SDL_GetError());
+            SDL_free(pixels);
+            return;
+        }
+        total += Now() - start;
+        /* Again, without the wait for the GPU */
+        start = Now();
+        SDL_RenderReadPixels(renderer, NULL, format, pixels, pitch);
+        again += Now() - start;
+        SDL_RenderPresent(renderer);
+    }
+    {
+        Uint32 expected;
+        SDL_PixelFormat *fmt = SDL_AllocFormat(format);
+        int n;
+
+        expected = SDL_MapRGBA(fmt, 0x10, 0x80, 0xF0, 255);
+        SDL_FreeFormat(fmt);
+        for (n = 0; n < w * h; ++n) {
+            if (pixels[n] != expected) {
+                ++wrong;
+            }
+        }
+    }
+    SDL_Log("BENCH read pixels %-20s %4dx%-4d %6.2f ms, again %6.2f ms, %s (%d wrong pixels)",
+            SDL_GetPixelFormatName(format), w, h, Ms(total) / count, Ms(again) / count, wrong ? "WRONG" : "ok", wrong);
+    SDL_free(pixels);
+}
+
+/* SDL_UpdateWindowSurface(), as software rendered games use it */
+static void RunWindowSurface(SDL_Window *window, SDL_Surface *surface, SDL_Surface *sprite)
+{
+    SDL_Surface *screen = SDL_GetWindowSurface(window);
+    Uint64 start, blit = 0, update = 0;
+    int frame;
+
+    if (!screen) {
+        SDL_Log("BENCH window surface: %s", SDL_GetError());
+        return;
+    }
+    start = Now();
+    for (frame = 0; frame < FRAMES; ++frame) {
+        SDL_Rect dst;
+        Uint64 t = Now();
+
+        SDL_FillRect(surface, NULL, SDL_MapRGB(surface->format, 0, frame & 0xFF, 0x40));
+        dst.x = (frame * 7) % (surface->w - sprite->w);
+        dst.y = (frame * 3) % (surface->h - sprite->h);
+        SDL_BlitSurface(sprite, NULL, surface, &dst);
+        SDL_BlitSurface(surface, NULL, screen, NULL);
+        blit += Now() - t;
+        t = Now();
+        SDL_UpdateWindowSurface(window);
+        update += Now() - t;
+    }
+    SDL_Log("BENCH window surface %s              %5.1f fps, draw+blit %6.2f ms, update %6.2f ms",
+            SDL_GetPixelFormatName(screen->format->format), FRAMES * 1000.0 / Ms(Now() - start),
+            Ms(blit) / FRAMES, Ms(update) / FRAMES);
+}
+
 /* Mixes 4 KB of audio every 2 ms, like SDL_mixer in an audio callback on
    SDL's audio thread, timing each mix */
 static SDL_atomic_t mixing;
@@ -665,11 +745,20 @@ int main(int argc, char *argv[])
         RunYUV(renderer, w, h, 1280, 720, SDL_PIXELFORMAT_YUY2);
     }
     SDL_SetYUVConversionMode(SDL_YUV_CONVERSION_AUTOMATIC);
+    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_ARGB8888);
+    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_ABGR8888);
+    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_RGBA8888);
+    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_BGRA8888);
+    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_RGB888);
+    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_BGR888);
+    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_RGBX8888);
+    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_BGRX8888);
+    SDL_DestroyRenderer(renderer);
+    RunWindowSurface(window, surface, sprite);
     SDL_Log("BENCH done");
 
     SDL_FreeSurface(sprite);
     SDL_FreeSurface(surface);
-    SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
     return 0;
