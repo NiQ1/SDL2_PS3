@@ -426,6 +426,9 @@
     <ClCompile Include="..\..\src\render\SDL_yuv_sw.c">
       <Filter>Source Files\render</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\render\ps3\SDL_PS3convert.c">
+      <Filter>Source Files\render\ps3</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\render\ps3\SDL_PS3render.c">
       <Filter>Source Files\render\ps3</Filter>
     </ClCompile>

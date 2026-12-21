@@ -284,6 +284,14 @@ struct SDL_Renderer
 
     SDL_bool destroyed;   /* already destroyed by SDL_DestroyWindow; just free this struct in SDL_DestroyRenderer. */
 
+    /* SDL3-MERGE: SupportsTextureFormat is an SDL2_PS3 fork addition, not
+       upstream SDL. Remove it and rework the PS3 renderer before merging
+       SDL3; see "Merging SDL3" in CLAUDE.md and README.PS3.
+       Optional: formats the renderer takes beyond info.texture_formats,
+       which holds only 16. SDL_CreateTexture() passes them to
+       CreateTexture() instead of converting every update. */
+    SDL_bool (*SupportsTextureFormat)(SDL_Renderer *renderer, Uint32 format);
+
     void *driverdata;
 };
 

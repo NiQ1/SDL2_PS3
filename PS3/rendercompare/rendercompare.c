@@ -603,6 +603,68 @@ static void SceneStaticTextures(SDL_Renderer *r, Resources *res)
     DrawStaticTexture(r, SDL_PIXELFORMAT_RGB565, 16, 2, 140, 160, 4);
     DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 1, 1, 220, 150, 8);
     DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 8, 4, 240, 150, 4);
+    /* Formats SDL2's renderer info has no room for: converted (24 bit, ARGB2101010) or remapped */
+    DrawStaticTexture(r, SDL_PIXELFORMAT_RGB24, 24, 10, 4, 206, 3);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB2101010, 16, 8, 90, 206, 3);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_BGR565, 32, 8, 150, 206, 3);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_RGBA5551, 8, 8, 260, 206, 3);
+    (void)res;
+}
+
+/* A render target in another format than the renderer draws in, updated
+   between draws with a viewport and clip rect set on the screen: the update
+   must land in the target, and the screen's state must stay as it was.
+   Colours are ones RGB565 keeps exactly, as the software renderer's target
+   is RGB565. */
+static void SceneTargetUpdateFormat(SDL_Renderer *r, Resources *res)
+{
+    SDL_Texture *t = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_TARGET, 64, 48);
+    Uint16 pixels[40 * 20];
+    SDL_Rect viewport, clip, area;
+    int i;
+
+    Background(r);
+    if (!t) {
+        SDL_Log("RCMP RGB565 target: %s", SDL_GetError());
+        return;
+    }
+    for (i = 0; i < 40 * 20; ++i) {
+        /* Red, green and blue steps that widen back to what they were */
+        pixels[i] = (Uint16)((((i % 40) & 31) << 11) | (((i / 40) * 3 & 63) << 5) | ((i * 7) & 31));
+    }
+
+    SDL_SetRenderTarget(r, t);
+    SDL_SetRenderDrawColor(r, 0x84, 0x82, 0x84, 255);
+    SDL_RenderClear(r);
+    Rect(r, 4, 4, 30, 20, 255, 0, 0, 255, SDL_BLENDMODE_NONE);
+    SDL_SetRenderTarget(r, NULL);
+
+    viewport.x = 20;
+    viewport.y = 30;
+    viewport.w = 260;
+    viewport.h = 180;
+    clip.x = 10;
+    clip.y = 10;
+    clip.w = 200;
+    clip.h = 150;
+    SDL_RenderSetViewport(r, &viewport);
+    SDL_RenderSetClipRect(r, &clip);
+    Rect(r, 0, 0, 120, 40, 0, 0, 255, 255, SDL_BLENDMODE_NONE);
+
+    area.x = 12;
+    area.y = 20;
+    area.w = 40;
+    area.h = 20;
+    SDL_UpdateTexture(t, &area, pixels, 40 * 2);
+
+    /* Still in the viewport and clipped */
+    Rect(r, 100, 100, 200, 100, 0, 255, 0, 255, SDL_BLENDMODE_NONE);
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
+    Copy(r, t, 30, 50, 128, 96);
+    SDL_RenderSetClipRect(r, NULL);
+    SDL_RenderSetViewport(r, NULL);
+    SDL_DestroyTexture(t);
     (void)res;
 }
 
@@ -629,6 +691,7 @@ static const Scene scenes[] = {
     { "many render targets", SceneManyTargets, 0.5 },
     { "targets kept", SceneTargetsKept, 0.0 },
     { "static textures", SceneStaticTextures, 0.0 },
+    { "target updated in another format", SceneTargetUpdateFormat, 0.0 },
 };
 
 static int ChannelDiff(Uint32 a, Uint32 b)

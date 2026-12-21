@@ -250,14 +250,47 @@ static void CheckUpdates(SDL_Renderer *renderer, SDL_Surface *surface)
     SDL_FreeSurface(readback);
 }
 
+/* Every RGB format SDL has */
 static const Uint32 formats[] = {
     SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB888, SDL_PIXELFORMAT_ABGR8888, SDL_PIXELFORMAT_BGR888,
     SDL_PIXELFORMAT_RGBA8888, SDL_PIXELFORMAT_RGBX8888, SDL_PIXELFORMAT_BGRA8888, SDL_PIXELFORMAT_BGRX8888,
+    SDL_PIXELFORMAT_ARGB2101010, SDL_PIXELFORMAT_RGB24, SDL_PIXELFORMAT_BGR24,
     SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_BGR565, SDL_PIXELFORMAT_ARGB1555, SDL_PIXELFORMAT_RGB555,
-    SDL_PIXELFORMAT_ARGB4444, SDL_PIXELFORMAT_RGB444
+    SDL_PIXELFORMAT_ABGR1555, SDL_PIXELFORMAT_BGR555, SDL_PIXELFORMAT_RGBA5551, SDL_PIXELFORMAT_BGRA5551,
+    SDL_PIXELFORMAT_ARGB4444, SDL_PIXELFORMAT_RGB444, SDL_PIXELFORMAT_ABGR4444, SDL_PIXELFORMAT_BGR444,
+    SDL_PIXELFORMAT_RGBA4444, SDL_PIXELFORMAT_BGRA4444, SDL_PIXELFORMAT_RGB332
 };
 
+/* A pixel of 1 to 4 bytes, the way SDL stores it */
+static void PutPixel(SDL_Surface *surface, int x, int y, Uint32 pixel)
+{
+    Uint8 *p = (Uint8 *)surface->pixels + y * surface->pitch + x * surface->format->BytesPerPixel;
+    switch (surface->format->BytesPerPixel) {
+    case 1:
+        *p = (Uint8)pixel;
+        break;
+    case 2:
+        *(Uint16 *)p = (Uint16)pixel;
+        break;
+    case 3:
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+        p[0] = (Uint8)(pixel >> 16);
+        p[1] = (Uint8)(pixel >> 8);
+        p[2] = (Uint8)pixel;
+#else
+        p[0] = (Uint8)pixel;
+        p[1] = (Uint8)(pixel >> 8);
+        p[2] = (Uint8)(pixel >> 16);
+#endif
+        break;
+    default:
+        *(Uint32 *)p = pixel;
+        break;
+    }
+}
+
 #define FORMAT_FRAMES 60
+#define TARGET_FRAMES 10
 
 /* Draws 'texture' over black and counts the pixels that differ from 'expected' by more than 'allowed' */
 static int CountWrong(SDL_Renderer *renderer, SDL_Texture *texture, SDL_Surface *expected, SDL_Surface *readback,
@@ -306,9 +339,9 @@ static SDL_Surface *BlendOverBlack(SDL_Surface *surface)
 /* Times full screen updates in one format, then checks what's shown */
 static void RunFormat(SDL_Renderer *renderer, int w, int h, Uint32 format)
 {
-    SDL_Surface *surface, *expected, *readback;
+    SDL_Surface *surface, *expected, *readback, *opaque;
     SDL_Texture *texture;
-    Uint64 update_ticks = 0, lock_ticks = 0, t;
+    Uint64 update_ticks = 0, lock_ticks = 0, target_ticks = 0, t;
     int frame, x, y, wrong = 0, max_diff = 0;
     int alpha_wrong = 0, alpha_diff = 0, target_wrong = -1, target_diff = 0;
 
@@ -322,16 +355,11 @@ static void RunFormat(SDL_Renderer *renderer, int w, int h, Uint32 format)
     for (y = 0; y < h; ++y) {
         for (x = 0; x < w; ++x) {
             const Uint32 v = (Uint32)(x * 2654435761u) ^ (Uint32)(y * 40503u);
-            const Uint32 pixel = SDL_MapRGBA(surface->format, (Uint8)v, (Uint8)(v >> 8), (Uint8)(v >> 16), 255);
-            Uint8 *p = (Uint8 *)surface->pixels + y * surface->pitch + x * surface->format->BytesPerPixel;
-            if (surface->format->BytesPerPixel == 2) {
-                *(Uint16 *)p = (Uint16)pixel;
-            } else {
-                *(Uint32 *)p = pixel;
-            }
+            PutPixel(surface, x, y, SDL_MapRGBA(surface->format, (Uint8)v, (Uint8)(v >> 8), (Uint8)(v >> 16), 255));
         }
     }
     expected = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ARGB8888, 0);
+    opaque = SDL_DuplicateSurface(surface); /* for the render target, as SDL can't convert to RGB332 */
 
     /* SDL_UpdateTexture */
     texture = SDL_CreateTexture(renderer, format, SDL_TEXTUREACCESS_STATIC, w, h);
@@ -355,13 +383,7 @@ static void RunFormat(SDL_Renderer *renderer, int w, int h, Uint32 format)
         for (y = 0; y < h; ++y) {
             for (x = 0; x < w; ++x) {
                 const Uint32 v = (Uint32)(x * 2654435761u) ^ (Uint32)(y * 40503u);
-                const Uint32 pixel = SDL_MapRGBA(surface->format, (Uint8)v, (Uint8)(v >> 8), (Uint8)(v >> 16), (Uint8)(v >> 24));
-                Uint8 *p = (Uint8 *)surface->pixels + y * surface->pitch + x * surface->format->BytesPerPixel;
-                if (surface->format->BytesPerPixel == 2) {
-                    *(Uint16 *)p = (Uint16)pixel;
-                } else {
-                    *(Uint32 *)p = pixel;
-                }
+                PutPixel(surface, x, y, SDL_MapRGBA(surface->format, (Uint8)v, (Uint8)(v >> 8), (Uint8)(v >> 16), (Uint8)(v >> 24)));
             }
         }
         blended = BlendOverBlack(surface);
@@ -375,12 +397,15 @@ static void RunFormat(SDL_Renderer *renderer, int w, int h, Uint32 format)
     /* A render target in this format, given its pixels by an update */
     texture = SDL_CreateTexture(renderer, format, SDL_TEXTUREACCESS_TARGET, w, h);
     if (texture) {
-        SDL_Surface *opaque = SDL_ConvertSurfaceFormat(expected, format, 0);
         if (opaque) {
             SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
-            SDL_UpdateTexture(texture, NULL, opaque->pixels, opaque->pitch);
+            for (frame = 0; frame < TARGET_FRAMES; ++frame) {
+                t = Now();
+                SDL_UpdateTexture(texture, NULL, opaque->pixels, opaque->pitch);
+                target_ticks += Now() - t;
+                SDL_RenderPresent(renderer);
+            }
             target_wrong = CountWrong(renderer, texture, expected, readback, 2, &target_diff);
-            SDL_FreeSurface(opaque);
         }
         SDL_DestroyTexture(texture);
     }
@@ -406,11 +431,13 @@ static void RunFormat(SDL_Renderer *renderer, int w, int h, Uint32 format)
         SDL_DestroyTexture(texture);
     }
 
-    SDL_Log("BENCH format %-24s update %6.2f ms, lock %6.2f ms, %s (wrong pixels %d/%d/%d, max diff %d/%d/%d)",
+    SDL_Log("BENCH format %-12s update %6.2f ms, lock %6.2f ms, target %6.2f ms, %s (wrong pixels %d/%d/%d, max diff %d/%d/%d)",
             SDL_GetPixelFormatName(format) + 16, Ms(update_ticks) / FORMAT_FRAMES, Ms(lock_ticks) / FORMAT_FRAMES,
+            Ms(target_ticks) / TARGET_FRAMES,
             (wrong || alpha_wrong || target_wrong) ? "FAILED" : "ok",
             wrong, alpha_wrong, target_wrong, max_diff, alpha_diff, target_diff);
     SDL_FreeSurface(expected);
+    SDL_FreeSurface(opaque);
     SDL_FreeSurface(readback);
     SDL_FreeSurface(surface);
 }
@@ -538,52 +565,104 @@ static void RunVSync(SDL_Renderer *renderer, int vsync)
 }
 
 /* Reading the whole screen back with SDL_RenderReadPixels(), checking it */
-static void RunReadPixels(SDL_Renderer *renderer, int w, int h, Uint32 format)
+/* Draws noise with varied alpha, reads it back in every RGB format, and
+   compares the bytes with what SDL_ConvertPixels() makes of a read in the
+   format the pixels are kept in. With a target, from that render target. */
+static void RunReadPixels(SDL_Renderer *renderer, int w, int h, SDL_Texture *target)
 {
-    const int count = 10;
-    const int pitch = w * 4;
-    Uint32 *pixels = (Uint32 *)SDL_malloc((size_t)pitch * h);
-    Uint64 total = 0, again = 0;
-    int i, wrong = 0;
+    const int count = 5;
+    const Uint32 kept = target ? SDL_PIXELFORMAT_RGB888 : SDL_PIXELFORMAT_ARGB8888;
+    SDL_Surface *noise = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    Uint8 *reference = (Uint8 *)SDL_malloc((size_t)w * h * 4);
+    Uint8 *got = (Uint8 *)SDL_malloc((size_t)w * h * 4);
+    Uint8 *expected = (Uint8 *)SDL_malloc((size_t)w * h * 4);
+    SDL_Texture *texture = NULL;
+    size_t f;
+    int x, y;
 
-    if (!pixels) {
-        SDL_Log("BENCH out of memory");
-        return;
-    }
-    for (i = 0; i < count; ++i) {
-        Uint64 start;
-
-        SDL_SetRenderDrawColor(renderer, 0x10, 0x80, 0xF0, 255);
-        SDL_RenderClear(renderer);
-        start = Now();
-        if (SDL_RenderReadPixels(renderer, NULL, format, pixels, pitch) < 0) {
-            SDL_Log("BENCH read pixels: %s", SDL_GetError());
-            SDL_free(pixels);
-            return;
+    if (noise) {
+        for (y = 0; y < h; ++y) {
+            for (x = 0; x < w; ++x) {
+                const Uint32 v = (Uint32)(x * 2654435761u) ^ (Uint32)(y * 40503u) ^ (Uint32)(x * y * 7u);
+                ((Uint32 *)((Uint8 *)noise->pixels + y * noise->pitch))[x] = v;
+            }
         }
-        total += Now() - start;
-        /* Again, without the wait for the GPU */
-        start = Now();
-        SDL_RenderReadPixels(renderer, NULL, format, pixels, pitch);
-        again += Now() - start;
-        SDL_RenderPresent(renderer);
+        texture = SDL_CreateTextureFromSurface(renderer, noise);
     }
-    {
-        Uint32 expected;
-        SDL_PixelFormat *fmt = SDL_AllocFormat(format);
-        int n;
+    if (!texture || !reference || !got || !expected) {
+        SDL_Log("BENCH read pixels: %s", SDL_GetError());
+        goto done;
+    }
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
 
-        expected = SDL_MapRGBA(fmt, 0x10, 0x80, 0xF0, 255);
-        SDL_FreeFormat(fmt);
-        for (n = 0; n < w * h; ++n) {
-            if (pixels[n] != expected) {
+    for (f = 0; f < SDL_arraysize(formats); ++f) {
+        const Uint32 format = formats[f];
+        const int bpp = SDL_BYTESPERPIXEL(format);
+        const int pitch = w * bpp;
+        Uint64 total = 0;
+        int i, wrong = 0, first = -1;
+
+        /* SDL leaves the padding byte of some formats as it was, so both start the same */
+        SDL_memset(got, 0xA5, (size_t)w * h * 4);
+        SDL_memset(expected, 0xA5, (size_t)w * h * 4);
+
+        for (i = 0; i < count; ++i) {
+            Uint64 start;
+            SDL_SetRenderTarget(renderer, target);
+            SDL_RenderCopy(renderer, texture, NULL, NULL);
+            start = Now();
+            if (SDL_RenderReadPixels(renderer, NULL, format, got, pitch) < 0) {
+                SDL_Log("BENCH read pixels %s: %s", SDL_GetPixelFormatName(format), SDL_GetError());
+                break;
+            }
+            total += Now() - start;
+            if (i == count - 1) {
+                SDL_RenderReadPixels(renderer, NULL, kept, reference, w * 4);
+            }
+            SDL_SetRenderTarget(renderer, NULL);
+            SDL_RenderPresent(renderer);
+        }
+        if (format == SDL_PIXELFORMAT_RGB332) {
+            /* SDL_ConvertPixels() can't make RGB332: it writes the same value
+               for every pixel, or none */
+            SDL_PixelFormat *from = SDL_AllocFormat(kept), *to = SDL_AllocFormat(format);
+            for (i = 0; i < w * h; ++i) {
+                Uint8 r, g, b, a;
+                SDL_GetRGBA(((Uint32 *)reference)[i], from, &r, &g, &b, &a);
+                expected[i] = (Uint8)SDL_MapRGBA(to, r, g, b, a);
+            }
+            SDL_FreeFormat(from);
+            SDL_FreeFormat(to);
+        } else {
+            SDL_ConvertPixels(w, h, kept, reference, w * 4, format, expected, pitch);
+        }
+        for (i = 0; i < w * h; ++i) {
+            if (SDL_memcmp(got + (size_t)i * bpp, expected + (size_t)i * bpp, bpp) != 0) {
+                if (first < 0) {
+                    first = i;
+                }
                 ++wrong;
             }
         }
+        if (first < 0) {
+            SDL_Log("BENCH read pixels %-6s %-12s %6.2f ms, ok", target ? "target" : "screen",
+                    SDL_GetPixelFormatName(format) + 16, Ms(total) / count);
+        } else {
+            Uint32 g = 0, e = 0;
+            SDL_memcpy((Uint8 *)&g + 4 - bpp, got + (size_t)first * bpp, bpp);
+            SDL_memcpy((Uint8 *)&e + 4 - bpp, expected + (size_t)first * bpp, bpp);
+            SDL_Log("BENCH read pixels %-6s %-12s %6.2f ms, WRONG (%d wrong pixels, first %d,%d: %08X, SDL %08X, of %08X)",
+                    target ? "target" : "screen", SDL_GetPixelFormatName(format) + 16, Ms(total) / count, wrong,
+                    first % w, first / w, (unsigned)g, (unsigned)e, (unsigned)((Uint32 *)reference)[first]);
+        }
     }
-    SDL_Log("BENCH read pixels %-20s %4dx%-4d %6.2f ms, again %6.2f ms, %s (%d wrong pixels)",
-            SDL_GetPixelFormatName(format), w, h, Ms(total) / count, Ms(again) / count, wrong ? "WRONG" : "ok", wrong);
-    SDL_free(pixels);
+
+done:
+    SDL_DestroyTexture(texture);
+    SDL_FreeSurface(noise);
+    SDL_free(reference);
+    SDL_free(got);
+    SDL_free(expected);
 }
 
 /* SDL_UpdateWindowSurface(), as software rendered games use it */
@@ -745,14 +824,14 @@ int main(int argc, char *argv[])
         RunYUV(renderer, w, h, 1280, 720, SDL_PIXELFORMAT_YUY2);
     }
     SDL_SetYUVConversionMode(SDL_YUV_CONVERSION_AUTOMATIC);
-    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_ARGB8888);
-    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_ABGR8888);
-    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_RGBA8888);
-    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_BGRA8888);
-    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_RGB888);
-    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_BGR888);
-    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_RGBX8888);
-    RunReadPixels(renderer, w, h, SDL_PIXELFORMAT_BGRX8888);
+    RunReadPixels(renderer, w, h, NULL);
+    {
+        SDL_Texture *target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_TARGET, w, h);
+        if (target) {
+            RunReadPixels(renderer, w, h, target);
+            SDL_DestroyTexture(target);
+        }
+    }
     SDL_DestroyRenderer(renderer);
     RunWindowSurface(window, surface, sprite);
     SDL_Log("BENCH done");

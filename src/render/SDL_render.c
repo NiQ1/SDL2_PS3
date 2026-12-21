@@ -1250,6 +1250,13 @@ static SDL_bool IsSupportedFormat(SDL_Renderer *renderer, Uint32 format)
             return SDL_TRUE;
         }
     }
+    /* SDL3-MERGE: SDL2_PS3 fork addition, not upstream SDL. Remove it and
+       rework the PS3 renderer before merging SDL3; see "Merging SDL3" in
+       CLAUDE.md and README.PS3. Formats beyond the 16 that
+       info.texture_formats holds. */
+    if (renderer->SupportsTextureFormat && renderer->SupportsTextureFormat(renderer, format)) {
+        return SDL_TRUE;
+    }
     return SDL_FALSE;
 }
 
@@ -1456,11 +1463,12 @@ SDL_Texture *SDL_CreateTextureFromSurface(SDL_Renderer *renderer, SDL_Surface *s
         }
     } else {
         /* Exact match would be fine */
-        for (i = 0; i < (int)renderer->info.num_texture_formats; ++i) {
-            if (renderer->info.texture_formats[i] == fmt->format) {
-                format = fmt->format;
-                break;
-            }
+        /* SDL3-MERGE: SDL2_PS3 fork change, not upstream SDL: upstream loops
+           over info.texture_formats here. IsSupportedFormat() also asks
+           SupportsTextureFormat; remove this with that hook before merging
+           SDL3. See "Merging SDL3" in CLAUDE.md and README.PS3. */
+        if (IsSupportedFormat(renderer, fmt->format)) {
+            format = fmt->format;
         }
     }
 

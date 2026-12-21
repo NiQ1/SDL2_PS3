@@ -5,6 +5,10 @@ merges SDL3 code into this tree. It says what each file came from, how it
 differs from SDL3, and what to keep and what to drop when SDL3's own
 code is available.
 
+This file covers storage only. Other fork changes to SDL's own code that
+SDL3 needs reworked are listed under "Merging SDL3" at the end of
+`README.PS3`; find them all with `git grep -n "SDL3-MERGE"`.
+
 The reference is SDL3 tag `release-3.4.22`
 (commit 4efb4a0d95e8187a77f2574d197e6843e483c5bf). Diff each file below
 against that tag's file to see the exact changes.

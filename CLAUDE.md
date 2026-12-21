@@ -7,6 +7,32 @@ not contributed back upstream, and AI may be used to write code for it.
 Anything taken from this fork to propose upstream must follow upstream's
 policy below.
 
+Merging SDL3 (or porting SDL3 to the PS3 or the Xbox 360): read first
+
+Before merging any SDL3 code into this tree, or porting SDL3 to these
+consoles, do all of this, even if the merge seems to apply cleanly: some
+fork changes won't conflict, but will break the build or the consoles
+when SDL3's code replaces SDL2's.
+
+1. Find every fork change to SDL's own code that SDL3 needs reworked:
+       git grep -n "SDL3-MERGE"
+   The comment at each hit says what to do.
+2. Read "Merging SDL3" at the end of README.PS3, which lists those changes
+   and how to rework each one.
+3. Read docs/README-storage-backport.md (SDL3's storage API, backported to
+   SDL2 here), README.PS3 and README.Xbox360.
+
+Fork changes that must be removed or reworked for SDL3:
+- SupportsTextureFormat: a renderer hook in src/render/SDL_sysrender.h,
+  checked in IsSupportedFormat() in src/render/SDL_render.c (which
+  SDL_CreateTextureFromSurface() now also uses), and set by the PS3
+  renderer (src/render/ps3/SDL_PS3render.c). It's not upstream SDL: it
+  exists because SDL2's SDL_RendererInfo holds only 16 texture formats.
+  SDL3 has no such limit. Remove the hook from SDL_sysrender.h and
+  SDL_render.c, put back upstream's code in SDL_CreateTextureFromSurface(),
+  and have the PS3 renderer add every format it takes with
+  SDL_AddSupportedTextureFormat() instead.
+
 --- Upstream SDL's policy ---
 
 AI must not be used to generate code for contributions to this project.

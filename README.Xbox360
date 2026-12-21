@@ -6,6 +6,10 @@ SDL 2.32.10 for the Xbox 360 (XDK), with SDL2_image 2.8.12, SDL2_mixer
 a reference. See README.PS3 for the PlayStation 3 side and LICENSE.TXT for the
 licenses covering this work.
 
+Merging SDL3: before merging SDL3 code into this tree or porting SDL3 to
+the consoles, read "Merging SDL3" at the end of README.PS3, and find each
+fork change SDL3 needs reworked with: git grep -n "SDL3-MERGE"
+
 
 Build instructions:
 

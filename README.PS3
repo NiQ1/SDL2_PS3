@@ -14,6 +14,10 @@ See LICENSE.TXT for all licenses covering this work.
 The tree is upstream SDL 2.32.10 (release-2.32.10, libsdl-org/SDL) merged
 with the console ports, so future SDL2 releases can be merged the same way.
 
+Merging SDL3: before merging SDL3 code into this tree or porting SDL3 to
+the consoles, read "Merging SDL3" at the end of this file, and find each
+fork change SDL3 needs reworked with: git grep -n "SDL3-MERGE"
+
 
 Build instructions:
 
@@ -93,9 +97,18 @@ Implementation notes:
   points, lines, rects, copies (blended, color modulated, rotated, flipped)
   and geometry, merging consecutive draws with the same state. It draws to
   two display buffers in RSX memory and flips on vsync. Textures can be
-  render targets. The common 32 and 16 bit formats are read by the RSX
+  render targets. All of SDL's 32 and 16 bit formats are read by the RSX
   directly, without converting updates, and YUV textures (IYUV, YV12, NV12,
-  NV21, YUY2, UYVY) are converted to RGB by the RSX while drawing. Large
+  NV21, YUY2, UYVY, YVYU) are converted to RGB by the RSX while drawing.
+  Render targets are kept in ARGB8888 (or RGB888), which the RSX draws in;
+  updates of targets in the other formats it reads are drawn into them by
+  the RSX, which converts them on the way. The formats the RSX can't read
+  (RGB24, BGR24, RGB332, ARGB2101010), and SDL_RenderReadPixels() in other
+  formats, are converted with VMX, 2 to 20 times faster than SDL's
+  SDL_ConvertPixels(). Most of these formats reach the renderer through a
+  fork hook (see "Merging SDL3"). SDL_ConvertPixels() to RGB332 is broken
+  in SDL itself (every pixel gets the same value, or none), so the renderer
+  gives RGB332 what SDL_MapRGB() would. Large
   texture updates are copied with SPUs (see "SPU usage" below). Static
   textures whose sides are powers of two are swizzled, so large ones draw
   as fast turned or scaled down as straight (SDL_HINT_PS3_RENDER_SWIZZLE
@@ -366,3 +379,37 @@ Notes:
     SDL_MIXER_DISABLE_PS3ADEC) still turn off single decoders, but are only
     read when the format is first initialized.
 - SDL2_ttf is built without HarfBuzz.
+
+
+Merging SDL3:
+
+This fork changes a few parts of SDL's own code that SDL3 replaces. Before
+merging SDL3 code into this tree, or porting SDL3 to the consoles, find
+them all with
+
+    git grep -n "SDL3-MERGE"
+
+and remove or rework each one as its comment says. Don't rely on merge
+conflicts to find them: some won't conflict, but will break once SDL3's
+code replaces SDL2's. The changes are:
+
+- SupportsTextureFormat (src/render/SDL_sysrender.h, src/render/SDL_render.c,
+  src/render/ps3/SDL_PS3render.c). SDL2's SDL_RendererInfo holds only 16
+  texture formats, and SDL converts every update of a texture in any other
+  format on the CPU, without the renderer ever seeing it. The PS3 renderer
+  takes every RGB and YUV format (29 read by the RSX directly, the other 4
+  converted by the renderer), so this optional hook in SDL_Renderer lets a
+  renderer take formats beyond the 16: IsSupportedFormat() asks it after the
+  list. SDL_CreateTextureFromSurface() also goes through IsSupportedFormat()
+  instead of looping over the list itself, so surfaces in those formats keep
+  them. Only the PS3 renderer sets the hook. It's not upstream SDL. SDL3 has
+  no 16 format limit, so for SDL3: remove the hook from SDL_sysrender.h and
+  SDL_render.c, put back upstream's loop in SDL_CreateTextureFromSurface(),
+  remove PS3_SupportsTextureFormat() from the PS3 renderer, and add every
+  format in PS3_TextureFormats and PS3_YUVFormats, and the ones
+  PS3_CanConvertFormat() accepts, with SDL_AddSupportedTextureFormat() when
+  the renderer is created. SDL3 renames some (RGB444 is XRGB4444, RGB888 is
+  XRGB8888, BGR888 is XBGR8888, RGB555 is XRGB1555, BGR555 is XBGR1555,
+  BGR444 is XBGR4444).
+- SDL_storage.h and the filesystem operations are SDL3's, backported. See
+  docs/README-storage-backport.md for what to keep and what to drop.
