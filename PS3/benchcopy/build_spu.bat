@@ -9,7 +9,10 @@ set OUT=spucopy_spu.h
 set TMPDIR=%TEMP%\sdl_ps3_benchcopy
 if not exist "%TMPDIR%" mkdir "%TMPDIR%"
 
-%SPUGCC% -O3 -Wall -o "%TMPDIR%\spucopy.spu.elf" spucopy.spu.c || goto :error
+rem Linked under its bare name: the SPU linker records the output path in
+rem the program (.note.spu_name), which must not hold a local path
+%SPUGCC% -O3 -Wall -o spucopy.spu.elf spucopy.spu.c || goto :error
+move /y spucopy.spu.elf "%TMPDIR%\spucopy.spu.elf" >nul || goto :error
 
 rem The SPU image is loaded from this array, which must be 128 byte aligned
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^

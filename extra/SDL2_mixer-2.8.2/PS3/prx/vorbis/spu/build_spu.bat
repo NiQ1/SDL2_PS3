@@ -12,9 +12,12 @@ set TMPDIR=%TEMP%\sdl_ps3_spuvorbis
 if not exist "%TMPDIR%" mkdir "%TMPDIR%"
 
 rem libvorbis's sources are included whole; only what the decoder uses is kept
+rem Linked under its bare name: the SPU linker records the output path in
+rem the program (.note.spu_name), which must not hold a local path
 %SPUGCC% -O3 -w -mspurs-task -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--strip-debug -DHAVE_ALLOCA_H ^
   -I"%VORBIS%\include" -I"%VORBIS%\lib" -I"%OGG%\include" -I"%OGG%\src" ^
-  -o "%TMPDIR%\ps3vorbis.spu.elf" ps3vorbis.spu.c || goto :error
+  -o ps3vorbis.spu.elf ps3vorbis.spu.c || goto :error
+move /y ps3vorbis.spu.elf "%TMPDIR%\ps3vorbis.spu.elf" >nul || goto :error
 
 rem Without symbols, which nothing on the PS3 needs
 "%SCE_PS3_ROOT%\host-win32\spu\bin\spu-lv2-strip.exe" -s "%TMPDIR%\ps3vorbis.spu.elf" || goto :error

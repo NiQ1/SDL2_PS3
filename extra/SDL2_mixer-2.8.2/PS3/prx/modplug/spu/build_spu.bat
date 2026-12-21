@@ -11,7 +11,10 @@ set TMPDIR=%TEMP%\sdl_ps3_spumodplug
 if not exist "%TMPDIR%" mkdir "%TMPDIR%"
 
 set MODPLUG=..\..\..\..\..\..\external\libmodplug-0.8.9.0\src
-%SPUGXX% -O2 -Wall -mspurs-task -fno-exceptions -fno-rtti -I. -I%MODPLUG% -I%MODPLUG%\libmodplug -DWORDS_BIGENDIAN=1 -o "%TMPDIR%\ps3modplug.spu.elf" ps3modplug.spu.cpp -lm || goto :error
+rem Linked under its bare name: the SPU linker records the output path in
+rem the program (.note.spu_name), which must not hold a local path
+%SPUGXX% -O2 -Wall -mspurs-task -fno-exceptions -fno-rtti -I. -I%MODPLUG% -I%MODPLUG%\libmodplug -DWORDS_BIGENDIAN=1 -o ps3modplug.spu.elf ps3modplug.spu.cpp -lm || goto :error
+move /y ps3modplug.spu.elf "%TMPDIR%\ps3modplug.spu.elf" >nul || goto :error
 
 rem Without symbols, which nothing on the PS3 needs
 "%SCE_PS3_ROOT%\host-win32\spu\bin\spu-lv2-strip.exe" -s "%TMPDIR%\ps3modplug.spu.elf" || goto :error

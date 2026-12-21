@@ -9,7 +9,10 @@ set OUT=..\SDL_spuaudio_ps3_compiled.h
 set TMPDIR=%TEMP%\sdl_ps3_spuaudio
 if not exist "%TMPDIR%" mkdir "%TMPDIR%"
 
-%SPUGCC% -O3 -Wall -mspurs-task -o "%TMPDIR%\spuaudio.spu.elf" SDL_ps3_spuaudio.spu.c || goto :error
+rem Linked under its bare name: the SPU linker records the output path in
+rem the program (.note.spu_name), which must not hold a local path
+%SPUGCC% -O3 -Wall -mspurs-task -o spuaudio.spu.elf SDL_ps3_spuaudio.spu.c || goto :error
+move /y spuaudio.spu.elf "%TMPDIR%\spuaudio.spu.elf" >nul || goto :error
 
 rem Without symbols, which nothing on the PS3 needs
 "%SCE_PS3_ROOT%\host-win32\spu\bin\spu-lv2-strip.exe" -s "%TMPDIR%\spuaudio.spu.elf" || goto :error

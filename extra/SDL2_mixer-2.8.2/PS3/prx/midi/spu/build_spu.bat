@@ -11,7 +11,10 @@ set TMPDIR=%TEMP%\sdl_ps3_spumidi
 if not exist "%TMPDIR%" mkdir "%TMPDIR%"
 
 set TIMIDITY=..\..\..\..\src\codecs\timidity
-%SPUGCC% -O3 -Wall -mspurs-task -I. -I%TIMIDITY% -o "%TMPDIR%\ps3midi.spu.elf" ps3midi.spu.c %TIMIDITY%\mix.c %TIMIDITY%\tables.c %TIMIDITY%\output.c -lm || goto :error
+rem Linked under its bare name: the SPU linker records the output path in
+rem the program (.note.spu_name), which must not hold a local path
+%SPUGCC% -O3 -Wall -mspurs-task -I. -I%TIMIDITY% -o ps3midi.spu.elf ps3midi.spu.c %TIMIDITY%\mix.c %TIMIDITY%\tables.c %TIMIDITY%\output.c -lm || goto :error
+move /y ps3midi.spu.elf "%TMPDIR%\ps3midi.spu.elf" >nul || goto :error
 
 rem Without symbols, which nothing on the PS3 needs
 "%SCE_PS3_ROOT%\host-win32\spu\bin\spu-lv2-strip.exe" -s "%TMPDIR%\ps3midi.spu.elf" || goto :error

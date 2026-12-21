@@ -92,7 +92,10 @@ if exist "%TMPDIR%\obj" rmdir /s /q "%TMPDIR%\obj"
 mkdir "%TMPDIR%\obj"
 for %%f in (%HOT%) do %SPUGCC% %CFLAGS% -c %%f -o "%TMPDIR%\obj\hot_%%~nf.o" || goto :error
 for %%f in (%SRC%) do %SPUGCC% %CFLAGS% -fno-inline -c %%f -o "%TMPDIR%\obj\%%~nf.o" || goto :error
-%SPUGCC% -mspurs-task -Wl,--gc-sections -Wl,--strip-debug -o "%TMPDIR%\ps3opus.spu.elf" "%TMPDIR%\obj\*.o" -lm || goto :error
+rem Linked under its bare name: the SPU linker records the output path in
+rem the program (.note.spu_name), which must not hold a local path
+%SPUGCC% -mspurs-task -Wl,--gc-sections -Wl,--strip-debug -o ps3opus.spu.elf "%TMPDIR%\obj\*.o" -lm || goto :error
+move /y ps3opus.spu.elf "%TMPDIR%\ps3opus.spu.elf" >nul || goto :error
 
 rem Without symbols, which nothing on the PS3 needs
 "%SCE_PS3_ROOT%\host-win32\spu\bin\spu-lv2-strip.exe" -s "%TMPDIR%\ps3opus.spu.elf" || goto :error

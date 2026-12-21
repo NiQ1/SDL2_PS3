@@ -9,7 +9,10 @@ set OUT=..\ps3flac_spu_compiled.h
 set TMPDIR=%TEMP%\sdl_ps3_spuflac
 if not exist "%TMPDIR%" mkdir "%TMPDIR%"
 
-%SPUGCC% -O3 -Wall -mspurs-task -o "%TMPDIR%\ps3flac.spu.elf" ps3flac.spu.c || goto :error
+rem Linked under its bare name: the SPU linker records the output path in
+rem the program (.note.spu_name), which must not hold a local path
+%SPUGCC% -O3 -Wall -mspurs-task -o ps3flac.spu.elf ps3flac.spu.c || goto :error
+move /y ps3flac.spu.elf "%TMPDIR%\ps3flac.spu.elf" >nul || goto :error
 
 rem Without symbols, which nothing on the PS3 needs
 "%SCE_PS3_ROOT%\host-win32\spu\bin\spu-lv2-strip.exe" -s "%TMPDIR%\ps3flac.spu.elf" || goto :error
