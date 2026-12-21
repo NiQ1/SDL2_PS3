@@ -1,3 +1,14 @@
+About this fork (SDL2_PS3):
+
+The policy below is upstream SDL's (libsdl-org), kept here as it came. It
+applies only to contributions to the upstream SDL projects. It does not
+apply to this fork: work done here, including code written with AI, is
+not contributed back upstream, and AI may be used to write code for it.
+Anything taken from this fork to propose upstream must follow upstream's
+policy below.
+
+--- Upstream SDL's policy ---
+
 AI must not be used to generate code for contributions to this project.
 
 "AI" in this case means a Large Language Model ("LLM"), such as ChatGPT,
