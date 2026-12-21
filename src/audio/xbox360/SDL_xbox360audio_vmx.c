@@ -22,7 +22,7 @@
 
 #if defined(SDL_AUDIO_DRIVER_XBOX360) && defined(SDL_AUDIO_PLATFORM_ACCELERATION)
 
-/* Mixing, resampling and float to 16-bit conversion with VMX, on the
+/* Mixing, resampling and 16-bit to and from float conversion with VMX, on the
    calling thread. They give the same results as SDL's own code (mixing
    exactly; resampling to within float rounding, as the taps are added up
    in another order), four or eight samples at a time.
@@ -415,9 +415,59 @@ static void SDLCALL XBOX360AUDIO_Convert_F32_to_S16(SDL_AudioCVT *cvt, SDL_Audio
     }
 }
 
+/* One sample as SDL_Convert_S16_to_F32_Scalar() does it: a float in
+   [256, 258) made from the bits, less 257 */
+static SDL_INLINE float XBOX360AUDIO_SampleS16ToF32(Sint16 sample)
+{
+    union
+    {
+        Uint32 u;
+        float f;
+    } x;
+
+    x.u = (Uint16)sample ^ 0x43808000u;
+    return x.f - 257.0f;
+}
+
+/* AUDIO_S16SYS to AUDIO_F32SYS in place, as SDL_Convert_S16_to_F32_Scalar():
+   sample / 32768, which is exact in a float. The floats take twice the
+   room, so it goes from the end backwards, and each block's samples are
+   read before anything is written over them. */
+static void SDLCALL XBOX360AUDIO_Convert_S16_to_F32(SDL_AudioCVT *cvt, SDL_AudioFormat format)
+{
+    const int count = cvt->len_cvt / (int)sizeof(Sint16);
+    const Sint16 *src = (const Sint16 *)cvt->buf;
+    float *dst = (float *)cvt->buf;
+    int i = count - 1;
+
+    if (XBOX360AUDIO_Enabled()) {
+        for (; i >= 0 && ((i + 1) & 7); --i) {
+            dst[i] = XBOX360AUDIO_SampleS16ToF32(src[i]);
+        }
+        for (i -= 7; i >= 0; i -= 8) {
+            const __vector4 s = __loadunalignedvector(src + i);
+            const __vector4 hi = __vcfsx(__vupkhsh(s), 15);
+            const __vector4 lo = __vcfsx(__vupklsh(s), 15);
+
+            __storeunalignedvector(lo, dst + i + 4);
+            __storeunalignedvector(hi, dst + i);
+        }
+    } else {
+        for (; i >= 0; --i) {
+            dst[i] = XBOX360AUDIO_SampleS16ToF32(src[i]);
+        }
+    }
+
+    cvt->len_cvt *= 2;
+    if (cvt->filters[++cvt->filter_index]) {
+        cvt->filters[cvt->filter_index](cvt, AUDIO_F32SYS);
+    }
+}
+
 void SDL_PlatformChooseAudioConverters(void)
 {
     SDL_Convert_F32_to_S16 = XBOX360AUDIO_Convert_F32_to_S16;
+    SDL_Convert_S16_to_F32 = XBOX360AUDIO_Convert_S16_to_F32;
 }
 
 #endif /* SDL_AUDIO_DRIVER_XBOX360 && SDL_AUDIO_PLATFORM_ACCELERATION */

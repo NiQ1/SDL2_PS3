@@ -173,10 +173,10 @@ Implementation notes:
 - Audio: XAudio2, 16-bit or float PCM at any rate (XAudio2 resamples to
   the console's 48 kHz). SDL_MixAudioFormat() (16-bit and float, as
   SDL_mixer mixes its channels), SDL's resampler (audio streams and
-  SDL_ConvertAudio(), up to 8 channels) and float to 16-bit conversion use
-  VMX: mixing 8 channels costs about 2 ms of CPU per second of audio
-  instead of 18, and resampling 44.1 kHz stereo to 48 kHz 4 ms instead of
-  18. Rates whose ratio needs more than 1024 phases (such as 44056 to 48000
+  SDL_ConvertAudio(), up to 8 channels) and 16-bit to and from float
+  conversion use VMX: mixing 8 channels costs about 2 ms of CPU per second
+  of audio instead of 14, and converting 44.1 kHz 16-bit stereo to 48 kHz
+  2 ms instead of 19. Rates whose ratio needs more than 1024 phases (such as 44056 to 48000
   Hz) or more than 64 input frames per output frame are left to SDL's own
   code, as is resampling on a thread while another resamples.
   SDL_HINT_XBOX360_AUDIO_VMX set to 0 turns it off, to compare the two.
