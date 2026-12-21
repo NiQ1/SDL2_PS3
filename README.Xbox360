@@ -195,6 +195,9 @@ Implementation notes:
   Without it, there are no capture devices. It's one default capture
   device, which fails to open without a headset; if the headset is
   unplugged, the device is lost and has to be opened again.
+- SDL_snprintf() and SDL_Log() use SDL's own formatting, as the XDK's
+  vsnprintf() isn't C99's. It now prints %e, %E, %g and %G too (correctly
+  rounded), which it didn't before on any platform that uses it.
 - SDL_LoadObject() loads Xbox 360 DLLs built with
   src/loadso/xbox360/SDL_x360dll_module.c and SDL_x360dll.def (see
   SDL_x360dll.h). The system finds a DLL's exports only by number, so such a

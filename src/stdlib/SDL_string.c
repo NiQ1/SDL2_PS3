@@ -1731,6 +1731,276 @@ static size_t SDL_PrintFloat(char *text, size_t maxlen, SDL_FormatInfo *info, do
     return length;
 }
 
+/* The first ndigits significant digits of arg (positive and finite),
+   correctly rounded (halfway cases to even), into digits; returns the
+   exponent of the first, as in d.ddde+X. A double is m * 2^e: for e >= 0
+   that's an integer, and for e < 0 it's m * 5^-e / 10^-e, so the digits are
+   exact from a big integer. */
+#define SDL_FLOAT_BIG_WORDS 84     /* 2^53 * 5^1074 < 2^2688 */
+#define SDL_FLOAT_BIG_DECIMALS 810 /* its decimal digits, in 9s */
+
+static void SDL_FloatBigMultiply(Uint32 *big, int *words, Uint32 factor)
+{
+    Uint64 carry = 0;
+    int i;
+
+    for (i = 0; i < *words; ++i) {
+        const Uint64 product = (Uint64)big[i] * factor + carry;
+        big[i] = (Uint32)product;
+        carry = product >> 32;
+    }
+    if (carry) {
+        big[(*words)++] = (Uint32)carry;
+    }
+}
+
+static int SDL_FloatDigits(double arg, int ndigits, char *digits)
+{
+    Uint32 big[SDL_FLOAT_BIG_WORDS];
+    char decimals[SDL_FLOAT_BIG_DECIMALS];
+    union
+    {
+        double d;
+        Uint64 u;
+    } bits;
+    Uint64 mantissa;
+    int words = 0, binary_exponent, point, first, count, i;
+    SDL_bool round_up;
+
+    bits.d = arg;
+    mantissa = bits.u & ((((Uint64)1) << 52) - 1);
+    binary_exponent = (int)((bits.u >> 52) & 0x7FF);
+    if (binary_exponent == 0) {
+        binary_exponent = -1074; /* denormal */
+    } else {
+        mantissa |= ((Uint64)1) << 52;
+        binary_exponent -= 1075;
+    }
+    if (mantissa == 0) {
+        SDL_memset(digits, '0', ndigits);
+        return 0;
+    }
+
+    /* The big integer, and how many of its decimal digits follow the point */
+    big[words++] = (Uint32)mantissa;
+    if (mantissa >> 32) {
+        big[words++] = (Uint32)(mantissa >> 32);
+    }
+    point = 0;
+    for (i = binary_exponent; i > 0; i -= SDL_min(i, 31)) {
+        SDL_FloatBigMultiply(big, &words, ((Uint32)1) << SDL_min(i, 31));
+    }
+    for (i = -binary_exponent; i > 0; i -= SDL_min(i, 13)) {
+        Uint32 factor = 1;
+        int j;
+        for (j = 0; j < SDL_min(i, 13); ++j) {
+            factor *= 5;
+        }
+        SDL_FloatBigMultiply(big, &words, factor);
+        point += SDL_min(i, 13);
+    }
+
+    /* Its decimal digits, nine at a time from the lowest */
+    first = SDL_FLOAT_BIG_DECIMALS;
+    while (words > 0) {
+        Uint64 remainder = 0;
+        for (i = words - 1; i >= 0; --i) {
+            const Uint64 value = (remainder << 32) | big[i];
+            big[i] = (Uint32)(value / 1000000000);
+            remainder = value % 1000000000;
+        }
+        while (words > 0 && big[words - 1] == 0) {
+            --words;
+        }
+        for (i = 0; i < 9; ++i) {
+            decimals[--first] = (char)('0' + remainder % 10);
+            remainder /= 10;
+        }
+    }
+    while (decimals[first] == '0') {
+        ++first;
+    }
+    count = SDL_FLOAT_BIG_DECIMALS - first;
+
+    /* Rounded to ndigits */
+    for (i = 0; i < ndigits; ++i) {
+        digits[i] = (i < count) ? decimals[first + i] : '0';
+    }
+    round_up = SDL_FALSE;
+    if (ndigits < count) {
+        const char next = decimals[first + ndigits];
+        if (next > '5') {
+            round_up = SDL_TRUE;
+        } else if (next == '5') {
+            for (i = first + ndigits + 1; i < SDL_FLOAT_BIG_DECIMALS; ++i) {
+                if (decimals[i] != '0') {
+                    break;
+                }
+            }
+            round_up = (i < SDL_FLOAT_BIG_DECIMALS || ((digits[ndigits - 1] - '0') & 1)) ? SDL_TRUE : SDL_FALSE;
+        }
+    }
+    if (round_up) {
+        for (i = ndigits - 1; i >= 0 && digits[i] == '9'; --i) {
+            digits[i] = '0';
+        }
+        if (i >= 0) {
+            ++digits[i];
+        } else {
+            /* 99.9 became 100 */
+            digits[0] = '1';
+            ++count;
+        }
+    }
+    return count - point - 1;
+}
+
+/* %e, %E, %g and %G */
+#define SDL_FLOAT_MAX_DIGITS 64
+
+static size_t SDL_PrintFloatExp(char *text, size_t maxlen, SDL_FormatInfo *info, double arg, char type)
+{
+    const SDL_bool upper = (type == 'E' || type == 'G') ? SDL_TRUE : SDL_FALSE;
+    const SDL_bool general = (type == 'g' || type == 'G') ? SDL_TRUE : SDL_FALSE;
+    char digits[SDL_FLOAT_MAX_DIGITS];
+    char num[SDL_FLOAT_MAX_DIGITS + 16];
+    size_t n = 0, length = 0, numlen, width = 0, i;
+    const char *body;
+    int precision = info->precision;
+    int exponent, ndigits, exponent_abs, d;
+    SDL_bool use_exp = SDL_TRUE, has_point = SDL_FALSE, pad_zeroes = info->pad_zeroes;
+    union
+    {
+        double d;
+        Uint64 u;
+    } bits;
+
+    /* The sign, infinity and NaN from the bits, whatever the compiler does
+       with floating point comparisons */
+    bits.d = arg;
+    if (bits.u >> 63) { /* including -0 */
+        num[n++] = '-';
+        bits.u &= ~(((Uint64)1) << 63);
+        arg = bits.d;
+    } else if (info->force_sign) {
+        num[n++] = '+';
+    }
+    body = &num[n];
+
+    if (((bits.u >> 52) & 0x7FF) == 0x7FF) {
+        const SDL_bool nan = (bits.u & ((((Uint64)1) << 52) - 1)) ? SDL_TRUE : SDL_FALSE;
+        pad_zeroes = SDL_FALSE; /* infinity and NaN are padded with spaces */
+        SDL_strlcpy(&num[n], nan ? (upper ? "NAN" : "nan") : (upper ? "INF" : "inf"), sizeof(num) - n);
+        n += 3;
+    } else {
+        if (precision < 0) {
+            precision = 6;
+        }
+        if (general) {
+            ndigits = (precision == 0) ? 1 : precision;
+        } else {
+            ndigits = precision + 1;
+        }
+        ndigits = SDL_min(ndigits, SDL_FLOAT_MAX_DIGITS);
+        exponent = SDL_FloatDigits(arg, ndigits, digits);
+
+        if (general && exponent >= -4 && exponent < ndigits) {
+            use_exp = SDL_FALSE;
+        }
+        if (use_exp) {
+            /* d.ddd */
+            num[n++] = digits[0];
+            if (ndigits > 1 || info->force_type) {
+                num[n++] = '.';
+            }
+            for (d = 1; d < ndigits; ++d) {
+                num[n++] = digits[d];
+            }
+        } else if (exponent >= 0) {
+            /* ddd.ddd */
+            for (d = 0; d <= exponent; ++d) {
+                num[n++] = digits[d];
+            }
+            if (exponent + 1 < ndigits || info->force_type) {
+                num[n++] = '.';
+            }
+            for (; d < ndigits; ++d) {
+                num[n++] = digits[d];
+            }
+        } else {
+            /* 0.000ddd */
+            num[n++] = '0';
+            num[n++] = '.';
+            for (d = -1; d > exponent; --d) {
+                num[n++] = '0';
+            }
+            for (d = 0; d < ndigits; ++d) {
+                num[n++] = digits[d];
+            }
+        }
+        /* %g drops trailing zeroes, and the point if nothing follows it */
+        for (i = 0; i < n; ++i) {
+            if (num[i] == '.') {
+                has_point = SDL_TRUE;
+            }
+        }
+        if (general && !info->force_type && has_point) {
+            while (num[n - 1] == '0') {
+                --n;
+            }
+            if (num[n - 1] == '.') {
+                --n;
+            }
+        }
+        if (use_exp) {
+            exponent_abs = (exponent < 0) ? -exponent : exponent;
+            num[n++] = upper ? 'E' : 'e';
+            num[n++] = (exponent < 0) ? '-' : '+';
+            if (exponent_abs >= 100) {
+                num[n++] = (char)('0' + exponent_abs / 100);
+            }
+            num[n++] = (char)('0' + (exponent_abs / 10) % 10);
+            num[n++] = (char)('0' + exponent_abs % 10);
+        }
+    }
+    num[n] = '\0';
+
+    /* Padded to the width: zeroes go after the sign */
+    numlen = n;
+    if (info->width > 0 && (size_t)info->width > numlen) {
+        width = (size_t)info->width - numlen;
+    }
+    i = 0;
+    if (!info->left_justify && pad_zeroes && body != num) {
+        if (length < maxlen) {
+            text[length] = num[0];
+        }
+        ++length;
+        i = 1;
+    }
+    if (!info->left_justify) {
+        for (; width > 0; --width) {
+            if (length < maxlen) {
+                text[length] = pad_zeroes ? '0' : ' ';
+            }
+            ++length;
+        }
+    }
+    for (; i < numlen; ++i) {
+        if (length < maxlen) {
+            text[length] = num[i];
+        }
+        ++length;
+    }
+    for (; width > 0; --width) {
+        if (length < maxlen) {
+            text[length] = ' ';
+        }
+        ++length;
+    }
+    return length;
+}
+
 static size_t SDL_PrintPointer(char *text, size_t maxlen, SDL_FormatInfo *info, const void *value)
 {
     char num[130];
@@ -1925,6 +2195,13 @@ int SDL_vsnprintf(SDL_OUT_Z_CAP(maxlen) char *text, size_t maxlen, const char *f
                     break;
                 case 'f':
                     length += SDL_PrintFloat(TEXT_AND_LEN_ARGS, &info, va_arg(ap, double));
+                    done = SDL_TRUE;
+                    break;
+                case 'e':
+                case 'E':
+                case 'g':
+                case 'G':
+                    length += SDL_PrintFloatExp(TEXT_AND_LEN_ARGS, &info, va_arg(ap, double), *fmt);
                     done = SDL_TRUE;
                     break;
                 case 'S':
