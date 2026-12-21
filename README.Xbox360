@@ -25,7 +25,9 @@ time, a storage device picked. Xbox360/testsystemui checks message boxes,
 the on-screen keyboard and rumble through the haptic API, and
 Xbox360/testmic (PS3/testmic/testmic.c) the headset microphone.
 Xbox360/testinput (PS3/testinput/testinput.c) logs keyboard and text
-events.
+events. Xbox360/testnet (PS3/testnet/testnet.c) checks SDL_net against
+PS3/testnet/netpartner.py on a PC; the console doesn't pass arguments, so
+it reads them from testnet.txt next to it ("<PC address> <port> [host]").
 
 
 Linking an application:
@@ -208,7 +210,9 @@ Implementation notes:
 - Haptic: each connected controller is a haptic device with the left/right
   effect (and so SDL_HapticRumblePlay()), driving its two motors.
 - SDL_net uses XNet. It bypasses Xbox Live security, which only works on
-  development kits.
+  development kits, and SDLNet_ResolveIP() returns the address as
+  text, as there's no reverse lookup. On the development kit's 100 Mbit
+  link, TCP runs at about 11 MB/s each way.
 - SDL_image supports the same formats as on the PS3 (see README.PS3);
   SDL_mixer uses the same decoders and looks for the Timidity patches in
   game:\timidity\timidity.cfg (TIMIDITY_CFG or Mix_SetTimidityCfg()

@@ -1,7 +1,11 @@
 /*
-  testnet: checks SDL_net on the PS3 against a partner on a PC.
+  testnet: checks SDL_net on the PS3 and the Xbox 360 against a partner on
+  a PC.
 
   Usage: testnet.self <PC address> <port> [host name to look up]
+
+  Without arguments (the Xbox 360 doesn't pass them), it reads them from
+  testnet.txt next to the program, on one line.
 
   The PC runs an echo server for TCP on <port> and for UDP on <port>+2, and
   connects to the PS3's TCP server on <port>+1 when the log says it listens.
@@ -57,6 +61,13 @@ static const char *AddressString(const IPaddress *address)
 static Uint8 Pattern(Uint32 i)
 {
     return (Uint8)((i * 7) ^ (i >> 9));
+}
+
+static void LogRate(const char *what, Uint64 elapsed)
+{
+    const double seconds = (double)elapsed / SDL_GetPerformanceFrequency();
+    SDL_Log("NET   %s 1 MB in %.0f ms, %.1f MB/s", what, seconds * 1000.0,
+            (SERVER_SIZE / 1048576.0) / seconds);
 }
 
 /* Receive exactly len bytes */
@@ -140,9 +151,10 @@ static void TestTCPServer(Uint16 port)
     TCPsocket server, client = NULL;
     SDLNet_SocketSet set;
     Uint8 *buf;
-    int ready;
+    int ready, sent;
     SDL_bool same = SDL_TRUE;
     Uint32 i;
+    Uint64 start;
 
     SDLNet_ResolveHost(&any, NULL, port);
     server = SDLNet_TCP_Open(&any);
@@ -169,16 +181,21 @@ static void TestTCPServer(Uint16 port)
 
         /* The PC sends SERVER_SIZE bytes of the pattern, then reads them back */
         buf = (Uint8 *)SDL_malloc(SERVER_SIZE);
+        start = SDL_GetPerformanceCounter();
         if (!ReceiveAll(client, buf, SERVER_SIZE)) {
             same = SDL_FALSE;
         }
+        LogRate("received", SDL_GetPerformanceCounter() - start);
         for (i = 0; same && i < SERVER_SIZE; ++i) {
             if (buf[i] != Pattern(i)) {
                 same = SDL_FALSE;
             }
         }
         Check(same, "TCP receive 1 MB from the PC");
-        Check(SDLNet_TCP_Send(client, buf, SERVER_SIZE) == SERVER_SIZE, "TCP send 1 MB to the PC");
+        start = SDL_GetPerformanceCounter();
+        sent = SDLNet_TCP_Send(client, buf, SERVER_SIZE);
+        LogRate("sent", SDL_GetPerformanceCounter() - start);
+        Check(sent == SERVER_SIZE, "TCP send 1 MB to the PC");
         SDL_free(buf);
 
         /* The PC closes the connection: a read returns 0 */
@@ -263,12 +280,56 @@ static void TestSocketReuse(void)
     Check(i == 500, "open and close 500 sockets");
 }
 
+/* The arguments from testnet.txt next to the program, separated by spaces */
+static int ReadArguments(char *argv[], int max)
+{
+    static char line[256];
+    char *base = SDL_GetBasePath();
+    char *path = NULL;
+    SDL_RWops *file;
+    size_t len = 0;
+    int argc = 1;
+    char *p;
+
+    if (base) {
+        SDL_asprintf(&path, "%stestnet.txt", base);
+        SDL_free(base);
+    }
+    file = path ? SDL_RWFromFile(path, "rb") : NULL;
+    SDL_free(path);
+    if (file) {
+        len = SDL_RWread(file, line, 1, sizeof(line) - 1);
+        SDL_RWclose(file);
+    }
+    line[len] = '\0';
+    for (p = line; *p && argc < max;) {
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+            *p++ = '\0';
+        }
+        if (*p) {
+            argv[argc++] = p;
+            while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
+                ++p;
+            }
+            if (*p) {
+                *p++ = '\0';
+            }
+        }
+    }
+    return argc;
+}
+
 int main(int argc, char *argv[])
 {
     IPaddress pc, addresses[8];
     Uint16 port;
     int count, i;
+    char *file_argv[5] = { "testnet", NULL, NULL, NULL, NULL };
 
+    if (argc < 2) {
+        argc = ReadArguments(file_argv, 4);
+        argv = file_argv;
+    }
     if (argc < 3) {
         SDL_Log("NET usage: testnet <PC address> <port> [host name]");
         return 1;
