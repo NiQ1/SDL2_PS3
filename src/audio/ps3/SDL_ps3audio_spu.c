@@ -22,9 +22,9 @@
 
 #if defined(SDL_AUDIO_DRIVER_PS3) && defined(SDL_AUDIO_PLATFORM_ACCELERATION)
 
-/* Mixing, resampling and float to 16-bit conversion on an SPU (see
-   spu/SDL_ps3_spuaudio.spu.c); the conversion is done with VMX on the PPU
-   when the SPU can't do it.
+/* Mixing, resampling and 16-bit to and from float conversion on an SPU
+   (see spu/SDL_ps3_spuaudio.spu.c); conversion is done with VMX on the PPU
+   when the SPU can't do it, or the buffer is too short to be worth it.
 
    A SPURS task in SDL's SPURS instance (see SDL_PS3AcquireSPURS()) does the
    jobs, started the first time it's needed, so the SPU is shared with any
@@ -70,6 +70,7 @@
 #define PS3AUDIO_JOB_RESAMPLE 2
 #define PS3AUDIO_JOB_QUIT     3
 #define PS3AUDIO_JOB_CONVERT  4
+#define PS3AUDIO_JOB_CONVERT_S16 5
 
 /* Must match the SPU program */
 typedef struct
@@ -381,9 +382,35 @@ static void SDLCALL PS3AUDIO_Convert_F32_to_S16(SDL_AudioCVT *cvt, SDL_AudioForm
     }
 }
 
+/* AUDIO_S16SYS to AUDIO_F32SYS in place, as SDL_Convert_S16_to_F32_Scalar().
+   The SPU takes buffers that start on a 16 byte boundary. */
+static void SDLCALL PS3AUDIO_Convert_S16_to_F32(SDL_AudioCVT *cvt, SDL_AudioFormat format)
+{
+    const int count = cvt->len_cvt / (int)sizeof(Sint16);
+    SDL_bool converted = SDL_FALSE;
+
+    if (count >= PS3AUDIO_SPU_MIN_CONVERT && !((uintptr_t)cvt->buf & 15) &&
+        PS3_SPUCanAccess(cvt->buf, (size_t)count * sizeof(float)) && PS3AUDIO_LockSPU()) {
+        spu_job->job = PS3AUDIO_JOB_CONVERT_S16;
+        spu_job->src = (Uint64)(uintptr_t)cvt->buf;
+        spu_job->dst = (Uint64)(uintptr_t)cvt->buf;
+        spu_job->len = (Uint32)count;
+        converted = PS3AUDIO_RunSPUJob(SDL_TRUE);
+    }
+    if (!converted) {
+        PS3_ConvertS16ToF32((float *)cvt->buf, (const int16_t *)cvt->buf, count);
+    }
+
+    cvt->len_cvt *= 2;
+    if (cvt->filters[++cvt->filter_index]) {
+        cvt->filters[cvt->filter_index](cvt, AUDIO_F32SYS);
+    }
+}
+
 void SDL_PlatformChooseAudioConverters(void)
 {
     SDL_Convert_F32_to_S16 = PS3AUDIO_Convert_F32_to_S16;
+    SDL_Convert_S16_to_F32 = PS3AUDIO_Convert_S16_to_F32;
 }
 
 void PS3AUDIO_QuitSPU(void)

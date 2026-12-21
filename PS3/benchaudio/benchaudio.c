@@ -227,14 +227,16 @@ static void RunMix(const char *name, SDL_AudioFormat format, int src_offset, int
 }
 
 /* SDL_ConvertAudio() resamples a whole buffer at once, here offset bytes
-   into a block of memory */
+   into a block of memory. Without resampling, each float must also be
+   exactly its sample / 32768. */
 static void RunCVT(const char *name, int channels, int freq, int out_freq, int offset)
 {
     const int frames = freq * 2;
     Uint8 *blocks[2];
     float *results[2];
+    Sint16 *samples = NULL;
     double ms[2];
-    int len = 0, run;
+    int len = 0, run, i, wrong = 0;
 
     for (run = 0; run < 2; ++run) {
         SDL_AudioCVT cvt;
@@ -245,6 +247,10 @@ static void RunCVT(const char *name, int channels, int freq, int out_freq, int o
         blocks[run] = (Uint8 *)SDL_malloc((size_t)cvt.len * cvt.len_mult + 16);
         cvt.buf = blocks[run] + offset;
         FillSound(cvt.buf, frames, AUDIO_S16SYS, channels);
+        if (run == 0 && freq == out_freq) {
+            samples = (Sint16 *)SDL_malloc((size_t)frames * channels * sizeof(Sint16));
+            SDL_memcpy(samples, cvt.buf, (size_t)frames * channels * sizeof(Sint16));
+        }
         SetSPU(run == 1);
         start = SDL_GetPerformanceCounter();
         SDL_ConvertAudio(&cvt);
@@ -253,6 +259,18 @@ static void RunCVT(const char *name, int channels, int freq, int out_freq, int o
         len = cvt.len_cvt;
     }
     Report("cvt", name, ms[0], ms[1], MaxDiff(results[0], results[1], len / 4), 1e-5f);
+    if (samples) {
+        for (run = 0; run < 2; ++run) {
+            for (i = 0; i < frames * channels; ++i) {
+                wrong += (results[run][i] != (float)samples[i] / 32768.0f);
+            }
+        }
+        if (len != frames * channels * (int)sizeof(float) || wrong) {
+            SDL_Log("AUDIO cvt     %s: WRONG, %d floats aren't sample / 32768, %d bytes", name, wrong, len);
+            ++failures;
+        }
+        SDL_free(samples);
+    }
     SDL_free(blocks[0]);
     SDL_free(blocks[1]);
 }
@@ -491,6 +509,9 @@ int main(int argc, char *argv[])
     RunCVT("S16 22050 Hz 4 channels, 4 bytes in", 4, 22050, 48000, 4);
     RunCVT("S16 44100 Hz 7.1, 8 bytes in", 8, 44100, 48000, 8);
     RunCVT("S16 32000 Hz 5.1, 12 bytes in", 6, 32000, 48000, 12);
+    RunCVT("S16 48000 Hz stereo, format only", 2, 48000, 48000, 0);
+    RunCVT("S16 48000 Hz stereo, format only, 4 in", 2, 48000, 48000, 4);
+    RunCVT("S16 44101 Hz mono, format only", 1, 44101, 44101, 0);
 
     RunMix("8 channels S16MSB (SDL_mixer default)", AUDIO_S16MSB, 0, 0, SDL_MIX_MAXVOLUME * 3 / 4, MIX_BLOCK);
     RunMix("8 channels S16MSB full volume", AUDIO_S16MSB, 0, 0, SDL_MIX_MAXVOLUME, MIX_BLOCK);

@@ -98,7 +98,10 @@ Implementation notes:
   NV21, YUY2, UYVY) are converted to RGB by the RSX while drawing. Large
   texture updates are copied with SPUs (see "SPU usage" below).
 - Audio: libaudio, 48 kHz stereo float. SDL converts other formats; mixing
-  and resampling are done on an SPU (see "SPU usage" below).
+  and resampling are done on an SPU (see "SPU usage" below), and 16-bit to
+  and from float conversion with VMX, or on the SPU for buffers of 8192
+  samples or more (16 byte aligned ones, for 16-bit to float). Float audio
+  buffers must be 4 byte aligned: the PPU faults on floats that aren't.
 - Audio capture (optional): libmic, from the microphone chosen in the
   system's audio device settings (a USB or Bluetooth headset, or the
   PlayStation Eye), with the system's echo cancellation and noise reduction.

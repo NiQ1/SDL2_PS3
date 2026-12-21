@@ -33,7 +33,9 @@
    - Mixing does what SDL_MixAudioFormat() does for AUDIO_S16MSB (with the
      same results) and AUDIO_F32MSB.
    - Converting does what SDL_Convert_F32_to_S16_Scalar() does (with the
-     same results for samples from -384 to 384), in place.
+     same results for samples from -384 to 384), in place, or what
+     SDL_Convert_S16_to_F32_Scalar() does (with the same results), in place
+     in a buffer that starts on a 16 byte boundary.
    - Resampling does what SDL_ResampleAudio() does, with the same filter.
      Its ten coefficients for an output frame only depend on where the frame
      falls between two input frames, which repeats every outrate / gcd(inrate,
@@ -64,6 +66,7 @@
 #define JOB_RESAMPLE 2
 #define JOB_QUIT     3
 #define JOB_CONVERT  4
+#define JOB_CONVERT_S16 5
 
 #define MAX_CHANNELS 8
 #define TAPS         10 /* input frames s-4 to s+5 for an output frame after frame s */
@@ -75,6 +78,7 @@
 #define RAW_BEFORE    (4 * MAX_CHANNELS * 4 + 16) /* room in raw[] for the left padding */
 #define OUT_BYTES     8192 /* output bytes per piece */
 #define CONVERT_PIECE 4096 /* samples converted at a time: 16 KB in raw, 8 KB in out */
+#define CONVERT_S16_PIECE 2048 /* 16-bit samples converted at a time: 4 KB in raw, 8 KB in out */
 #define DMA_MAX       16384
 
 /* Must match SDL_ps3audio_spu.c */
@@ -340,6 +344,40 @@ static void Convert(void)
         }
         PutExact(out, dst_ea, count * 2, 0);
         Wait(0);
+    }
+}
+
+/* 16-bit samples to floats: sample / 32768, which is exact. The buffer
+   starts on a 16 byte boundary, so the pieces, at multiples of
+   CONVERT_S16_PIECE samples, do too, on both sides. */
+static void ConvertS16(void)
+{
+    /* Four samples, each in the low half of a word, to be sign extended */
+    const vec_uchar16 first = { 0x80, 0x80, 0, 1, 0x80, 0x80, 2, 3, 0x80, 0x80, 4, 5, 0x80, 0x80, 6, 7 };
+    const vec_uchar16 second = { 0x80, 0x80, 8, 9, 0x80, 0x80, 10, 11, 0x80, 0x80, 12, 13, 0x80, 0x80, 14, 15 };
+    uint32_t end = job.len;
+
+    /* In place, the floats take twice the room, so the pieces go from the
+       last to the first: each is read before anything is written over it,
+       and what's written is never read again */
+    while (end > 0) {
+        const uint32_t start = (end - 1) & ~(uint32_t)(CONVERT_S16_PIECE - 1);
+        const uint32_t count = end - start;
+        const uint32_t blocks = (count + 7) / 8;
+        const vec_short8 *s = (const vec_short8 *)raw;
+        vec_float4 *f = (vec_float4 *)out;
+        uint32_t i;
+
+        GetAround(raw, job.src + (uint64_t)start * 2, count * 2, 0);
+        Wait(0);
+        for (i = 0; i < blocks; ++i) {
+            /* Samples after the data are converted too, but never written */
+            f[2 * i] = spu_convtf(spu_extend((vec_short8)spu_shuffle(s[i], s[i], first)), 15);
+            f[2 * i + 1] = spu_convtf(spu_extend((vec_short8)spu_shuffle(s[i], s[i], second)), 15);
+        }
+        PutExact(out, job.dst + (uint64_t)start * 4, count * 4, 0);
+        Wait(0);
+        end = start;
     }
 }
 
@@ -644,6 +682,8 @@ int cellSpursTaskMain(qword argTask, uint64_t argTaskset)
             Resample();
         } else if (job.job == JOB_CONVERT) {
             Convert();
+        } else if (job.job == JOB_CONVERT_S16) {
+            ConvertS16();
         }
         done.done = job.number;
         mfc_put(&done, done_ea, sizeof(done), 0, 0, 0);
