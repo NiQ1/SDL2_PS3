@@ -2213,6 +2213,24 @@ extern "C" {
 #define SDL_HINT_PS3_MESSAGEBOX_TRANSPARENT    "SDL_PS3_MESSAGEBOX_TRANSPARENT"
 
 /**
+ * A variable controlling whether audio is mixed and resampled with VMX on
+ * the Xbox 360
+ *
+ * VMX mixes audio (16-bit and float, through SDL_MixAudioFormat(), as
+ * SDL_mixer does for its channels) and resamples it several times faster
+ * than SDL's own code. It's there to compare the two; there's no reason to
+ * turn it off.
+ *
+ * This variable can be set to the following values:
+ *
+ * - "0": SDL's own code mixes and resamples audio
+ * - "1": VMX mixes and resamples audio
+ *
+ * By default this variable is "1". It can be changed at any time.
+ */
+#define SDL_HINT_XBOX360_AUDIO_VMX    "SDL_XBOX360_AUDIO_VMX"
+
+/**
  * A variable to control whether the return key on the soft keyboard should
  * hide the soft keyboard on Android and iOS.
  *

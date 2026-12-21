@@ -123,6 +123,7 @@
 
 /* Enable the Xbox 360 drivers */
 #define SDL_AUDIO_DRIVER_XBOX360 1
+#define SDL_AUDIO_PLATFORM_ACCELERATION 1 /* mixing and resampling with VMX */
 #define SDL_JOYSTICK_XBOX360 1
 #define SDL_JOYSTICK_VIRTUAL 1
 #define SDL_HIDAPI_DISABLED 1

@@ -267,6 +267,9 @@
     <ClCompile Include="..\..\src\audio\xbox360\SDL_xbox360audio.c">
       <Filter>Source Files\audio\xbox360</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\audio\xbox360\SDL_xbox360audio_vmx.c">
+      <Filter>Source Files\audio\xbox360</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\core\xbox360\SDL_xbox360.c">
       <Filter>Source Files\core\xbox360</Filter>
     </ClCompile>
@@ -921,6 +924,9 @@
       <Filter>Header Files\audio</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\audio\xbox360\SDL_xbox360audio.h">
+      <Filter>Header Files\audio\xbox360</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\audio\xbox360\SDL_xbox360audio_convert.h">
       <Filter>Header Files\audio\xbox360</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\events\SDL_clipboardevents_c.h">

@@ -8,8 +8,9 @@
   and mixing sound effect channels with SDL_MixAudioFormat() the way
   SDL_mixer does.
 
-  On the PS3 each test runs with SDL_HINT_PS3_AUDIO_SPU off and on, and the
-  results of the two are compared. Needs no input and quits when done;
+  Each test runs with SDL_HINT_PS3_AUDIO_SPU (on the Xbox 360,
+  SDL_HINT_XBOX360_AUDIO_VMX) off and on, and the results of the two are
+  compared. Needs no input and quits when done;
   results go to the log.
 
   This software is provided 'as-is', without any express or implied warranty.
@@ -29,6 +30,12 @@
 #define MIX_CHANNELS   8
 #define MIX_BLOCK      2048 /* frames SDL_mixer mixes at a time */
 
+#ifdef __PS3__
+#define ACCEL "SPU"
+#else
+#define ACCEL "VMX" /* Xbox 360 */
+#endif
+
 static int failures;
 
 static double Ms(Uint64 ticks)
@@ -39,6 +46,7 @@ static double Ms(Uint64 ticks)
 static void SetSPU(SDL_bool on)
 {
     SDL_SetHint("SDL_PS3_AUDIO_SPU", on ? "1" : "0");
+    SDL_SetHint("SDL_XBOX360_AUDIO_VMX", on ? "1" : "0");
 }
 
 /* Some sound: a tone with noise, so nothing is silent or constant */
@@ -84,7 +92,7 @@ static void Report(const char *what, const char *name, double cpu_ms, double spu
     if (!ok) {
         ++failures;
     }
-    SDL_Log("AUDIO %-7s %-40s CPU %6.2f ms, with SPU %6.2f ms per second of audio (%4.1fx); %s (max diff %g)",
+    SDL_Log("AUDIO %-7s %-40s CPU %6.2f ms, with " ACCEL " %6.2f ms per second of audio (%4.1fx); %s (max diff %g)",
             what, name, cpu_ms, spu_ms, cpu_ms / spu_ms, ok ? "ok" : "WRONG", diff);
 }
 
@@ -138,7 +146,7 @@ static void RunConvert(const char *name, SDL_AudioFormat format, int channels, i
     SetSPU(SDL_TRUE);
     spu_ms = Convert(in, in_frames, format, channels, freq, out_channels, out_freq, spu_out, out_bytes, &spu_got);
     if (cpu_got != spu_got) {
-        SDL_Log("AUDIO convert %s: %d bytes on the CPU, %d with the SPU", name, cpu_got, spu_got);
+        SDL_Log("AUDIO convert %s: %d bytes on the CPU, %d with the " ACCEL, name, cpu_got, spu_got);
         ++failures;
     }
     Report("convert", name, cpu_ms, spu_ms, MaxDiff(cpu_out, spu_out, SDL_min(cpu_got, spu_got) / 4), 1e-5f);

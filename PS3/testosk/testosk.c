@@ -1,5 +1,6 @@
 /*
-  testosk: checks the PS3's on-screen keyboard, through SDL's text input.
+  testosk: checks the PS3's and Xbox 360's on-screen keyboard, through
+  SDL's text input.
 
   The scripted part shows and hides the keyboard: once it's up, before it's
   loaded, and showing it again while it's closing. Hiding it must discard
@@ -8,7 +9,8 @@
   Then the keyboard is opened for typing, up to 3 times: the text typed
   is logged, then Return, or Escape when it's canceled. Pass "quitopen" to
   quit with the keyboard still open at the end, and "notype" to skip the
-  typing.
+  typing. Without arguments (the Xbox 360), they're read from testosk.txt
+  next to the program.
 
   This software is provided 'as-is', without any express or implied
   warranty.  In no event will the authors be held liable for any damages
@@ -78,13 +80,57 @@ static SDL_bool Run(Uint32 ms, SDL_bool until_done)
     return SDL_TRUE;
 }
 
+/* The arguments from testosk.txt next to the program, separated by spaces */
+static int ReadArguments(char *argv[], int max)
+{
+    static char line[256];
+    char *base = SDL_GetBasePath();
+    char *path = NULL;
+    SDL_RWops *file;
+    size_t len = 0;
+    int argc = 1;
+    char *p;
+
+    if (base) {
+        SDL_asprintf(&path, "%stestosk.txt", base);
+        SDL_free(base);
+    }
+    file = path ? SDL_RWFromFile(path, "rb") : NULL;
+    SDL_free(path);
+    if (file) {
+        len = SDL_RWread(file, line, 1, sizeof(line) - 1);
+        SDL_RWclose(file);
+    }
+    line[len] = '\0';
+    for (p = line; *p && argc < max;) {
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+            *p++ = '\0';
+        }
+        if (*p) {
+            argv[argc++] = p;
+            while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
+                ++p;
+            }
+            if (*p) {
+                *p++ = '\0';
+            }
+        }
+    }
+    return argc;
+}
+
 int main(int argc, char *argv[])
 {
+    char *file_argv[4] = { "testosk" };
     SDL_Window *window;
     SDL_bool quit_open = SDL_FALSE;
     SDL_bool type = SDL_TRUE;
     int i;
 
+    if (argc < 2) {
+        argc = ReadArguments(file_argv, SDL_arraysize(file_argv));
+        argv = file_argv;
+    }
     for (i = 1; i < argc; ++i) {
         if (SDL_strcmp(argv[i], "quitopen") == 0) {
             quit_open = SDL_TRUE;

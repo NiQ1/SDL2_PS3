@@ -262,6 +262,7 @@
     <ClCompile Include="..\..\src\audio\SDL_mixer.c" />
     <ClCompile Include="..\..\src\audio\SDL_wave.c" />
     <ClCompile Include="..\..\src\audio\xbox360\SDL_xbox360audio.c" />
+    <ClCompile Include="..\..\src\audio\xbox360\SDL_xbox360audio_vmx.c" />
     <ClCompile Include="..\..\src\core\xbox360\SDL_xbox360.c" />
     <ClCompile Include="..\..\src\core\xbox360\SDL_xbox360dll.c" Condition="'$(SDLXbox360Library)'=='Shared'" />
     <ClCompile Include="..\..\src\cpuinfo\SDL_cpuinfo.c" />
@@ -482,6 +483,7 @@
     <ClInclude Include="..\..\src\audio\SDL_sysaudio.h" />
     <ClInclude Include="..\..\src\audio\SDL_wave.h" />
     <ClInclude Include="..\..\src\audio\xbox360\SDL_xbox360audio.h" />
+    <ClInclude Include="..\..\src\audio\xbox360\SDL_xbox360audio_convert.h" />
     <ClInclude Include="..\..\src\events\SDL_clipboardevents_c.h" />
     <ClInclude Include="..\..\src\events\SDL_displayevents_c.h" />
     <ClInclude Include="..\..\src\events\SDL_dropevents_c.h" />

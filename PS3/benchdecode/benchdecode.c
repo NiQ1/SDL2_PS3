@@ -34,7 +34,9 @@
   other rates and settings, and generated 4 and 8 channel MODs) are made on
   the host and go in benchdecode/ next to the program. Needs no input and
   quits when done; results go to the log. Arguments of the form NAME=VALUE
-  set hints, such as SDL_MIXER_PS3_SPU_DECODING=0.
+  set hints, such as SDL_MIXER_PS3_SPU_DECODING=0. Without arguments (the
+  Xbox 360 doesn't pass them), they're read from benchdecode.txt next to
+  the program, separated by spaces or lines.
 
   This software is provided 'as-is', without any express or implied warranty.
   In no event will the authors be held liable for any damages arising from the
@@ -564,6 +566,17 @@ static void CheckTwoDecoders(const char *music_name, const char *chunk_name)
 
 /* Decodes the clip with the PS3's SPU decoders and with the PPU ones, and
    compares what they give sample by sample */
+/* FNV-1a of the decoded audio, to compare runs with different builds */
+static Uint32 Hash(const Uint8 *data, Uint32 len)
+{
+    Uint32 h = 2166136261u, i;
+
+    for (i = 0; i < len; ++i) {
+        h = (h ^ data[i]) * 16777619u;
+    }
+    return h;
+}
+
 static void CompareDecoders(const char *name, const char *what)
 {
     size_t size;
@@ -596,8 +609,8 @@ static void CompareDecoders(const char *name, const char *what)
                 }
             }
         }
-        SDL_Log("DECODE %-12s %-38s SPU %u frames, PPU %u frames, %u samples differ, by %d at most",
-                name, what, spu->alen / 4, ppu->alen / 4, diffs, max_diff);
+        SDL_Log("DECODE %-12s %-38s SPU %u frames, PPU %u frames, %u samples differ, by %d at most, hash %08x",
+                name, what, spu->alen / 4, ppu->alen / 4, diffs, max_diff, Hash(spu->abuf, spu->alen));
     }
     if (spu) {
         Mix_FreeChunk(spu);
@@ -619,6 +632,38 @@ static void RunVorbisPlayback(void)
     CheckLoopRange("music_loop.ogg", 480000, 960000);
     CheckTwoDecoders("music.ogg", "music_q0.ogg");
     CheckTwoDecoders("music.ogg", "music.mp3");
+}
+
+/* Plays a clip through the audio device for a second, to check that it
+   plays at all (music is decoded on the audio thread) */
+static void CheckPlays(const char *name, const char *what)
+{
+    size_t size;
+    void *data = ReadClip(name, &size);
+    Mix_Music *music;
+    SDL_bool played;
+
+    if (!data) {
+        return;
+    }
+    music = Mix_LoadMUS_RW(SDL_RWFromConstMem(data, (int)size), 1);
+    if (!music) {
+        SDL_Log("DECODE %-12s %s", name, Mix_GetError());
+        SDL_free(data);
+        return;
+    }
+    capture_max = 48000;
+    capture = (Sint16 *)SDL_malloc(capture_max * 4);
+    capture_frames = 0;
+    SDL_AtomicSet(&capturing, 1);
+    Mix_PlayMusic(music, 0);
+    played = WaitCapture(name, capture_max);
+    SDL_AtomicSet(&capturing, 0);
+    Mix_HaltMusic();
+    SDL_Log("DECODE %-12s %-38s %s", name, what, played ? "played 1 s" : "FAILED to play");
+    SDL_free(capture);
+    Mix_FreeMusic(music);
+    SDL_free(data);
 }
 
 /* FLAC: the SPU decoder against libFLAC, and playing it */
@@ -669,6 +714,8 @@ static void RunFlac(void)
         CheckLoopRange("music_loop.flac", 480000, 960000);
         CheckTwoDecoders("music.flac", "flac/f_l12.flac");
         CheckTwoDecoders("music.flac", "music.ogg");
+        CheckPlays("flac/f_6ch.flac", "FLAC 5.1 playing");
+        CheckPlays("flac/f_8ch24.flac", "FLAC 7.1 24 bit playing");
         Mix_SetPostMix(NULL, NULL);
         SDL_FreeWAV((Uint8 *)source);
     }
@@ -1355,11 +1402,55 @@ static int SDLCALL RunFlacThread(void *unused)
     return 0;
 }
 
+/* The arguments from benchdecode.txt next to the program */
+static int ReadArguments(char *argv[], int max)
+{
+    static char line[1024];
+    char *base = SDL_GetBasePath();
+    char *path = NULL;
+    SDL_RWops *file;
+    size_t len = 0;
+    int argc = 1;
+    char *p;
+
+    if (base) {
+        SDL_asprintf(&path, "%sbenchdecode.txt", base);
+        SDL_free(base);
+    }
+    file = path ? SDL_RWFromFile(path, "rb") : NULL;
+    SDL_free(path);
+    if (file) {
+        len = SDL_RWread(file, line, 1, sizeof(line) - 1);
+        SDL_RWclose(file);
+    }
+    line[len] = '\0';
+    for (p = line; *p && argc < max;) {
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+            *p++ = '\0';
+        }
+        if (*p) {
+            argv[argc++] = p;
+            while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
+                ++p;
+            }
+            if (*p) {
+                *p++ = '\0';
+            }
+        }
+    }
+    return argc;
+}
+
 int main(int argc, char *argv[])
 {
     int freq, channels, i;
     Uint16 format;
+    char *file_argv[16] = { "benchdecode" };
 
+    if (argc < 2) {
+        argc = ReadArguments(file_argv, SDL_arraysize(file_argv));
+        argv = file_argv;
+    }
     SDL_SetHint("SDL_MIXER_DEBUG_MUSIC_INTERFACES", "1");
     for (i = 1; i < argc; ++i) {
         char *value = SDL_strchr(argv[i], '=');

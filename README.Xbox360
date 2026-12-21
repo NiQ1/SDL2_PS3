@@ -28,6 +28,14 @@ Xbox360/testinput (PS3/testinput/testinput.c) logs keyboard and text
 events. Xbox360/testnet (PS3/testnet/testnet.c) checks SDL_net against
 PS3/testnet/netpartner.py on a PC; the console doesn't pass arguments, so
 it reads them from testnet.txt next to it ("<PC address> <port> [host]").
+Xbox360/testosk (PS3/testosk/testosk.c) checks showing and hiding the
+on-screen keyboard; testosk.txt can hold "notype" and "quitopen".
+Xbox360/testbattery (PS3/testbattery/testbattery.c) logs the controllers'
+power levels.
+Xbox360/benchdecode and benchaudio build the PS3's SDL_mixer decoder and
+SDL audio mixing, resampling and conversion benchmarks; benchdecode needs
+its clips (made on a PC, see its source) in game:\benchdecode, and reads
+its NAME=VALUE options from benchdecode.txt.
 
 
 Linking an application:
@@ -163,7 +171,15 @@ Implementation notes:
   of 1280x720 takes about 22 ms in a 32-bit RGB format (most of it the
   XDK's untiling), and longer in others, which SDL converts.
 - Audio: XAudio2, 16-bit or float PCM at any rate (XAudio2 resamples to
-  the console's 48 kHz).
+  the console's 48 kHz). SDL_MixAudioFormat() (16-bit and float, as
+  SDL_mixer mixes its channels), SDL's resampler (audio streams and
+  SDL_ConvertAudio(), up to 8 channels) and float to 16-bit conversion use
+  VMX: mixing 8 channels costs about 2 ms of CPU per second of audio
+  instead of 18, and resampling 44.1 kHz stereo to 48 kHz 4 ms instead of
+  18. Rates whose ratio needs more than 1024 phases (such as 44056 to 48000
+  Hz) or more than 64 input frames per output frame are left to SDL's own
+  code, as is resampling on a thread while another resamples.
+  SDL_HINT_XBOX360_AUDIO_VMX set to 0 turns it off, to compare the two.
 - Audio capture (optional, UNTESTED): the headset of the first controller
   that has one, through the voice library (XHV2), as 16 kHz mono, which
   SDL converts to what the game asks for. Recording has never been tried
@@ -193,7 +209,12 @@ Implementation notes:
   one title playlist at a time, without seeking.
 - Controllers: XInput, up to 4 with hotplug and rumble, same raw layout as
   SDL's Windows XInput driver (the player number matches the ring of light).
-  The guide button is reserved by the system.
+  The guide button is reserved by the system. Wired controllers report
+  SDL_JOYSTICK_POWER_WIRED, and wireless ones their battery level (empty,
+  low, medium or full, checked every 5 seconds). The XDK has no documented
+  way to read it: it comes from XamInputGetDeviceStats(), looked up by its
+  number in xam.xex, and without it the level is unknown. Only "full" has
+  been seen on hardware so far.
 - Keyboard: USB keyboards and the chatpad, including text input events
   in the console's keyboard layout, and Caps Lock and Num Lock's state.
   Keycodes are those of the US layout. The console never lights the
@@ -220,7 +241,11 @@ Implementation notes:
 - SDL_image supports the same formats as on the PS3 (see README.PS3);
   SDL_mixer uses the same decoders and looks for the Timidity patches in
   game:\timidity\timidity.cfg (TIMIDITY_CFG or Mix_SetTimidityCfg()
-  override it). SDL_ttf is built without HarfBuzz.
+  override it). SDL_ttf is built without HarfBuzz. The decoder libraries
+  are built to favour speed over size (6-15% faster). vorbis.xex converts
+  Ogg Vorbis to 16 bits with VMX (libvorbis's own conversion calls floor()
+  for each sample here), which rounds ties to even: output can differ from
+  libvorbis's by 1 in rare samples.
 
 
 Not supported:

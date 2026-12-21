@@ -28,20 +28,47 @@
    polled for (dis)connection in Detect(), and the axes, buttons and hat are
    reported in the same layout as SDL's Windows XInput driver, so code that
    uses the raw joystick API behaves the same on both platforms. The guide
-   button is reserved by the system and isn't visible to titles. */
+   button is reserved by the system and isn't visible to titles.
+
+   Wired controllers report SDL_JOYSTICK_POWER_WIRED. A wireless one's
+   battery level comes from XamInputGetDeviceStats(), which the XDK has no
+   header or documentation for: it's looked up by its number in xam.xex,
+   and without it the level is unknown. */
 
 #include "../../core/windows/SDL_windows.h"
 
 #include "SDL_events.h"
 #include "SDL_joystick.h"
+#include "SDL_timer.h"
 #include "../SDL_sysjoystick.h"
 #include "../SDL_joystick_c.h"
 #include "../usb_ids.h"
+
+#define XBOX360_BATTERY_INTERVAL 5000 /* ms between battery level checks */
+#define XBOX360_GET_DEVICE_STATS 407  /* XamInputGetDeviceStats()'s export number in xam.xex */
+
+/* What XamInputGetDeviceStats() fills in (the names of its fields are in
+   the XDK libraries' debug information); the rest is room in case a system
+   version fills in more */
+typedef struct XBOX360_DeviceStats
+{
+    DWORD battery_level; /* 0 (empty) to 3 (full) */
+    DWORD battery_type;
+    DWORD signal_strength;
+    DWORD device_type;
+    DWORD device_port;
+    DWORD device_version;
+    DWORD jumped;
+    DWORD reserved[9];
+} XBOX360_DeviceStats;
+
+typedef DWORD(WINAPI *XBOX360_GetDeviceStatsFunc)(DWORD user_index, XBOX360_DeviceStats *stats);
 
 typedef struct XBOX360_ControllerSlot
 {
     SDL_bool connected;
     BYTE subtype;
+    SDL_bool wireless;
     SDL_JoystickID instance_id;
 } XBOX360_ControllerSlot;
 
@@ -50,9 +77,12 @@ struct joystick_hwdata
     DWORD userid;
     DWORD packet_number;
     SDL_bool have_state;
+    SDL_bool wireless;
+    Uint32 battery_checked; /* SDL_GetTicks() of the last battery level check */
 };
 
 static XBOX360_ControllerSlot XBOX360_slots[XUSER_MAX_COUNT];
+static XBOX360_GetDeviceStatsFunc XBOX360_GetDeviceStats;
 
 static const WORD XBOX360_buttons[] = {
     XINPUT_GAMEPAD_A, XINPUT_GAMEPAD_B, XINPUT_GAMEPAD_X, XINPUT_GAMEPAD_Y,
@@ -111,6 +141,7 @@ static void XBOX360_JoystickDetect(void)
         if (connected && !slot->connected) {
             slot->connected = SDL_TRUE;
             slot->subtype = caps.SubType;
+            slot->wireless = (caps.Flags & XINPUT_CAPS_WIRELESS) ? SDL_TRUE : SDL_FALSE;
             slot->instance_id = SDL_GetNextJoystickInstanceID();
             SDL_PrivateJoystickAdded(slot->instance_id);
         } else if (!connected && slot->connected) {
@@ -122,6 +153,9 @@ static void XBOX360_JoystickDetect(void)
 
 static int XBOX360_JoystickInit(void)
 {
+    const HMODULE xam = GetModuleHandleA("xam.xex");
+
+    XBOX360_GetDeviceStats = xam ? (XBOX360_GetDeviceStatsFunc)GetProcAddress(xam, (LPCSTR)XBOX360_GET_DEVICE_STATS) : NULL;
     SDL_zeroa(XBOX360_slots);
     XBOX360_JoystickDetect();
     return 0;
@@ -204,6 +238,9 @@ static int XBOX360_JoystickOpen(SDL_Joystick *joystick, int device_index)
     joystick->nbuttons = SDL_arraysize(XBOX360_buttons);
     joystick->nhats = 1;
 
+    joystick->hwdata->wireless = XBOX360_slots[slot].wireless;
+    joystick->epowerlevel = joystick->hwdata->wireless ? SDL_JOYSTICK_POWER_UNKNOWN : SDL_JOYSTICK_POWER_WIRED;
+
     return 0;
 }
 
@@ -244,12 +281,48 @@ static int XBOX360_JoystickSetSensorsEnabled(SDL_Joystick *joystick, SDL_bool en
     return SDL_Unsupported();
 }
 
+static void XBOX360_UpdateBattery(SDL_Joystick *joystick)
+{
+    struct joystick_hwdata *hwdata = joystick->hwdata;
+    XBOX360_DeviceStats stats;
+    const Uint32 now = SDL_GetTicks();
+
+    if (!hwdata->wireless || !XBOX360_GetDeviceStats ||
+        (hwdata->battery_checked && !SDL_TICKS_PASSED(now, hwdata->battery_checked + XBOX360_BATTERY_INTERVAL))) {
+        return;
+    }
+    hwdata->battery_checked = now ? now : 1;
+
+    SDL_zero(stats);
+    if (XBOX360_GetDeviceStats(hwdata->userid, &stats) != ERROR_SUCCESS) {
+        return;
+    }
+    switch (stats.battery_level) {
+    case 0:
+        SDL_PrivateJoystickBatteryLevel(joystick, SDL_JOYSTICK_POWER_EMPTY);
+        break;
+    case 1:
+        SDL_PrivateJoystickBatteryLevel(joystick, SDL_JOYSTICK_POWER_LOW);
+        break;
+    case 2:
+        SDL_PrivateJoystickBatteryLevel(joystick, SDL_JOYSTICK_POWER_MEDIUM);
+        break;
+    case 3:
+        SDL_PrivateJoystickBatteryLevel(joystick, SDL_JOYSTICK_POWER_FULL);
+        break;
+    default:
+        break;
+    }
+}
+
 static void XBOX360_JoystickUpdate(SDL_Joystick *joystick)
 {
     XINPUT_STATE state;
     const XINPUT_GAMEPAD *pad = &state.Gamepad;
     Uint8 button;
     Uint8 hat = SDL_HAT_CENTERED;
+
+    XBOX360_UpdateBattery(joystick);
 
     if (XInputGetState(joystick->hwdata->userid, &state) != ERROR_SUCCESS) {
         return; /* Detect() will report the removal */
@@ -303,6 +376,7 @@ static void XBOX360_JoystickClose(SDL_Joystick *joystick)
 static void XBOX360_JoystickQuit(void)
 {
     SDL_zeroa(XBOX360_slots);
+    XBOX360_GetDeviceStats = NULL;
 }
 
 static void XBOX360_SetButtonMapping(SDL_InputMapping *mapping, Uint8 button)
