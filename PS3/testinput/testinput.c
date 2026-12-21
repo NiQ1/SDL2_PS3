@@ -1,5 +1,6 @@
 /*
-  Keyboard and mouse test for the PS3 port.
+  Keyboard and mouse test for the PS3 and Xbox 360 ports (the Xbox 360 has
+  no mouse).
 
   Logs every keyboard, text input and mouse event, with the key's scancode,
   keycode and modifiers, and flashes the screen on each key press. Two lines
@@ -121,6 +122,8 @@ int main(int argc, char *argv[])
     if (!crosshair) {
         SDL_Log("INPUT couldn't create the crosshair: %s", SDL_GetError());
     }
+    /* Text comes from the keyboard, not the system's on-screen keyboard */
+    SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
     SDL_StartTextInput();
     SDL_Log("INPUT ready: type, then press Escape to finish");
 

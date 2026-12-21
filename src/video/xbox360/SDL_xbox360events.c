@@ -152,6 +152,40 @@ static void XBOX360_SendText(WCHAR ch)
     SDL_SendKeyboardText(text);
 }
 
+/* The system gives no text for the keypad's keys; these are what they type,
+   the digits and the decimal point only with Num Lock on */
+static WCHAR XBOX360_KeypadText(WORD vk, DWORD flags)
+{
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) {
+        return (flags & XINPUT_KEYSTROKE_NUMLOCK) ? (WCHAR)('0' + (vk - VK_NUMPAD0)) : 0;
+    }
+    switch (vk) {
+    case VK_DECIMAL: return (flags & XINPUT_KEYSTROKE_NUMLOCK) ? L'.' : 0;
+    case VK_DIVIDE: return L'/';
+    case VK_MULTIPLY: return L'*';
+    case VK_SUBTRACT: return L'-';
+    case VK_ADD: return L'+';
+    default: return 0;
+    }
+}
+
+/* Each keystroke has the state of the lock keys after it. SDL toggles a lock
+   key's modifier itself when the key is pressed, so for that key, it's set
+   to the state before. */
+static void XBOX360_SyncLockKeys(DWORD flags, SDL_Scancode pressed)
+{
+    SDL_bool caps = (flags & XINPUT_KEYSTROKE_CAPSLOCK) ? SDL_TRUE : SDL_FALSE;
+    SDL_bool num = (flags & XINPUT_KEYSTROKE_NUMLOCK) ? SDL_TRUE : SDL_FALSE;
+
+    if (pressed == SDL_SCANCODE_CAPSLOCK) {
+        caps = !caps;
+    } else if (pressed == SDL_SCANCODE_NUMLOCKCLEAR) {
+        num = !num;
+    }
+    SDL_ToggleModState(KMOD_CAPS, caps);
+    SDL_ToggleModState(KMOD_NUM, num);
+}
+
 static void XBOX360_PumpKeyboard(void)
 {
     XINPUT_KEYSTROKE keystroke;
@@ -172,15 +206,25 @@ static void XBOX360_PumpKeyboard(void)
         }
 
         if (keystroke.Flags & XINPUT_KEYSTROKE_KEYUP) {
+            XBOX360_SyncLockKeys(keystroke.Flags, SDL_SCANCODE_UNKNOWN);
             if (scancode != SDL_SCANCODE_UNKNOWN) {
                 SDL_SendKeyboardKey(SDL_RELEASED, scancode);
             }
         } else {
+            WCHAR ch = keystroke.Unicode ? keystroke.Unicode : XBOX360_KeypadText(keystroke.VirtualKey, keystroke.Flags);
+
+            XBOX360_SyncLockKeys(keystroke.Flags, scancode);
             if (scancode != SDL_SCANCODE_UNKNOWN) {
                 SDL_SendKeyboardKey(SDL_PRESSED, scancode);
             }
-            if (text_input_active && keystroke.Unicode >= 0x20 && keystroke.Unicode != 0x7F) {
-                XBOX360_SendText(keystroke.Unicode);
+            /* Like on Windows, Ctrl and Alt combinations aren't text, but
+               AltGr ones are */
+            if ((keystroke.Flags & (XINPUT_KEYSTROKE_CTRL | XINPUT_KEYSTROKE_ALT)) &&
+                !(keystroke.Flags & XINPUT_KEYSTROKE_ALTGR)) {
+                ch = 0;
+            }
+            if (text_input_active && ch >= 0x20 && ch != 0x7F) {
+                XBOX360_SendText(ch);
             }
         }
     }

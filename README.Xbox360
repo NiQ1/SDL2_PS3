@@ -24,6 +24,8 @@ PS3/teststorage/teststorage.c); it needs a signed-in profile, and the first
 time, a storage device picked. Xbox360/testsystemui checks message boxes,
 the on-screen keyboard and rumble through the haptic API, and
 Xbox360/testmic (PS3/testmic/testmic.c) the headset microphone.
+Xbox360/testinput (PS3/testinput/testinput.c) logs keyboard and text
+events.
 
 
 Linking an application:
@@ -186,7 +188,10 @@ Implementation notes:
 - Controllers: XInput, up to 4 with hotplug and rumble, same raw layout as
   SDL's Windows XInput driver (the player number matches the ring of light).
   The guide button is reserved by the system.
-- Keyboard: USB keyboards and the chatpad, including text input events.
+- Keyboard: USB keyboards and the chatpad, including text input events
+  in the console's keyboard layout, and Caps Lock and Num Lock's state.
+  Keycodes are those of the US layout. The console never lights the
+  keyboard's lock LEDs, and doesn't report Scroll Lock's state.
 - On-screen keyboard: SDL_StartTextInput() shows the system's keyboard
   (SDL_HINT_ENABLE_SCREEN_KEYBOARD set to 0 turns that off), titled with
   SDL_HINT_SCREEN_KEYBOARD_PROMPT ("Enter text" if it isn't set). When the
