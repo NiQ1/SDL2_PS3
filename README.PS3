@@ -103,9 +103,10 @@ Implementation notes:
   Render targets are kept in ARGB8888 (or RGB888), which the RSX draws in;
   updates of targets in the other formats it reads are drawn into them by
   the RSX, which converts them on the way. The formats the RSX can't read
-  (RGB24, BGR24, RGB332, ARGB2101010), and SDL_RenderReadPixels() in other
-  formats, are converted with VMX, 2 to 20 times faster than SDL's
-  SDL_ConvertPixels(). Most of these formats reach the renderer through a
+  (RGB24, BGR24, RGB332, ARGB2101010) are kept as ARGB8888, and updates are
+  drawn into them in the same way, decoded from their bytes by fragment
+  programs. SDL_RenderReadPixels() in other formats is converted with VMX,
+  2 to 20 times faster than SDL's SDL_ConvertPixels(). Most of these formats reach the renderer through a
   fork hook (see "Merging SDL3"). SDL_ConvertPixels() to RGB332 is broken
   in SDL itself (every pixel gets the same value, or none), so the renderer
   gives RGB332 what SDL_MapRGB() would. Large

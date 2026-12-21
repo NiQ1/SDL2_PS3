@@ -112,3 +112,64 @@ YUV3_SHADER(FS_YUV3_BT709, BT709)
 YUV2_SHADER(FS_YUV2_JPEG, JPEG)
 YUV2_SHADER(FS_YUV2_BT601, BT601)
 YUV2_SHADER(FS_YUV2_BT709, BT709)
+
+/* Formats the RSX has no texture format for, decoded from their bytes as
+   SDL decodes them, when updates are drawn into textures kept in ARGB8888.
+   The texture coordinates are in texels (unnormalized) and point at the
+   pixel, so its bytes can be found from them. Every step is on whole
+   numbers below 2^24, so the results are exact. */
+
+/* A channel of a texel as the byte it was */
+float Byte(float channel)
+{
+    return floor(channel * 255.0 + 0.5);
+}
+
+/* 24 bit: three 8 bit texels (read in the first channel) for each pixel,
+   at 3x, 3x + 1 and 3x + 2 for the pixel at x + 0.5 */
+float4 FS_RGB24(float2 texcoord : TEXCOORD0,
+                uniform sampler2D tex : TEXUNIT0) : COLOR
+{
+    float x = texcoord.x * 3.0;
+    return float4(tex2D(tex, float2(x - 1.0, texcoord.y)).x,
+                  tex2D(tex, float2(x, texcoord.y)).x,
+                  tex2D(tex, float2(x + 1.0, texcoord.y)).x, 1.0);
+}
+
+float4 FS_BGR24(float2 texcoord : TEXCOORD0,
+                uniform sampler2D tex : TEXUNIT0) : COLOR
+{
+    float x = texcoord.x * 3.0;
+    return float4(tex2D(tex, float2(x + 1.0, texcoord.y)).x,
+                  tex2D(tex, float2(x, texcoord.y)).x,
+                  tex2D(tex, float2(x - 1.0, texcoord.y)).x, 1.0);
+}
+
+/* RRRGGGBB, each widened by repeating its bits: (v * 73) >> 1 for 3 bits,
+   v * 85 for 2 */
+float4 FS_RGB332(float2 texcoord : TEXCOORD0,
+                 uniform sampler2D tex : TEXUNIT0) : COLOR
+{
+    float v = Byte(tex2D(tex, texcoord).x);
+    float r = floor(v / 32.0);
+    float g = floor((v - r * 32.0) / 4.0);
+    float b = v - r * 32.0 - g * 4.0;
+    return float4(floor(r * 36.5), floor(g * 36.5), b * 85.0, 255.0) / 255.0;
+}
+
+/* AARRRRRRRRRRGGGGGGGGGGBBBBBBBBBB, read as A8R8G8B8 (bytes 0 to 3 in A, R,
+   G and B): the top 8 bits of each colour, and alpha's 2 bits repeated, as
+   SDL's RGBA_FROM_ARGB2101010 */
+float4 FS_ARGB2101010(float2 texcoord : TEXCOORD0,
+                      uniform sampler2D tex : TEXUNIT0) : COLOR
+{
+    float4 t = tex2D(tex, texcoord);
+    float b0 = Byte(t.w), b1 = Byte(t.x), b2 = Byte(t.y), b3 = Byte(t.z);
+    float a = floor(b0 / 64.0);
+    float top1 = floor(b1 / 64.0), high1 = floor(b1 / 16.0);
+    float top2 = floor(b2 / 16.0), high2 = floor(b2 / 4.0);
+    float r = (b0 - a * 64.0) * 4.0 + top1;
+    float g = (b1 - high1 * 16.0) * 16.0 + top2;
+    float b = (b2 - high2 * 4.0) * 64.0 + floor(b3 / 4.0);
+    return float4(r, g, b, a * 85.0) / 255.0;
+}

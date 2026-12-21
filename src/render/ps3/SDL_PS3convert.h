@@ -24,11 +24,11 @@
 #define SDL_PS3convert_h_
 
 /* Pixel conversion for the PS3 renderer, with VMX. SDL_ConvertPixels() is
-   slow on the PPU, and the renderer converts whenever the RSX can't read a
-   format (24 bit, RGB332, ARGB2101010), and when pixels are read back in
-   another format. (Render target updates in formats the RSX reads are
-   converted by the RSX, drawing them in.) The results are SDL_ConvertPixels()'s, except for RGB332,
-   which SDL_ConvertPixels() can't make (see SDL_PS3convert.c). */
+   slow on the PPU. The renderer converts pixels read back in another
+   format, and updates in a format the RSX can neither read nor draw in
+   (there are none in SDL 2 now). The results are SDL_ConvertPixels()'s,
+   except for RGB332, which SDL_ConvertPixels() can't make (see
+   SDL_PS3convert.c). */
 
 /* Whether PS3_ConvertPixels() converts this format itself: any format but
    palettized and YUV ones */
