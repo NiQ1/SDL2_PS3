@@ -33,7 +33,9 @@
 
    With SDL_AUDIO_DRIVER_XBOX360_MICROPHONE, capture records the headset of
    the first controller that has one, through the voice library (XHV2),
-   which hands over its raw microphone audio at 16 kHz. */
+   which hands over its raw microphone audio at 16 kHz. This is untested
+   with a headset connected: only failing to open without one has been
+   tried. */
 
 #include "SDL_audio.h"
 #include "SDL_timer.h"

@@ -164,17 +164,21 @@ Implementation notes:
   XDK's untiling), and longer in others, which SDL converts.
 - Audio: XAudio2, 16-bit or float PCM at any rate (XAudio2 resamples to
   the console's 48 kHz).
-- Audio capture (optional): the headset of the first controller that has
-  one, through the voice library (XHV2), as 16 kHz mono, which SDL converts
-  to what the game asks for. It's off by default, because it starts the
-  voice library, which a game using it for voice chat starts itself, and so
-  that games that don't need it don't link xhv2.lib; build SDL with
-  SDL_AUDIO_DRIVER_XBOX360_MICROPHONE defined to turn it on. With MSBuild,
-  pass /p:SDLXbox360Microphone=true to the game's (or the solution's) build,
-  so that it reaches SDL's project too; SDL_Xbox360.props then adds
-  xhv2.lib to $(SDLXbox360Lib_SDL). It's one default capture device, which
-  fails to open without a headset; if the headset is unplugged, the device
-  is lost and has to be opened again.
+- Audio capture (optional, UNTESTED): the headset of the first controller
+  that has one, through the voice library (XHV2), as 16 kHz mono, which
+  SDL converts to what the game asks for. Recording has never been tried
+  with a headset connected: only opening the device without one (it fails
+  with "No headset is connected") has been tested. PC USB headsets don't
+  work; the console doesn't see them at all.
+  It's off by default, because it starts the voice library, which a game
+  using it for voice chat starts itself, and so that games that don't need
+  it don't link xhv2.lib; build SDL with SDL_AUDIO_DRIVER_XBOX360_MICROPHONE
+  defined to turn it on. With MSBuild, pass /p:SDLXbox360Microphone=true to
+  the game's (or the solution's) build, so that it reaches SDL's project
+  too; SDL_Xbox360.props then adds xhv2.lib to $(SDLXbox360Lib_SDL).
+  Without it, there are no capture devices. It's one default capture
+  device, which fails to open without a headset; if the headset is
+  unplugged, the device is lost and has to be opened again.
 - SDL_LoadObject() loads Xbox 360 DLLs built with
   src/loadso/xbox360/SDL_x360dll_module.c and SDL_x360dll.def (see
   SDL_x360dll.h). The system finds a DLL's exports only by number, so such a
@@ -228,5 +232,7 @@ Not supported:
 
 Notes:
 
-- Tested on a development kit with the programs above. Headset capture has
-  only been tested without a headset connected.
+- Tested on a development kit with the programs above, except for audio
+  capture, which is untested (see above): no Xbox 360 headset was
+  available, and the console doesn't see PC USB headsets (such as LifeChat
+  ones), neither as a headset nor as a USB microphone (XMic).
