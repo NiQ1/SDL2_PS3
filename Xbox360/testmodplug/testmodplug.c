@@ -9,7 +9,8 @@
   reference checksums. SDL_mixer then loads each song and plays a few
   seconds of it.
 
-  The songs go next to the program. Song names as arguments, or in a
+  The songs go next to the program (on the PS3, in testmodplug/ in the
+  ps3run home directory; PS3/testmodplug builds it). Song names as arguments, or in a
   songs.txt next to it, one per line, render only those, without
   SDL_mixer. TESTMODPLUG_NO_MIXER builds it without
   SDL_mixer.
@@ -43,6 +44,8 @@ static char *SongPath(const char *name)
     char *path = NULL;
 #ifdef __XBOX360__
     SDL_asprintf(&path, "game:\\%s", name);
+#elif defined(__PS3__)
+    SDL_asprintf(&path, "/app_home/testmodplug/%s", name);
 #else
     char *base = SDL_GetBasePath();
     SDL_asprintf(&path, "%s%s", base ? base : "", name);
