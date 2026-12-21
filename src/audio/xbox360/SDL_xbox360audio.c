@@ -29,7 +29,11 @@
    from its own thread every time a buffer finished playing. The mastering
    voice runs at the console's native format (48 kHz, 5.1), so the source
    voice keeps XAudio2's sample rate converter enabled and XAudio2 does the
-   resampling and stereo to 5.1 mapping. PCM data is native (big-endian). */
+   resampling and stereo to 5.1 mapping. PCM data is native (big-endian).
+
+   With SDL_AUDIO_DRIVER_XBOX360_MICROPHONE, capture records the headset of
+   the first controller that has one, through the voice library (XHV2),
+   which hands over its raw microphone audio at 16 kHz. */
 
 #include "SDL_audio.h"
 #include "SDL_timer.h"
@@ -67,6 +71,177 @@ static IXAudio2VoiceCallbackVtbl callbacks_vtable = {
 };
 
 static IXAudio2VoiceCallback callbacks = { &callbacks_vtable };
+
+#ifdef SDL_AUDIO_DRIVER_XBOX360_MICROPHONE
+/* At most this much audio is kept for the capture thread */
+#define XBOX360_MIC_QUEUE_BYTES (XHV_PCM_SAMPLE_RATE * XHV_PCM_BYTES_PER_SAMPLE / 2)
+/* How long to wait for a headset to be reported after the voice library
+   starts, and for audio before checking that the headset is still there */
+#define XBOX360_MIC_ATTACH_WAIT 1000 /* ms */
+#define XBOX360_MIC_DATA_WAIT   100  /* ms */
+
+/* The voice library's callback has no user data; there's only one capture
+   device, and the lock keeps it from going away during a callback */
+static SDL_AudioDevice *XBOX360AUDIO_capture_device;
+static SDL_SpinLock XBOX360AUDIO_capture_lock;
+
+/* Called on the voice library's thread with each 20 ms of audio from each
+   headset */
+static VOID XBOX360AUDIO_MicrophoneData(DWORD user, PVOID data, DWORD size, PBOOL voice)
+{
+    SDL_AudioDevice *device;
+
+    (void)voice;
+    SDL_AtomicLock(&XBOX360AUDIO_capture_lock);
+    device = XBOX360AUDIO_capture_device;
+    if (device && user == device->hidden->mic_user) {
+        /* If the game doesn't keep up, the oldest audio is dropped */
+        if (SDL_CountDataQueue(device->hidden->mic_queue) + size > XBOX360_MIC_QUEUE_BYTES) {
+            SDL_ClearDataQueue(device->hidden->mic_queue, XBOX360_MIC_QUEUE_BYTES);
+        }
+        SDL_WriteToDataQueue(device->hidden->mic_queue, data, size);
+        SDL_SemPost(device->hidden->mic_ready);
+    }
+    SDL_AtomicUnlock(&XBOX360AUDIO_capture_lock);
+}
+
+static void XBOX360AUDIO_CloseCaptureDevice(SDL_AudioDevice *_this)
+{
+    struct SDL_PrivateAudioData *h = _this->hidden;
+
+    SDL_AtomicLock(&XBOX360AUDIO_capture_lock);
+    if (XBOX360AUDIO_capture_device == _this) {
+        XBOX360AUDIO_capture_device = NULL;
+    }
+    SDL_AtomicUnlock(&XBOX360AUDIO_capture_lock);
+
+    if (h->xhv) {
+        IXHV2Engine_Release(h->xhv);
+    }
+    if (h->mic_queue) {
+        SDL_FreeDataQueue(h->mic_queue);
+    }
+    if (h->mic_ready) {
+        SDL_DestroySemaphore(h->mic_ready);
+    }
+}
+
+static int XBOX360AUDIO_OpenCaptureDevice(SDL_AudioDevice *_this)
+{
+    struct SDL_PrivateAudioData *h = _this->hidden;
+    /* Voice chat is the mode that records without playing the voice back
+       in the headset; its encoded packets are left unread */
+    XHV_PROCESSING_MODE modes[1] = { XHV_VOICECHAT_MODE };
+    XHV_INIT_PARAMS params;
+    HRESULT result;
+    DWORD user;
+    Uint32 start;
+
+    h->mic_queue = SDL_NewDataQueue(XHV_PCM_SAMPLE_RATE * XHV_PCM_BYTES_PER_SAMPLE / 50, XBOX360_MIC_QUEUE_BYTES);
+    h->mic_ready = SDL_CreateSemaphore(0);
+    if (!h->mic_queue || !h->mic_ready) {
+        return SDL_OutOfMemory();
+    }
+
+    /* The voice library needs XAudio2 with a mastering voice */
+    result = IXAudio2_CreateMasteringVoice(h->ixa2, &h->mastering, XAUDIO2_DEFAULT_CHANNELS,
+                                           XAUDIO2_DEFAULT_SAMPLERATE, 0, 0, NULL);
+    if (result != S_OK) {
+        return WIN_SetErrorFromHRESULT("XAudio2: Couldn't create mastering voice", result);
+    }
+
+    SDL_zero(params);
+    params.dwMaxLocalTalkers = XHV_MAX_LOCAL_TALKERS;
+    params.localTalkerEnabledModes = modes;
+    params.dwNumLocalTalkerEnabledModes = SDL_arraysize(modes);
+    params.pfnMicrophoneRawDataReady = XBOX360AUDIO_MicrophoneData;
+    params.pXAudio2 = h->ixa2;
+    result = XHV2CreateEngine(&params, NULL, &h->xhv);
+    if (FAILED(result)) {
+        h->xhv = NULL;
+        return WIN_SetErrorFromHRESULT("XHV2CreateEngine() failed", result);
+    }
+
+    /* Headsets are reported a moment after the controllers are registered */
+    for (user = 0; user < XHV_MAX_LOCAL_TALKERS; ++user) {
+        IXHV2Engine_RegisterLocalTalker(h->xhv, user);
+    }
+    start = SDL_GetTicks();
+    for (;;) {
+        for (user = 0; user < XHV_MAX_LOCAL_TALKERS; ++user) {
+            if (IXHV2Engine_IsHeadsetPresent(h->xhv, user)) {
+                break;
+            }
+        }
+        if (user < XHV_MAX_LOCAL_TALKERS) {
+            break;
+        }
+        if (SDL_TICKS_PASSED(SDL_GetTicks(), start + XBOX360_MIC_ATTACH_WAIT)) {
+            return SDL_SetError("No headset is connected");
+        }
+        SDL_Delay(20);
+    }
+    h->mic_user = user;
+    for (user = 0; user < XHV_MAX_LOCAL_TALKERS; ++user) {
+        if (user != h->mic_user) {
+            IXHV2Engine_UnregisterLocalTalker(h->xhv, user);
+        }
+    }
+
+    _this->spec.format = AUDIO_S16SYS;
+    _this->spec.channels = 1;
+    _this->spec.freq = XHV_PCM_SAMPLE_RATE;
+    SDL_CalculateAudioSpec(&_this->spec);
+
+    SDL_AtomicLock(&XBOX360AUDIO_capture_lock);
+    XBOX360AUDIO_capture_device = _this;
+    SDL_AtomicUnlock(&XBOX360AUDIO_capture_lock);
+
+    result = IXHV2Engine_StartLocalProcessingModes(h->xhv, h->mic_user, modes, SDL_arraysize(modes));
+    if (FAILED(result)) {
+        return WIN_SetErrorFromHRESULT("XHV2: Couldn't start recording", result);
+    }
+    return 0;
+}
+
+/* Waits for audio from the headset. Returning 0 means it was unplugged. */
+static int XBOX360AUDIO_CaptureFromDevice(SDL_AudioDevice *_this, void *buffer, int buflen)
+{
+    struct SDL_PrivateAudioData *h = _this->hidden;
+
+    for (;;) {
+        size_t got;
+
+        SDL_AtomicLock(&XBOX360AUDIO_capture_lock);
+        got = SDL_ReadFromDataQueue(h->mic_queue, buffer, buflen);
+        SDL_AtomicUnlock(&XBOX360AUDIO_capture_lock);
+        if (got > 0) {
+            return (int)got;
+        }
+
+        /* Don't hold up closing the device */
+        if (SDL_AtomicGet(&_this->shutdown)) {
+            SDL_memset(buffer, _this->spec.silence, buflen);
+            return buflen;
+        }
+        if (!IXHV2Engine_IsHeadsetPresent(h->xhv, h->mic_user)) {
+            return 0;
+        }
+        SDL_SemWaitTimeout(h->mic_ready, XBOX360_MIC_DATA_WAIT);
+    }
+}
+
+static void XBOX360AUDIO_FlushCapture(SDL_AudioDevice *_this)
+{
+    struct SDL_PrivateAudioData *h = _this->hidden;
+
+    SDL_AtomicLock(&XBOX360AUDIO_capture_lock);
+    SDL_ClearDataQueue(h->mic_queue, XBOX360_MIC_QUEUE_BYTES);
+    SDL_AtomicUnlock(&XBOX360AUDIO_capture_lock);
+    while (SDL_SemTryWait(h->mic_ready) == 0) {
+    }
+}
+#endif /* SDL_AUDIO_DRIVER_XBOX360_MICROPHONE */
 
 static void XBOX360AUDIO_ThreadInit(SDL_AudioDevice *_this)
 {
@@ -117,6 +292,11 @@ static void XBOX360AUDIO_CloseDevice(SDL_AudioDevice *_this)
     IXAudio2SourceVoice *source = _this->hidden->source;
     IXAudio2MasteringVoice *mastering = _this->hidden->mastering;
 
+#ifdef SDL_AUDIO_DRIVER_XBOX360_MICROPHONE
+    if (_this->iscapture) {
+        XBOX360AUDIO_CloseCaptureDevice(_this);
+    }
+#endif
     if (source) {
         IXAudio2SourceVoice_Stop(source, 0, XAUDIO2_COMMIT_NOW);
         IXAudio2SourceVoice_FlushSourceBuffers(source);
@@ -156,6 +336,12 @@ static int XBOX360AUDIO_OpenDevice(SDL_AudioDevice *_this, const char *devname)
         return SDL_OutOfMemory();
     }
     _this->hidden->ixa2 = ixa2;
+
+#ifdef SDL_AUDIO_DRIVER_XBOX360_MICROPHONE
+    if (_this->iscapture) {
+        return XBOX360AUDIO_OpenCaptureDevice(_this);
+    }
+#endif
 
     /* One buffer is always the one SDL is filling */
     _this->hidden->semaphore = SDL_CreateSemaphore(XBOX360_AUDIO_BUFFERS - 1);
@@ -237,6 +423,12 @@ static SDL_bool XBOX360AUDIO_Init(SDL_AudioDriverImpl *impl)
     impl->CloseDevice = XBOX360AUDIO_CloseDevice;
 
     impl->OnlyHasDefaultOutputDevice = SDL_TRUE;
+#ifdef SDL_AUDIO_DRIVER_XBOX360_MICROPHONE
+    impl->CaptureFromDevice = XBOX360AUDIO_CaptureFromDevice;
+    impl->FlushCapture = XBOX360AUDIO_FlushCapture;
+    impl->HasCaptureSupport = SDL_TRUE;
+    impl->OnlyHasDefaultCaptureDevice = SDL_TRUE;
+#endif
 
     return SDL_TRUE; /* this audio target is available. */
 }

@@ -91,6 +91,22 @@ void XBOX360_SystemUIFrame(void)
     }
 }
 
+SDL_bool XBOX360_HasSystemUIFrameFunc(void)
+{
+    return XBOX360_system_ui_frame ? SDL_TRUE : SDL_FALSE;
+}
+
+DWORD XBOX360_WaitForSystemUI(XOVERLAPPED *overlapped, DWORD rc)
+{
+    if (rc != ERROR_IO_PENDING) {
+        return rc;
+    }
+    while (!XHasOverlappedIoCompleted(overlapped)) {
+        XBOX360_SystemUIFrame();
+    }
+    return XGetOverlappedResult(overlapped, NULL, TRUE);
+}
+
 #endif /* __XBOX360__ */
 
 /* vi: set ts=4 sw=4 expandtab: */

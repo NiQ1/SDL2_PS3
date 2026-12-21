@@ -236,6 +236,13 @@
       <OptimizeReferences>true</OptimizeReferences>
     </Link>
   </ItemDefinitionGroup>
+  <!-- Headset microphone capture, off by default. Pass /p:SDLXbox360Microphone=true
+       to the game's or the solution's build, so that it reaches this project too. -->
+  <ItemDefinitionGroup Condition="'$(SDLXbox360Microphone)'=='true'">
+    <ClCompile>
+      <PreprocessorDefinitions>SDL_AUDIO_DRIVER_XBOX360_MICROPHONE=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\src\SDL.c" />
     <ClCompile Include="..\..\src\SDL_assert.c" />
@@ -271,7 +278,7 @@
     <ClCompile Include="..\..\src\file\xbox360\SDL_rwopsxbox360.c" />
     <ClCompile Include="..\..\src\filesystem\xbox360\SDL_sysfilesystem.c" />
     <ClCompile Include="..\..\src\haptic\SDL_haptic.c" />
-    <ClCompile Include="..\..\src\haptic\dummy\SDL_syshaptic.c" />
+    <ClCompile Include="..\..\src\haptic\xbox360\SDL_syshaptic.c" />
     <ClCompile Include="..\..\src\hidapi\SDL_hidapi.c" />
     <ClCompile Include="..\..\src\joystick\SDL_gamecontroller.c" />
     <ClCompile Include="..\..\src\joystick\SDL_joystick.c" />
@@ -356,6 +363,7 @@
     <ClCompile Include="..\..\src\video\SDL_video.c" />
     <ClCompile Include="..\..\src\video\SDL_yuv.c" />
     <ClCompile Include="..\..\src\video\xbox360\SDL_xbox360events.c" />
+    <ClCompile Include="..\..\src\video\xbox360\SDL_xbox360messagebox.c" />
     <ClCompile Include="..\..\src\video\xbox360\SDL_xbox360video.c" />
     <ClCompile Include="..\..\src\video\yuv2rgb\yuv_rgb_std.c" />
     <ClCompile Include="..\..\src\filesystem\SDL_filesystem.c" />
@@ -547,6 +555,7 @@
     <ClInclude Include="..\..\src\video\SDL_vulkan_internal.h" />
     <ClInclude Include="..\..\src\video\SDL_yuv_c.h" />
     <ClInclude Include="..\..\src\video\xbox360\SDL_xbox360events_c.h" />
+    <ClInclude Include="..\..\src\video\xbox360\SDL_xbox360messagebox.h" />
     <ClInclude Include="..\..\src\video\xbox360\SDL_xbox360video.h" />
     <ClInclude Include="..\..\src\video\yuv2rgb\yuv_rgb.h" />
     <ClInclude Include="..\..\src\video\yuv2rgb\yuv_rgb_common.h" />
@@ -565,6 +574,10 @@
   </ItemGroup>
   <PropertyGroup>
     <SDLXbox360DLLBase>0x88000000</SDLXbox360DLLBase>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SDLXbox360Microphone)'=='true'">
+    <SDLXbox360DLLLibs>xhv2.lib</SDLXbox360DLLLibs>
+    <SDLXbox360DLLLibs Condition="'$(Configuration)'=='Debug' or '$(Configuration)'=='CodeAnalysis'">xhvd2.lib</SDLXbox360DLLLibs>
   </PropertyGroup>
   <Import Project="..\SDL_Xbox360_Library.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

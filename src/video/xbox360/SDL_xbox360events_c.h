@@ -29,6 +29,10 @@ extern void XBOX360_InitKeyboard(_THIS);
 extern void XBOX360_PumpEvents(_THIS);
 extern void XBOX360_StartTextInput(_THIS);
 extern void XBOX360_StopTextInput(_THIS);
+extern SDL_bool XBOX360_HasScreenKeyboardSupport(_THIS);
+extern void XBOX360_ShowScreenKeyboard(_THIS, SDL_Window *window);
+extern void XBOX360_HideScreenKeyboard(_THIS, SDL_Window *window);
+extern SDL_bool XBOX360_IsScreenKeyboardShown(_THIS, SDL_Window *window);
 
 #endif /* SDL_xbox360events_c_h_ */
 

@@ -23,6 +23,8 @@
 #ifndef SDL_xbox360_h_
 #define SDL_xbox360_h_
 
+#include "../windows/SDL_windows.h"
+
 /* The Xbox 360's file paths take only '\' as a separator and have no
    current directory. This returns a path to SDL_free() that the system
    takes: '/' becomes '\', and a relative path (one without a drive, such
@@ -41,6 +43,18 @@ extern void XBOX360_SetSystemUIFrameFunc(XBOX360_SystemUIFrameFunc func, void *u
 
 /* While waiting for system UI: shows a frame, or else sleeps for one */
 extern void XBOX360_SystemUIFrame(void);
+
+/* Whether a renderer shows frames for system UI (see above); without one,
+   nothing is drawn, so the system UI isn't either */
+extern SDL_bool XBOX360_HasSystemUIFrameFunc(void);
+
+/* Waits for system UI started with an XOVERLAPPED, showing frames, and
+   returns its result: rc is what the function that started it returned */
+extern /* How long the system can refuse to show a screen (ERROR_ACCESS_DENIED)
+   right after another one closed */
+#define XBOX360_SYSTEM_UI_BUSY_WAIT 3000 /* ms */
+
+DWORD XBOX360_WaitForSystemUI(XOVERLAPPED *overlapped, DWORD rc);
 
 #endif /* SDL_xbox360_h_ */
 

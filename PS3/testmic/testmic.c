@@ -1,16 +1,17 @@
 /*
-  testmic: checks audio capture on the PS3.
+  testmic: checks audio capture on the PS3 and the Xbox 360.
 
-  After the user presses Cross each time, it records 3 seconds of quiet,
-  then 5 seconds while the user speaks, and
-  compares their levels; then it plays the recording back, and the user
-  presses Cross if they heard it, or Circle if not. Last, it closes the
+  After the user presses Cross (A on the Xbox 360) each time, it records
+  3 seconds of quiet, then 5 seconds while the user speaks, and compares
+  their levels; then it plays the recording back, and the user presses
+  Cross or A if they heard it, or Circle or B if not. Last, it closes the
   microphone and opens it again.
 
   With "noprompt", it doesn't wait for the user, and skips the playback.
 
-  SDL has to be built with SDL_AUDIO_DRIVER_PS3_MICROPHONE
-  (build it with /p:SDLPS3Microphone=true).
+  SDL has to be built with SDL_AUDIO_DRIVER_PS3_MICROPHONE or
+  SDL_AUDIO_DRIVER_XBOX360_MICROPHONE (build it with
+  /p:SDLPS3Microphone=true or /p:SDLXbox360Microphone=true).
 
   This software is provided 'as-is', without any express or implied
   warranty.  In no event will the authors be held liable for any damages
@@ -201,7 +202,7 @@ int main(int argc, char *argv[])
 
     count = SDL_GetNumAudioDevices(1);
     if (count == 0) {
-        SDL_Log("MIC no capture devices: was SDL built with SDL_AUDIO_DRIVER_PS3_MICROPHONE?");
+        SDL_Log("MIC no capture devices: was SDL built with microphone support?");
     }
     SDL_Log("MIC %d capture devices: %s", count, count > 0 ? SDL_GetAudioDeviceName(0, 1) : "");
     Check(count == 1, "one capture device");

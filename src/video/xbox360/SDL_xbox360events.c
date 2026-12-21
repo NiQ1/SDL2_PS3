@@ -23,9 +23,13 @@
 #ifdef SDL_VIDEO_DRIVER_XBOX360
 
 /* Xbox 360 event handling: USB keyboards and the chatpad through
-   XInputGetKeystroke(), and focus changes when the guide UI is shown.
-   Controllers are handled by the joystick driver. */
+   XInputGetKeystroke(), the system's keyboard as the on-screen keyboard,
+   and focus changes when the guide UI is shown. Controllers are handled
+   by the joystick driver. */
 
+#include "SDL_hints.h"
+#include "SDL_timer.h"
+#include "../../core/xbox360/SDL_xbox360.h"
 #include "../../events/SDL_events_c.h"
 #include "../../events/SDL_keyboard_c.h"
 
@@ -33,6 +37,25 @@
 #include "SDL_xbox360events_c.h"
 
 static SDL_bool text_input_active = SDL_FALSE;
+
+/* The on-screen keyboard: the system's keyboard, which is open until the
+   player enters the text or cancels, or the game hides it */
+#define XBOX360_OSK_TEXT_SIZE      256 /* characters, with the terminator */
+#define XBOX360_OSK_PROMPT_SIZE    128
+#define XBOX360_OSK_DEFAULT_PROMPT "Enter text"
+
+static struct
+{
+    XOVERLAPPED overlapped;
+    WCHAR text[XBOX360_OSK_TEXT_SIZE];
+    WCHAR prompt[XBOX360_OSK_PROMPT_SIZE];
+    SDL_bool open;     /* until the system's done with it */
+    SDL_bool canceled; /* hidden by the game */
+    SDL_bool reopen;   /* shown again by the game while it was closing */
+    SDL_bool pending;  /* waiting for the system to show it */
+    Uint32 pending_since;
+    SDL_bool focus_lost; /* the system's UI took the window's focus */
+} xbox360_osk;
 
 /* Fallback for keystrokes without a USB HID code (e.g. from the chatpad) */
 static SDL_Scancode XBOX360_ScancodeFromVirtualKey(WORD vk)
@@ -175,11 +198,18 @@ static void XBOX360_PumpNotifications(_THIS)
 
     while (XNotifyGetNext(data->notify_listener, 0, &id, &param)) {
         if (id == XN_SYS_UI && _this->windows) {
-            /* param is TRUE while the guide (or another system UI) is shown */
+            /* param is TRUE while the guide (or another system UI) is
+               shown. The game keeps the focus while it shows the on-screen
+               keyboard, as on other platforms (SDL_StopTextInput() only
+               hides it for the window with the focus). */
             if (param) {
-                SDL_SetKeyboardFocus(NULL);
-                SDL_SendWindowEvent(_this->windows, SDL_WINDOWEVENT_FOCUS_LOST, 0, 0);
-            } else {
+                if (!xbox360_osk.open && !xbox360_osk.focus_lost) {
+                    xbox360_osk.focus_lost = SDL_TRUE;
+                    SDL_SetKeyboardFocus(NULL);
+                    SDL_SendWindowEvent(_this->windows, SDL_WINDOWEVENT_FOCUS_LOST, 0, 0);
+                }
+            } else if (xbox360_osk.focus_lost) {
+                xbox360_osk.focus_lost = SDL_FALSE;
                 SDL_SetKeyboardFocus(_this->windows);
                 SDL_SendWindowEvent(_this->windows, SDL_WINDOWEVENT_FOCUS_GAINED, 0, 0);
             }
@@ -201,6 +231,108 @@ void XBOX360_StartTextInput(_THIS)
     text_input_active = SDL_TRUE;
 }
 
+static void XBOX360_OpenScreenKeyboard(void)
+{
+    const char *prompt = SDL_GetHint(SDL_HINT_SCREEN_KEYBOARD_PROMPT);
+    DWORD rc;
+
+    if (!prompt) {
+        prompt = XBOX360_OSK_DEFAULT_PROMPT;
+    }
+    if (MultiByteToWideChar(CP_UTF8, 0, prompt, -1, xbox360_osk.prompt, XBOX360_OSK_PROMPT_SIZE) == 0) {
+        xbox360_osk.prompt[0] = 0;
+    }
+
+    SDL_zero(xbox360_osk.overlapped);
+    SDL_zeroa(xbox360_osk.text);
+    rc = XShowKeyboardUI(XUSER_INDEX_ANY, VKBD_DEFAULT, L"", xbox360_osk.prompt[0] ? xbox360_osk.prompt : NULL, NULL,
+                         xbox360_osk.text, XBOX360_OSK_TEXT_SIZE, &xbox360_osk.overlapped);
+    if (rc == ERROR_ACCESS_DENIED) {
+        /* Right after another of the system's screens closed, the system
+           refuses to show one for a moment: it's tried again while events
+           are pumped */
+        if (!xbox360_osk.pending) {
+            xbox360_osk.pending = SDL_TRUE;
+            xbox360_osk.pending_since = SDL_GetTicks();
+        } else if (SDL_TICKS_PASSED(SDL_GetTicks(), xbox360_osk.pending_since + XBOX360_SYSTEM_UI_BUSY_WAIT)) {
+            xbox360_osk.pending = SDL_FALSE;
+            SDL_SetError("XShowKeyboardUI() failed (error %lu)", (unsigned long)rc);
+        }
+        return;
+    }
+    xbox360_osk.pending = SDL_FALSE;
+    if (rc != ERROR_IO_PENDING) {
+        SDL_SetError("XShowKeyboardUI() failed (error %lu)", (unsigned long)rc);
+        return;
+    }
+    xbox360_osk.open = SDL_TRUE;
+    xbox360_osk.canceled = SDL_FALSE;
+}
+
+/* Gets the text when the keyboard's closed, as SDL's other on-screen
+   keyboards do: the text, then Return, or Escape if it was canceled */
+static void XBOX360_PumpScreenKeyboard(void)
+{
+    if (xbox360_osk.open && XHasOverlappedIoCompleted(&xbox360_osk.overlapped)) {
+        const DWORD rc = XGetOverlappedResult(&xbox360_osk.overlapped, NULL, TRUE);
+
+        xbox360_osk.open = SDL_FALSE;
+        if (!xbox360_osk.canceled) {
+            if (rc == ERROR_SUCCESS) {
+                char text[XBOX360_OSK_TEXT_SIZE * 3];
+
+                xbox360_osk.text[XBOX360_OSK_TEXT_SIZE - 1] = 0;
+                if (WideCharToMultiByte(CP_UTF8, 0, xbox360_osk.text, -1, text, sizeof(text), NULL, NULL) > 0 && *text) {
+                    SDL_SendKeyboardText(text);
+                }
+                SDL_SendKeyboardKeyAutoRelease(SDL_SCANCODE_RETURN);
+            } else {
+                /* B closes it with an error (ERROR_FUNCTION_FAILED) */
+                SDL_SendKeyboardKeyAutoRelease(SDL_SCANCODE_ESCAPE);
+            }
+        }
+        xbox360_osk.canceled = SDL_FALSE;
+    }
+    if (xbox360_osk.reopen && !xbox360_osk.open) {
+        xbox360_osk.reopen = SDL_FALSE;
+        XBOX360_OpenScreenKeyboard();
+    } else if (xbox360_osk.pending) {
+        XBOX360_OpenScreenKeyboard();
+    }
+}
+
+SDL_bool XBOX360_HasScreenKeyboardSupport(_THIS)
+{
+    return SDL_TRUE;
+}
+
+void XBOX360_ShowScreenKeyboard(_THIS, SDL_Window *window)
+{
+    if (!xbox360_osk.open) {
+        if (!xbox360_osk.pending) {
+            XBOX360_OpenScreenKeyboard();
+        }
+    } else if (xbox360_osk.canceled) {
+        /* It's closing: it's opened again once it's closed */
+        xbox360_osk.reopen = SDL_TRUE;
+    }
+}
+
+void XBOX360_HideScreenKeyboard(_THIS, SDL_Window *window)
+{
+    xbox360_osk.reopen = SDL_FALSE;
+    xbox360_osk.pending = SDL_FALSE;
+    if (xbox360_osk.open && !xbox360_osk.canceled) {
+        xbox360_osk.canceled = SDL_TRUE;
+        XCancelOverlapped(&xbox360_osk.overlapped);
+    }
+}
+
+SDL_bool XBOX360_IsScreenKeyboardShown(_THIS, SDL_Window *window)
+{
+    return (xbox360_osk.open && !xbox360_osk.canceled) || xbox360_osk.reopen || xbox360_osk.pending;
+}
+
 void XBOX360_StopTextInput(_THIS)
 {
     text_input_active = SDL_FALSE;
@@ -208,6 +340,7 @@ void XBOX360_StopTextInput(_THIS)
 
 void XBOX360_PumpEvents(_THIS)
 {
+    XBOX360_PumpScreenKeyboard();
     XBOX360_PumpKeyboard();
     XBOX360_PumpNotifications(_this);
 }

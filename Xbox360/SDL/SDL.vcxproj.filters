@@ -118,7 +118,7 @@
     <Filter Include="Source Files\haptic">
       <UniqueIdentifier>{e8b1cc7b-f10a-53e4-b65d-e6bd2bafb757}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\haptic\dummy">
+    <Filter Include="Source Files\haptic\xbox360">
       <UniqueIdentifier>{513abe75-3666-5410-bf53-11e3c4dd7f91}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files\hidapi">
@@ -318,8 +318,8 @@
     <ClCompile Include="..\..\src\haptic\SDL_haptic.c">
       <Filter>Source Files\haptic</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\haptic\dummy\SDL_syshaptic.c">
-      <Filter>Source Files\haptic\dummy</Filter>
+    <ClCompile Include="..\..\src\haptic\xbox360\SDL_syshaptic.c">
+      <Filter>Source Files\haptic\xbox360</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\hidapi\SDL_hidapi.c">
       <Filter>Source Files\hidapi</Filter>
@@ -571,6 +571,9 @@
       <Filter>Source Files\video</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\video\xbox360\SDL_xbox360events.c">
+      <Filter>Source Files\video\xbox360</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\video\xbox360\SDL_xbox360messagebox.c">
       <Filter>Source Files\video\xbox360</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\video\xbox360\SDL_xbox360video.c">
@@ -1140,6 +1143,9 @@
       <Filter>Header Files\video</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\video\xbox360\SDL_xbox360events_c.h">
+      <Filter>Header Files\video\xbox360</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\video\xbox360\SDL_xbox360messagebox.h">
       <Filter>Header Files\video\xbox360</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\video\xbox360\SDL_xbox360video.h">

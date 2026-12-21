@@ -24,6 +24,12 @@
     <SDLXbox360Lib_SDL_image>$(SDLXbox360Lib_SDL_image);$(SDLXbox360Root)external\tiff-4.7.0\Xbox360\$(Configuration)\tiff.lib;$(SDLXbox360Root)external\libpng-1.6.44\projects\xbox360\$(Configuration)\libpng.lib;$(SDLXbox360Root)external\jpeg-9f\Xbox360\$(Configuration)\jpeg-9f.lib;$(SDLXbox360Root)external\zlib-1.3.1\Xbox360\$(Configuration)\zlib.lib</SDLXbox360Lib_SDL_image>
     <SDLXbox360Lib_SDL_ttf>$(SDLXbox360Lib_SDL_ttf);$(SDLXbox360Root)external\freetype-2.13.3\builds\xbox360\$(Configuration)\freetype.lib;$(SDLXbox360Root)external\zlib-1.3.1\Xbox360\$(Configuration)\zlib.lib</SDLXbox360Lib_SDL_ttf>
   </PropertyGroup>
+  <!-- With /p:SDLXbox360Microphone=true, the static SDL.lib records through
+       the voice library -->
+  <PropertyGroup Condition="'$(SDLXbox360Library)'!='Shared' and '$(SDLXbox360Microphone)'=='true'">
+    <SDLXbox360Lib_SDL Condition="'$(Configuration)'=='Debug' or '$(Configuration)'=='CodeAnalysis'">$(SDLXbox360Lib_SDL);xhvd2.lib</SDLXbox360Lib_SDL>
+    <SDLXbox360Lib_SDL Condition="'$(Configuration)'!='Debug' and '$(Configuration)'!='CodeAnalysis'">$(SDLXbox360Lib_SDL);xhv2.lib</SDLXbox360Lib_SDL>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(SDLXbox360Library)'=='Shared'">
     <OutDir>$(ProjectDir)$(Configuration)_Shared\</OutDir>
     <IntDir>$(ProjectDir)$(Configuration)_Shared\</IntDir>

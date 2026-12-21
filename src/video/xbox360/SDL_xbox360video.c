@@ -38,6 +38,7 @@
 
 #include "SDL_xbox360video.h"
 #include "SDL_xbox360events_c.h"
+#include "SDL_xbox360messagebox.h"
 
 static void XBOX360_GetBackBufferSize(int *w, int *h, float *refresh_rate)
 {
@@ -175,6 +176,10 @@ static SDL_VideoDevice *XBOX360_CreateDevice(void)
     device->PumpEvents = XBOX360_PumpEvents;
     device->StartTextInput = XBOX360_StartTextInput;
     device->StopTextInput = XBOX360_StopTextInput;
+    device->HasScreenKeyboardSupport = XBOX360_HasScreenKeyboardSupport;
+    device->ShowScreenKeyboard = XBOX360_ShowScreenKeyboard;
+    device->HideScreenKeyboard = XBOX360_HideScreenKeyboard;
+    device->IsScreenKeyboardShown = XBOX360_IsScreenKeyboardShown;
 
     device->free = XBOX360_DeleteDevice;
 
@@ -184,7 +189,7 @@ static SDL_VideoDevice *XBOX360_CreateDevice(void)
 VideoBootStrap XBOX360_bootstrap = {
     XBOX360VID_DRIVER_NAME, "Xbox 360 video driver",
     XBOX360_CreateDevice,
-    NULL /* no ShowMessageBox implementation */
+    XBOX360_ShowMessageBox
 };
 
 #endif /* SDL_VIDEO_DRIVER_XBOX360 */

@@ -25,6 +25,10 @@
 
 #include "../../core/windows/SDL_windows.h"
 #include <xaudio2.h>
+#ifdef SDL_AUDIO_DRIVER_XBOX360_MICROPHONE
+#include <xhv2.h>
+#include "../../SDL_dataqueue.h"
+#endif
 
 #include "../SDL_sysaudio.h"
 
@@ -41,6 +45,12 @@ struct SDL_PrivateAudioData
     Uint8 *mixbuf;
     int mixlen;
     int nextbuf;
+#ifdef SDL_AUDIO_DRIVER_XBOX360_MICROPHONE
+    PIXHV2ENGINE xhv;
+    DWORD mic_user;      /* the controller whose headset is recorded */
+    SDL_DataQueue *mic_queue;
+    SDL_sem *mic_ready;  /* posted when there's new audio */
+#endif
 };
 
 #endif /* SDL_xbox360audio_h_ */

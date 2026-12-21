@@ -21,14 +21,17 @@ Xbox360/rendercompare, benchsprites and benchstream build the PS3's
 renderer tests (correctness against the software renderer, sprite costs,
 full screen streaming). Xbox360/teststorage checks storage (it builds
 PS3/teststorage/teststorage.c); it needs a signed-in profile, and the first
-time, a storage device picked.
+time, a storage device picked. Xbox360/testsystemui checks message boxes,
+the on-screen keyboard and rumble through the haptic API, and
+Xbox360/testmic (PS3/testmic/testmic.c) the headset microphone.
 
 
 Linking an application:
 
 SDL.lib plus xapilib.lib, d3d9.lib, xgraphics.lib, xboxkrnl.lib, xaudio2.lib
 and xmcore.lib (the "d" variants for debug builds). SDL_net also needs
-xnet.lib. The other libraries: SDL_image, SDL_mixer, SDL_ttf, SDL_net,
+xnet.lib, and SDL built with headset capture (below) xhv2.lib. The other
+libraries: SDL_image, SDL_mixer, SDL_ttf, SDL_net,
 opusfile, libopus, libvorbis, libogg, libflac, mpg123, libmodplug, freetype,
 tiff, libpng, jpeg-9f and zlib. Each project writes its .lib to a
 <Configuration> folder next to its .vcxproj; Xbox360/testsdl (testlibs.c)
@@ -134,10 +137,16 @@ Implementation notes:
   the YUV formats YV12, IYUV, NV12, NV21, YUY2 and UYVY, which the pixel
   shaders convert (the same 16 as on the PS3, as many as SDL2 can list;
   SDL converts others on the CPU). Render targets are kept as ARGB8888 or
-  RGB888, and updates of targets in other formats are converted. Render targets use EDRAM;
-  their contents are resolved into textures and restored when the target
-  changes, so they behave like on other platforms. Render targets have to
-  fit in EDRAM (10 MB, e.g. up to about 1600x1600). Rectangles and copies
+  RGB888, and updates of targets in other formats are converted.
+  Render targets are drawn in EDRAM, the GPU's 10 MB of render memory, and
+  have to fit in it (e.g. up to about 1600x1600). A target that fits beside
+  the screen (up to about 1280x1320 at 1280x720) is drawn there, so the
+  screen stays in EDRAM while the game draws to the target; a larger one
+  is drawn where the screen is, which is saved and restored around it.
+  Each target's contents are copied into its texture when the game draws
+  to something else, and drawn back into EDRAM when it draws to the target
+  again, unless it starts with SDL_RenderClear(). Drawing a 64x64 target
+  and copying it to the screen costs about 16 us. Rectangles and copies
   are quads, and consecutive draws with the same texture and blend mode are
   merged into one, like on the PS3: a 64x64 sprite costs about 0.7 us of
   CPU time, and the GPU fits about 5400 of them in a 60 fps frame at
@@ -146,9 +155,22 @@ Implementation notes:
   area is updated or locked while the GPU still uses it (as when it's
   updated every frame) gets a second copy, and the two take turns, so
   that doesn't wait; partial updates still wait, because the CPU reads
-  texture memory too slowly to copy the rest over.
+  texture memory too slowly to copy the rest over. SDL_RenderReadPixels()
+  of 1280x720 takes about 22 ms in a 32-bit RGB format (most of it the
+  XDK's untiling), and longer in others, which SDL converts.
 - Audio: XAudio2, 16-bit or float PCM at any rate (XAudio2 resamples to
   the console's 48 kHz).
+- Audio capture (optional): the headset of the first controller that has
+  one, through the voice library (XHV2), as 16 kHz mono, which SDL converts
+  to what the game asks for. It's off by default, because it starts the
+  voice library, which a game using it for voice chat starts itself, and so
+  that games that don't need it don't link xhv2.lib; build SDL with
+  SDL_AUDIO_DRIVER_XBOX360_MICROPHONE defined to turn it on. With MSBuild,
+  pass /p:SDLXbox360Microphone=true to the game's (or the solution's) build,
+  so that it reaches SDL's project too; SDL_Xbox360.props then adds
+  xhv2.lib to $(SDLXbox360Lib_SDL). It's one default capture device, which
+  fails to open without a headset; if the headset is unplugged, the device
+  is lost and has to be opened again.
 - SDL_LoadObject() loads Xbox 360 DLLs built with
   src/loadso/xbox360/SDL_x360dll_module.c and SDL_x360dll.def (see
   SDL_x360dll.h). The system finds a DLL's exports only by number, so such a
@@ -165,6 +187,21 @@ Implementation notes:
   SDL's Windows XInput driver (the player number matches the ring of light).
   The guide button is reserved by the system.
 - Keyboard: USB keyboards and the chatpad, including text input events.
+- On-screen keyboard: SDL_StartTextInput() shows the system's keyboard
+  (SDL_HINT_ENABLE_SCREEN_KEYBOARD set to 0 turns that off), titled with
+  SDL_HINT_SCREEN_KEYBOARD_PROMPT ("Enter text" if it isn't set). When the
+  player is done, the text comes as a text input event, followed by a
+  Return key press; if they cancel it, an Escape key press. The keyboard
+  holds up to 255 characters. SDL_StopTextInput() closes it.
+- Message boxes: SDL_ShowMessageBox() shows the system's message box, with
+  up to 3 buttons (its font lacks some scripts, such as Hebrew). B picks
+  the button marked SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT (or returns -1
+  without one). The title is cut to the 64 characters the system takes,
+  the message to 512 and the buttons to 32. Like storage's screens, it's
+  drawn over the renderer's last frame; without a renderer, SDL shows
+  black frames under it.
+- Haptic: each connected controller is a haptic device with the left/right
+  effect (and so SDL_HapticRumblePlay()), driving its two motors.
 - SDL_net uses XNet. It bypasses Xbox Live security, which only works on
   development kits.
 - SDL_image supports the same formats as on the PS3 (see README.PS3);
@@ -177,11 +214,10 @@ Not supported:
 
 - Mouse (only available through the devkit's debug channel).
 - SDL_GetPrefPath(); use storage for saves.
-- Haptic and sensor APIs (controller rumble works through
-  SDL_GameControllerRumble()/SDL_JoystickRumble()).
+- Sensors (the controllers have none).
 
 
 Notes:
 
-- This is work in progress! It compiles and links, but hasn't been tested on
-  hardware yet.
+- Tested on a development kit with the programs above. Headset capture has
+  only been tested without a headset connected.

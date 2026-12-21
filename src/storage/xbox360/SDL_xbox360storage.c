@@ -87,19 +87,6 @@ static SDL_bool X360_SetErrorCode(const char *what, DWORD rc)
     return SDL_FALSE;
 }
 
-/* Waits for an asynchronous call that shows system UI, showing frames for
-   it, and returns its result */
-static DWORD X360_Wait(XOVERLAPPED *overlapped, DWORD rc)
-{
-    if (rc != ERROR_IO_PENDING) {
-        return rc;
-    }
-    while (!XHasOverlappedIoCompleted(overlapped)) {
-        XBOX360_SystemUIFrame();
-    }
-    return XGetOverlappedResult(overlapped, NULL, TRUE);
-}
-
 /* Shows the system's sign-in screen and waits until it's closed */
 static void X360_ShowSignIn(void)
 {
@@ -251,7 +238,7 @@ static SDL_bool X360_Create(X360_Storage *storage, Uint64 bytes)
             SDL_zero(overlapped);
             requested.QuadPart = XContentCalculateSize(bytes, 1);
             device = 0;
-            rc = X360_Wait(&overlapped, XShowDeviceSelectorUI(storage->user, XCONTENTTYPE_SAVEDGAME, 0, requested, &device, &overlapped));
+            rc = XBOX360_WaitForSystemUI(&overlapped, XShowDeviceSelectorUI(storage->user, XCONTENTTYPE_SAVEDGAME, 0, requested, &device, &overlapped));
             if (rc != ERROR_SUCCESS || !device) {
                 storage->declined = SDL_TRUE;
                 SDL_SetError("No storage device was picked to save to");
