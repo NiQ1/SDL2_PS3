@@ -96,7 +96,10 @@ Implementation notes:
   render targets. The common 32 and 16 bit formats are read by the RSX
   directly, without converting updates, and YUV textures (IYUV, YV12, NV12,
   NV21, YUY2, UYVY) are converted to RGB by the RSX while drawing. Large
-  texture updates are copied with SPUs (see "SPU usage" below).
+  texture updates are copied with SPUs (see "SPU usage" below). Static
+  textures whose sides are powers of two are swizzled, so large ones draw
+  as fast turned or scaled down as straight (SDL_HINT_PS3_RENDER_SWIZZLE
+  "0" keeps them row by row).
 - Audio: libaudio, 48 kHz stereo float. SDL converts other formats; mixing
   and resampling are done on an SPU (see "SPU usage" below), and 16-bit to
   and from float conversion with VMX, or on the SPU for buffers of 8192

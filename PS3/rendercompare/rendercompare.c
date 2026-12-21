@@ -543,6 +543,69 @@ static void SceneCopyBlendedOnly(SDL_Renderer *r, Resources *res)
     Copy(r, res->sprite, 10, 10, 64, 64);
 }
 
+/* A static texture with a different colour in each texel, updated in full
+   and then in part, drawn scaled up without filtering. Renderers may keep
+   static textures in another layout (the PS3's swizzles them when their
+   sides are powers of two), so this checks every texel lands in place. */
+static void DrawStaticTexture(SDL_Renderer *r, Uint32 format, int w, int h, int x, int y, int scale)
+{
+    SDL_Texture *t = SDL_CreateTexture(r, format, SDL_TEXTUREACCESS_STATIC, w, h);
+    Uint32 *argb = (Uint32 *)SDL_malloc((size_t)w * h * 4);
+    void *pixels = SDL_malloc((size_t)w * h * 4);
+    const int bpp = SDL_BYTESPERPIXEL(format);
+    SDL_Rect part;
+    int i;
+
+    if (!t || !argb || !pixels) {
+        SDL_Log("RCMP static %dx%d texture: %s", w, h, SDL_GetError());
+        SDL_DestroyTexture(t);
+        SDL_free(argb);
+        SDL_free(pixels);
+        return;
+    }
+    for (i = 0; i < w * h; ++i) {
+        argb[i] = 0xFF000000 | ((Uint32)(i * 37) & 0xFF) << 16 | ((Uint32)(i * 11 + 64) & 0xFF) << 8 | (Uint32)((i / w) * 29 & 0xFF);
+    }
+    SDL_ConvertPixels(w, h, SDL_PIXELFORMAT_ARGB8888, argb, w * 4, format, pixels, w * bpp);
+    SDL_UpdateTexture(t, NULL, pixels, w * bpp);
+
+    /* Then an odd part of it in white and grey stripes */
+    part.x = w / 3;
+    part.y = h / 5;
+    part.w = SDL_max(1, w / 2 - 1);
+    part.h = SDL_max(1, h / 2 + 1);
+    for (i = 0; i < part.w * part.h; ++i) {
+        argb[i] = ((i / part.w) & 1) ? 0xFFFFFFFF : 0xFF606060;
+    }
+    SDL_ConvertPixels(part.w, part.h, SDL_PIXELFORMAT_ARGB8888, argb, part.w * 4, format, pixels, part.w * bpp);
+    SDL_UpdateTexture(t, &part, pixels, part.w * bpp);
+
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
+    Copy(r, t, x, y, w * scale, h * scale);
+    SDL_DestroyTexture(t);
+    SDL_free(argb);
+    SDL_free(pixels);
+}
+
+static void SceneStaticTextures(SDL_Renderer *r, Resources *res)
+{
+    Background(r);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 32, 16, 4, 4, 4);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_RGB565, 32, 16, 140, 4, 4);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 64, 64, 4, 74, 2);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB4444, 16, 32, 140, 74, 2);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 24, 20, 180, 74, 3); /* not powers of two */
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 1, 16, 260, 74, 4);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 2, 16, 270, 74, 4);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 4, 8, 284, 74, 4);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 16, 1, 140, 150, 4);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_RGB565, 16, 2, 140, 160, 4);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 1, 1, 220, 150, 8);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB8888, 8, 4, 240, 150, 4);
+    (void)res;
+}
+
 static const Scene scenes[] = {
     { "clear", SceneClear, 0.0 },
     { "fill opaque", SceneFillOpaque, 0.0 },
@@ -565,6 +628,7 @@ static const Scene scenes[] = {
     { "copy blended only", SceneCopyBlendedOnly, 0.5 },
     { "many render targets", SceneManyTargets, 0.5 },
     { "targets kept", SceneTargetsKept, 0.0 },
+    { "static textures", SceneStaticTextures, 0.0 },
 };
 
 static int ChannelDiff(Uint32 a, Uint32 b)

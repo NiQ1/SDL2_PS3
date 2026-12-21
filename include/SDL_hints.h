@@ -2118,6 +2118,27 @@ extern "C" {
 #define SDL_HINT_PS3_RENDER_SPUS    "SDL_PS3_RENDER_SPUS"
 
 /**
+ * A variable controlling whether the PS3 renderer keeps static textures
+ * swizzled
+ *
+ * Swizzled textures keep texels that are near each other on screen near
+ * each other in memory, so the RSX reads them about as fast however they're
+ * drawn: a 1024x1024 texture turned 90 degrees draws about a third faster,
+ * and shrunk to half its size with linear filtering more than twice as fast.
+ * Only shrinking without filtering, and without turning, is slower (by about
+ * a third). Only static textures whose sides are powers of two can be
+ * swizzled; others are always kept row by row.
+ *
+ * This variable can be set to the following values:
+ *
+ * - "0": Static textures are kept row by row
+ * - "1": Static textures whose sides are powers of two are swizzled
+ *
+ * By default this variable is "1". It's read when a texture is created.
+ */
+#define SDL_HINT_PS3_RENDER_SWIZZLE    "SDL_PS3_RENDER_SWIZZLE"
+
+/**
  * A variable controlling whether SDL mixes, resamples and converts audio on
  * an SPU on the PS3
  *

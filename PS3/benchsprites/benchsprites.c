@@ -3,14 +3,17 @@
 
   Measures how long drawing a 1280x720 frame takes with an increasing number
   of sprites of each kind (opaque, alpha blended, scaled, tinted, rotated,
-  additive, filled rectangles, geometry, full screen layers), and estimates
+  additive, filled rectangles, geometry, full screen layers, a large
+  texture drawn straight and turned, which reads it across its rows), and estimates
   how many fit in a 60 fps frame. The drawing time is measured between two
   one pixel reads, which make the renderer finish everything queued, so it
   isn't rounded to the display refresh and doesn't include presenting. Every
   frame starts with a clear, like a game would. The CPU's share is measured
   too: the time until SDL_RenderFlush() returns, which covers the draw calls
   and turning them into GPU commands, but not waiting for the GPU. Needs no input and quits when
-  done; results go to the log.
+  done; results go to the log. Arguments: "filter" draws scaled textures
+  with linear filtering, and "linear" keeps the PS3 renderer from swizzling
+  textures, to compare.
 
   This software is provided 'as-is', without any express or implied warranty.
   In no event will the authors be held liable for any damages arising from the
@@ -48,7 +51,12 @@ typedef enum
     DRAW_POINTS,
     DRAW_LINES,
     DRAW_TARGET_ROUND_TRIP,
-    DRAW_SCREEN_TARGET
+    DRAW_SCREEN_TARGET,
+    DRAW_BIG_STRAIGHT,
+    DRAW_BIG_TURNED_45,
+    DRAW_BIG_TURNED_90,
+    DRAW_BIG_HALF_STRAIGHT,
+    DRAW_BIG_HALF_TURNED_90
 } DrawKind;
 
 typedef struct
@@ -74,8 +82,16 @@ static const Scenario scenarios[] = {
     { DRAW_POINTS, "colored point", 256 },
     { DRAW_LINES, "colored line 64 long", 64 },
     { DRAW_TARGET_ROUND_TRIP, "64x64 render target drawn and copied", 1 },
-    { DRAW_SCREEN_TARGET, "frame drawn in a screen sized target", 1 }
+    { DRAW_SCREEN_TARGET, "frame drawn in a screen sized target", 1 },
+    { DRAW_BIG_STRAIGHT, "720x720 of a 1024x1024 texture", 1 },
+    { DRAW_BIG_TURNED_45, "720x720 of a 1024x1024 texture at 45", 1 },
+    { DRAW_BIG_TURNED_90, "720x720 of a 1024x1024 texture at 90", 1 },
+    { DRAW_BIG_HALF_STRAIGHT, "1024x1024 texture at half size", 1 },
+    { DRAW_BIG_HALF_TURNED_90, "1024x1024 texture at half size at 90", 1 }
 };
+
+#define BIG_SIZE  1024
+#define BIG_DRAWN 720
 
 typedef struct
 {
@@ -208,6 +224,7 @@ typedef struct
     SDL_Texture *opaque_layer;
     SDL_Texture *target;
     SDL_Texture *screen_target;
+    SDL_Texture *big;
 } Resources;
 
 static void DrawScene(SDL_Renderer *renderer, const Resources *res, DrawKind kind, int count)
@@ -312,6 +329,29 @@ static void DrawScene(SDL_Renderer *renderer, const Resources *res, DrawKind kin
             SDL_RenderCopy(renderer, res->target, NULL, &dst);
         }
         break;
+    case DRAW_BIG_STRAIGHT:
+    case DRAW_BIG_TURNED_45:
+    case DRAW_BIG_TURNED_90:
+    case DRAW_BIG_HALF_STRAIGHT:
+    case DRAW_BIG_HALF_TURNED_90:
+    {
+        /* Opaque, so it's only reading the texture and writing the screen;
+           turned 90 degrees, neighbouring pixels on screen read texels a
+           texture row apart */
+        const SDL_bool half = (kind == DRAW_BIG_HALF_STRAIGHT || kind == DRAW_BIG_HALF_TURNED_90);
+        const double angle = (kind == DRAW_BIG_TURNED_45) ? 45.0 : (kind == DRAW_BIG_TURNED_90 || kind == DRAW_BIG_HALF_TURNED_90) ? 90.0 : 0.0;
+        SDL_Rect src;
+
+        src.x = src.y = (BIG_SIZE - BIG_DRAWN) / 2;
+        src.w = src.h = BIG_DRAWN;
+        dst.w = dst.h = half ? BIG_SIZE / 2 : BIG_DRAWN;
+        dst.x = (SCREEN_W - dst.w) / 2;
+        dst.y = (SCREEN_H - dst.h) / 2;
+        for (i = 0; i < count; ++i) {
+            SDL_RenderCopyEx(renderer, res->big, half ? NULL : &src, &dst, angle, NULL, SDL_FLIP_NONE);
+        }
+        break;
+    }
     case DRAW_SCREEN_TARGET:
         /* How many ported games draw: each frame in a target, then scaled
            to the screen; count is the sprites drawn in it */
@@ -327,6 +367,30 @@ static void DrawScene(SDL_Renderer *renderer, const Resources *res, DrawKind kin
         SDL_RenderCopy(renderer, res->screen_target, NULL, NULL);
         break;
     }
+}
+
+/* A large opaque texture with noise, so no two neighbouring texels match */
+static SDL_Texture *CreateBigTexture(SDL_Renderer *renderer)
+{
+    SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, BIG_SIZE, BIG_SIZE);
+    Uint32 *pixels;
+    int i;
+
+    if (!texture) {
+        return NULL;
+    }
+    pixels = (Uint32 *)SDL_malloc(BIG_SIZE * BIG_SIZE * 4);
+    if (!pixels) {
+        SDL_DestroyTexture(texture);
+        return NULL;
+    }
+    for (i = 0; i < BIG_SIZE * BIG_SIZE; ++i) {
+        pixels[i] = 0xFF000000 | (Random() & 0xFFFFFF);
+    }
+    SDL_UpdateTexture(texture, NULL, pixels, BIG_SIZE * 4);
+    SDL_free(pixels);
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+    return texture;
 }
 
 /* Makes the renderer execute everything queued and wait for the GPU */
@@ -382,8 +446,15 @@ int main(int argc, char *argv[])
     double clear_ms = 0.0, clear_cpu_ms = 0.0;
     size_t i;
 
-    (void)argc;
-    (void)argv;
+    /* "linear" keeps all textures row by row, without swizzling them on the
+       PS3; "filter" filters scaled textures */
+    for (i = 1; i < (size_t)argc; ++i) {
+        if (SDL_strcmp(argv[i], "linear") == 0) {
+            SDL_SetHint("SDL_PS3_RENDER_SWIZZLE", "0"); /* SDL_HINT_PS3_RENDER_SWIZZLE */
+        } else if (SDL_strcmp(argv[i], "filter") == 0) {
+            SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+        }
+    }
 
     if (SDL_Init(SDL_INIT_VIDEO) < 0) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
@@ -409,7 +480,8 @@ int main(int argc, char *argv[])
     res.opaque_layer = CreateLayerTexture(renderer, SDL_TRUE);
     res.target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, SPRITE_SIZE, SPRITE_SIZE);
     res.screen_target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, SCREEN_W, SCREEN_H);
-    if (!verts || !res.sprite || !res.opaque_sprite || !res.layer || !res.opaque_layer || !res.target || !res.screen_target) {
+    res.big = CreateBigTexture(renderer);
+    if (!verts || !res.sprite || !res.opaque_sprite || !res.layer || !res.opaque_layer || !res.target || !res.screen_target || !res.big) {
         SDL_Log("Setup failed: %s", SDL_GetError());
         return 1;
     }
@@ -471,6 +543,7 @@ int main(int argc, char *argv[])
     SDL_DestroyTexture(res.opaque_sprite);
     SDL_DestroyTexture(res.layer);
     SDL_DestroyTexture(res.opaque_layer);
+    SDL_DestroyTexture(res.big);
     SDL_free(verts);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

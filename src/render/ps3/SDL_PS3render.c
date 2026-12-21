@@ -318,7 +318,9 @@ typedef struct
     Uint8 location; /* CELL_GCM_LOCATION_LOCAL or CELL_GCM_LOCATION_MAIN */
     int tile;       /* tile region covering the pixels, or PS3_NO_TILE */
     Uint32 offset;  /* RSX offset of the pixels */
-    Uint32 pitch;
+    Uint32 pitch;   /* 0 when swizzled */
+    SDL_bool swizzled; /* texels in the RSX's swizzled order, not row by row */
+    int w, h;
     Uint32 bytes_per_pixel;
     Uint32 storage_format; /* ARGB8888 or RGB888 for render targets, else the texture's */
     CellGcmTexture gcm;
@@ -1019,7 +1021,8 @@ static Uint32 PS3_GetRemap(Uint8 from_a, Uint8 from_r, Uint8 from_g, Uint8 from_
 static void PS3_SetupGcmTexture(CellGcmTexture *gcm, Uint8 gcm_format, Uint32 remap, int w, int h,
                                 Uint8 location, Uint32 pitch, Uint32 offset)
 {
-    gcm->format = gcm_format | CELL_GCM_TEXTURE_LN | CELL_GCM_TEXTURE_NR;
+    /* No pitch means swizzled */
+    gcm->format = gcm_format | (pitch ? CELL_GCM_TEXTURE_LN : CELL_GCM_TEXTURE_SZ) | CELL_GCM_TEXTURE_NR;
     gcm->mipmap = 1;
     gcm->dimension = CELL_GCM_TEXTURE_DIMENSION_2;
     gcm->cubemap = CELL_GCM_FALSE;
@@ -1094,6 +1097,19 @@ static int PS3_CreateYUVTexture(PS3_RenderData *data, SDL_Texture *texture, cons
     return 0;
 }
 
+/* Static textures whose sides are powers of two are kept swizzled
+   (SDL_HINT_PS3_RENDER_SWIZZLE): the RSX reads them faster when they're
+   turned or scaled down. The others can't be (swizzling needs powers of
+   two), and streaming textures and render targets are kept row by row for
+   locking and drawing into. */
+static SDL_bool PS3_CanSwizzle(const SDL_Texture *texture)
+{
+    return texture->access == SDL_TEXTUREACCESS_STATIC &&
+           texture->w >= 1 && texture->w < 4096 && !(texture->w & (texture->w - 1)) &&
+           texture->h >= 1 && texture->h < 4096 && !(texture->h & (texture->h - 1)) &&
+           SDL_GetHintBoolean(SDL_HINT_PS3_RENDER_SWIZZLE, SDL_TRUE);
+}
+
 static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
 {
     PS3_RenderData *data = (PS3_RenderData *)renderer->driverdata;
@@ -1119,11 +1135,20 @@ static int PS3_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     }
     texdata->bytes_per_pixel = format->bytes_per_pixel;
     texdata->storage_format = format->format;
+    texdata->w = texture->w;
+    texdata->h = texture->h;
     row_bytes = (Uint32)texture->w * texdata->bytes_per_pixel;
 
     texdata->location = CELL_GCM_LOCATION_LOCAL;
     if (texture->access == SDL_TEXTUREACCESS_TARGET) {
         texdata->pixels = PS3_AllocSurfaceMemory(data, row_bytes, (Uint32)texture->h, SDL_TRUE, &texdata->pitch, &texdata->tile);
+    } else if (PS3_CanSwizzle(texture)) {
+        /* Swizzled, so that texels near each other on screen are near each
+           other in memory however the texture is turned or scaled */
+        texdata->pixels = rsxMemalign(PS3_TEXTURE_ALIGN, row_bytes * (Uint32)texture->h);
+        texdata->pitch = 0;
+        texdata->swizzled = texdata->pixels ? SDL_TRUE : SDL_FALSE;
+        texdata->tile = PS3_NO_TILE;
     } else {
         texdata->pitch = (row_bytes + PS3_PITCH_ALIGN - 1) & ~(PS3_PITCH_ALIGN - 1);
         texdata->pixels = rsxMemalign(PS3_TEXTURE_ALIGN, texdata->pitch * (Uint32)texture->h);
@@ -1163,6 +1188,14 @@ static void PS3_QueueTextureUpload(PS3_RenderData *data, PS3_TextureData *texdat
     /* The RSX may still be drawing with the old pixels */
     if (data->drawn_since_barrier) {
         PS3_Barrier(data);
+    }
+    if (texdata->swizzled) {
+        /* The RSX swizzles the rows as it copies them */
+        cellGcmSetConvertSwizzleFormat(data->context, texdata->offset, (Uint32)texdata->w, (Uint32)texdata->h,
+                                       (Uint32)x, (Uint32)y, src_offset, src_pitch, (Uint32)src_x, (Uint32)src_y,
+                                       (Uint32)w, (Uint32)h, texdata->bytes_per_pixel, CELL_GCM_TRANSFER_MAIN_TO_LOCAL);
+        data->need_barrier = SDL_TRUE;
+        return;
     }
     cellGcmSetTransferImage(data->context,
                             texdata->location == CELL_GCM_LOCATION_LOCAL ? CELL_GCM_TRANSFER_MAIN_TO_LOCAL : CELL_GCM_TRANSFER_MAIN_TO_MAIN,
