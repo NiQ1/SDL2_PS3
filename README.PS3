@@ -267,6 +267,16 @@ work can share SDL's SPUs instead of holding SPUs of its own.
 SPUs can't access PPU thread stacks, so audio and texture data on a stack
 is always handled by the CPU.
 
+The thread that hands work to the SPUs waits for it without holding the
+CPU. Long jobs (large copies and mixes) sleep until the SPU task wakes them
+with a SPURS event flag. Short ones, which take a few tens of microseconds,
+spin for at most 50 microseconds, as sleeping and waking up would make them
+take several times longer, and then sleep between looks, so a job held up
+by other SPU work (such as a game's own) doesn't keep the CPU busy. SDL_mixer's
+SPU decoders wait asleep, looking every 50 to 100 microseconds. The SPU
+tasks wait for work with cellSpursWaitSignal() and yield their SPU to other
+SPURS work between jobs.
+
 
 Notes:
 

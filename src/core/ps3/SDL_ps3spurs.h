@@ -31,6 +31,14 @@
    own, so SPU programs can't be given buffers there */
 extern SDL_bool PS3_SPUCanAccess(const void *p, size_t len);
 
+/* One pause while waiting for an SPU job that was sent at 'start' (the
+   time base, __mftb()). Most jobs take a few tens of microseconds, less
+   than sleeping and being woken up does, so the first 50 microseconds
+   spin, leaving the issue slots to the PPU's other hardware thread. After
+   that the thread sleeps between looks, so other threads get the PPU
+   however long the SPUs take (when a game's own SPU work keeps them, say). */
+extern void PS3_PauseForSPU(Uint64 start);
+
 /* SDL's SPURS instances, set up by the hints: audio's (which
    SDL_PS3AcquireSPURS() gives too) and the render driver's, which are
    separate or the same one. The number of SPUs the instance has is put in

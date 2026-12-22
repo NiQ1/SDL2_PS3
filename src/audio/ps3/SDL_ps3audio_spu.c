@@ -34,9 +34,10 @@
    the thread sleeps while it waits, woken by a SPURS event flag the task
    sets, so the PPU runs the game's other threads meanwhile; for short ones
    it spins, as going to sleep and waking up costs the PPU more than that
-   (about 5 microseconds) and makes the job take longer (about 20). Only one
-   thread
-   uses the SPU at a time, and the others do their work on the PPU meanwhile
+   (about 5 microseconds) and makes the job take longer (about 20), but
+   only for 50 microseconds: then it sleeps between looks, if the SPU is
+   kept from the job (PS3_PauseForSPU()). Only one thread uses the SPU at a
+   time, and the others do their work on the PPU meanwhile
    instead of waiting. */
 
 #include "SDL_audio.h"
@@ -116,14 +117,16 @@ static PS3AUDIO_SPUJob *spu_job;
 static PS3AUDIO_SPUDone *spu_done;
 static struct CellSpurs *spu_spurs;
 static PS3_SPURSTasks *spu_tasks;
-static CellSpursEventFlag *spu_flag; /* NULL if the PPU spins instead */
+static CellSpursEventFlag *spu_flag; /* NULL if the PPU looks every so often instead */
 static Uint32 spu_number;
 
 /* Sends the job in spu_job and waits up to timeout ms (forever if 0) for it,
-   asleep if long_job says it takes long enough to be worth it. With a
-   timeout the PPU spins, as the event flag has no timeout. */
+   asleep if long_job says it takes long enough to be worth it. Otherwise,
+   and with a timeout, as the event flag has none, the PPU looks every so
+   often (PS3_PauseForSPU()). */
 static SDL_bool PS3AUDIO_SendSPUJob(Uint32 timeout, SDL_bool long_job)
 {
+    const Uint64 sent = __mftb();
     const Uint64 start = timeout ? SDL_GetTicks64() : 0;
     const SDL_bool sleep = (spu_flag && long_job && !timeout) ? SDL_TRUE : SDL_FALSE;
     Uint32 number = ++spu_number;
@@ -150,10 +153,7 @@ static SDL_bool PS3AUDIO_SendSPUJob(Uint32 timeout, SDL_bool long_job)
             if (timeout && SDL_GetTicks64() - start > timeout) {
                 return SDL_FALSE;
             }
-            /* Spinning leaves the issue slots to the PPU's other hardware
-               thread (lowering the thread's priority would too, but a game
-               isn't allowed to) */
-            __db16cyc();
+            PS3_PauseForSPU(sent);
         }
     }
     __lwsync(); /* the results are read after the SPU wrote them */
@@ -161,7 +161,7 @@ static SDL_bool PS3AUDIO_SendSPUJob(Uint32 timeout, SDL_bool long_job)
 }
 
 /* The event flag the task wakes the waiting thread with; without it the
-   thread spins */
+   thread looks every so often */
 static void PS3AUDIO_CreateFlag(void)
 {
     spu_flag = (CellSpursEventFlag *)memalign(CELL_SPURS_EVENT_FLAG_ALIGN, sizeof(CellSpursEventFlag));

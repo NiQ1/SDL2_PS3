@@ -43,6 +43,9 @@
 #include "SDL_ps3spurs.h"
 
 #include <stdlib.h>
+#include <ppu_intrinsics.h>
+#include <sys/sys_time.h>
+#include <sys/timer.h>
 
 #define PS3_SPURS_SHARED_SPUS  2    /* default SPUs of the shared instance */
 #define PS3_SPURS_AUDIO_SPUS   2    /* default SPUs of the audio instance */
@@ -53,6 +56,8 @@
 #define PS3_SPURS_MAX_TASKS    6
 #define PS3_STACK_SEGMENT      0xD  /* where lv2 puts PPU thread stacks */
 #define PS3_LS_SIZE            0x40000
+#define PS3_SPIN_US            50   /* waits for SPU jobs spin this long, then sleep */
+#define PS3_SLEEP_US           30   /* between looks after that */
 
 struct PS3_SPURSTasks
 {
@@ -67,6 +72,20 @@ static SDL_bool spurs_shared;        /* how the instances were set up */
 static CellSpurs *spurs[PS3_SPURS_NUM_USERS];
 static int spurs_spus[PS3_SPURS_NUM_USERS];
 static int spurs_refcount[PS3_SPURS_NUM_USERS];
+
+void PS3_PauseForSPU(Uint64 start)
+{
+    static Uint64 spin_ticks;
+
+    if (!spin_ticks) {
+        spin_ticks = sys_time_get_timebase_frequency() * PS3_SPIN_US / 1000000;
+    }
+    if (__mftb() - start < spin_ticks) {
+        __db16cyc();
+    } else {
+        sys_timer_usleep(PS3_SLEEP_US);
+    }
+}
 
 SDL_bool PS3_SPUCanAccess(const void *p, size_t len)
 {

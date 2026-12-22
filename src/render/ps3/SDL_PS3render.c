@@ -66,7 +66,8 @@
      so. The SPU program is spu/SDL_ps3_spucopy.spu.c. For large copies the
      CPU sleeps while it waits, woken by a SPURS event flag the tasks set,
      so the game's other threads can run; for smaller ones it spins, as
-     sleeping and waking up costs more than that.
+     sleeping and waking up costs more than that, but at most for 50
+     microseconds before sleeping between looks (PS3_PauseForSPU()).
    - The RSX writes a fence value into a label after each batch of commands;
      memory it may still be using (streaming buffer space, destroyed textures)
      is reused once it passed the fence that follows the last use.
@@ -461,7 +462,7 @@ typedef struct
     CellSpurs *spurs;
     PS3_SPURSTasks *spu_tasks;
     PS3_SPUShared *spu_shared;
-    CellSpursEventFlag *spu_flag; /* NULL if the CPU spins instead */
+    CellSpursEventFlag *spu_flag; /* NULL if the CPU looks every so often instead */
     Uint32 spu_request;    /* number of the last request */
 
     PS3_DrawState drawstate;
@@ -893,10 +894,12 @@ static SDL_bool PS3_SupportsBlendMode(SDL_Renderer *renderer, SDL_BlendMode blen
 /* SPU copies */
 
 /* Has the SPUs copy the request in spu_shared, waiting up to timeout ms
-   (forever if 0) for them to finish, asleep if it's a long copy. With a
-   timeout the CPU spins, as the event flag has no timeout. */
+   (forever if 0) for them to finish: asleep on the event flag if it's a
+   long copy, else looking every so often (PS3_PauseForSPU()), as the event
+   flag has no timeout. */
 static SDL_bool PS3_RunSPUCopy(PS3_RenderData *data, Uint32 timeout, SDL_bool long_copy)
 {
+    const Uint64 sent = __mftb();
     PS3_SPUShared *shared = data->spu_shared;
     const Uint64 start = timeout ? SDL_GetTicks64() : 0;
     const int count = PS3_GetSPURSTaskCount(data->spu_tasks);
@@ -941,7 +944,7 @@ static SDL_bool PS3_RunSPUCopy(PS3_RenderData *data, Uint32 timeout, SDL_bool lo
             if (timeout && SDL_GetTicks64() - start > timeout) {
                 return SDL_FALSE;
             }
-            __db16cyc(); /* leaves the issue slots to the other hardware thread */
+            PS3_PauseForSPU(sent);
         }
     }
     __lwsync();
@@ -994,7 +997,7 @@ static SDL_bool PS3_StartSPUs(PS3_RenderData *data)
     if (!data->spurs) {
         goto failed;
     }
-    /* Without the event flag the CPU spins while it waits */
+    /* Without the event flag the CPU looks every so often while it waits */
     data->spu_flag = (CellSpursEventFlag *)memalign(CELL_SPURS_EVENT_FLAG_ALIGN, sizeof(CellSpursEventFlag));
     if (data->spu_flag &&
         (cellSpursEventFlagInitializeIWL(data->spurs, data->spu_flag, CELL_SPURS_EVENT_FLAG_CLEAR_AUTO,
