@@ -82,6 +82,10 @@ void TestSatelliteLibraries(void)
             SDL_Color white = { 255, 255, 255, 255 };
             SDL_Surface *text = TTF_RenderUTF8_Blended(font, "Hello", white);
             SDL_Log("Rendered text: %dx%d", text ? text->w : 0, text ? text->h : 0);
+            /* Declared without SDLCALL, so the shared library's export list
+               must pick them up some other way */
+            SDL_Log("Kerning of AV: %d, SDF: %d",
+                    TTF_GetFontKerningSizeGlyphs32(font, 'A', 'V'), (int)TTF_GetFontSDF(font));
             SDL_FreeSurface(text);
             TTF_CloseFont(font);
         } else {
