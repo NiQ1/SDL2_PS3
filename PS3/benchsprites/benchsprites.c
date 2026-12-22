@@ -369,26 +369,36 @@ static void DrawScene(SDL_Renderer *renderer, const Resources *res, DrawKind kin
     }
 }
 
+/* The format of the large texture, from the argument "big=<format>" */
+static Uint32 big_format = SDL_PIXELFORMAT_ARGB8888;
+
 /* A large opaque texture with noise, so no two neighbouring texels match */
 static SDL_Texture *CreateBigTexture(SDL_Renderer *renderer)
 {
-    SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, BIG_SIZE, BIG_SIZE);
+    SDL_Texture *texture = SDL_CreateTexture(renderer, big_format, SDL_TEXTUREACCESS_STATIC, BIG_SIZE, BIG_SIZE);
+    const int pitch = BIG_SIZE * SDL_BYTESPERPIXEL(big_format);
     Uint32 *pixels;
+    void *converted;
     int i;
 
     if (!texture) {
         return NULL;
     }
     pixels = (Uint32 *)SDL_malloc(BIG_SIZE * BIG_SIZE * 4);
-    if (!pixels) {
+    converted = SDL_malloc(BIG_SIZE * pitch);
+    if (!pixels || !converted) {
+        SDL_free(pixels);
+        SDL_free(converted);
         SDL_DestroyTexture(texture);
         return NULL;
     }
     for (i = 0; i < BIG_SIZE * BIG_SIZE; ++i) {
         pixels[i] = 0xFF000000 | (Random() & 0xFFFFFF);
     }
-    SDL_UpdateTexture(texture, NULL, pixels, BIG_SIZE * 4);
+    SDL_ConvertPixels(BIG_SIZE, BIG_SIZE, SDL_PIXELFORMAT_ARGB8888, pixels, BIG_SIZE * 4, big_format, converted, pitch);
+    SDL_UpdateTexture(texture, NULL, converted, pitch);
     SDL_free(pixels);
+    SDL_free(converted);
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
     return texture;
 }
@@ -447,12 +457,26 @@ int main(int argc, char *argv[])
     size_t i;
 
     /* "linear" keeps all textures row by row, without swizzling them on the
-       PS3; "filter" filters scaled textures */
+       PS3; "filter" filters scaled textures; "big=RGB24" (or another format
+       listed below) makes the large texture in that format */
     for (i = 1; i < (size_t)argc; ++i) {
         if (SDL_strcmp(argv[i], "linear") == 0) {
             SDL_SetHint("SDL_PS3_RENDER_SWIZZLE", "0"); /* SDL_HINT_PS3_RENDER_SWIZZLE */
         } else if (SDL_strcmp(argv[i], "filter") == 0) {
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+        } else if (SDL_strncmp(argv[i], "big=", 4) == 0) {
+            static const Uint32 formats[] = {
+                SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_RGB24,
+                SDL_PIXELFORMAT_BGR24, SDL_PIXELFORMAT_RGB332, SDL_PIXELFORMAT_ARGB2101010
+            };
+            size_t f;
+
+            for (f = 0; f < SDL_arraysize(formats); ++f) {
+                /* Names without SDL_PIXELFORMAT_ */
+                if (SDL_strcmp(argv[i] + 4, SDL_GetPixelFormatName(formats[f]) + 16) == 0) {
+                    big_format = formats[f];
+                }
+            }
         }
     }
 
@@ -471,7 +495,8 @@ int main(int argc, char *argv[])
         return 1;
     }
     SDL_GetRendererInfo(renderer, &info);
-    SDL_Log("BENCH renderer %s, %s", info.name, (info.flags & SDL_RENDERER_PRESENTVSYNC) ? "vsync on" : "vsync off");
+    SDL_Log("BENCH renderer %s, %s, big texture %s", info.name, (info.flags & SDL_RENDERER_PRESENTVSYNC) ? "vsync on" : "vsync off",
+            SDL_GetPixelFormatName(big_format));
 
     verts = (SDL_Vertex *)SDL_calloc(MAX_COUNT * 6, sizeof(SDL_Vertex));
     res.sprite = CreateSpriteTexture(renderer, SDL_FALSE);

@@ -547,7 +547,39 @@ static void SceneCopyBlendedOnly(SDL_Renderer *r, Resources *res)
    and then in part, drawn scaled up without filtering. Renderers may keep
    static textures in another layout (the PS3's swizzles them when their
    sides are powers of two), so this checks every texel lands in place. */
+/* SDL_ConvertPixels() can't make RGB332 (it writes the same value for every
+   pixel), so those pixels are mapped one by one */
+static void ConvertToFormat(int w, int h, const Uint32 *argb, Uint32 format, void *pixels)
+{
+    if (format == SDL_PIXELFORMAT_RGB332) {
+        SDL_PixelFormat *to = SDL_AllocFormat(format);
+        int i;
+
+        for (i = 0; i < w * h; ++i) {
+            ((Uint8 *)pixels)[i] = (Uint8)SDL_MapRGB(to, (Uint8)(argb[i] >> 16), (Uint8)(argb[i] >> 8), (Uint8)argb[i]);
+        }
+        SDL_FreeFormat(to);
+    } else {
+        SDL_ConvertPixels(w, h, SDL_PIXELFORMAT_ARGB8888, argb, w * 4, format, pixels, w * SDL_BYTESPERPIXEL(format));
+    }
+}
+
+/* Draws the part of 'w' x 'h' at 'sx', 'sy' of a static texture made as
+   DrawStaticTexture() makes it, scaled up; for large textures */
+static void DrawStaticTexturePart(SDL_Renderer *r, Uint32 format, int w, int h, const SDL_Rect *src, int x, int y, int scale);
+
 static void DrawStaticTexture(SDL_Renderer *r, Uint32 format, int w, int h, int x, int y, int scale)
+{
+    SDL_Rect all;
+
+    all.x = 0;
+    all.y = 0;
+    all.w = w;
+    all.h = h;
+    DrawStaticTexturePart(r, format, w, h, &all, x, y, scale);
+}
+
+static void DrawStaticTexturePart(SDL_Renderer *r, Uint32 format, int w, int h, const SDL_Rect *src, int x, int y, int scale)
 {
     SDL_Texture *t = SDL_CreateTexture(r, format, SDL_TEXTUREACCESS_STATIC, w, h);
     Uint32 *argb = (Uint32 *)SDL_malloc((size_t)w * h * 4);
@@ -566,7 +598,7 @@ static void DrawStaticTexture(SDL_Renderer *r, Uint32 format, int w, int h, int 
     for (i = 0; i < w * h; ++i) {
         argb[i] = 0xFF000000 | ((Uint32)(i * 37) & 0xFF) << 16 | ((Uint32)(i * 11 + 64) & 0xFF) << 8 | (Uint32)((i / w) * 29 & 0xFF);
     }
-    SDL_ConvertPixels(w, h, SDL_PIXELFORMAT_ARGB8888, argb, w * 4, format, pixels, w * bpp);
+    ConvertToFormat(w, h, argb, format, pixels);
     SDL_UpdateTexture(t, NULL, pixels, w * bpp);
 
     /* Then an odd part of it in white and grey stripes */
@@ -577,12 +609,19 @@ static void DrawStaticTexture(SDL_Renderer *r, Uint32 format, int w, int h, int 
     for (i = 0; i < part.w * part.h; ++i) {
         argb[i] = ((i / part.w) & 1) ? 0xFFFFFFFF : 0xFF606060;
     }
-    SDL_ConvertPixels(part.w, part.h, SDL_PIXELFORMAT_ARGB8888, argb, part.w * 4, format, pixels, part.w * bpp);
+    ConvertToFormat(part.w, part.h, argb, format, pixels);
     SDL_UpdateTexture(t, &part, pixels, part.w * bpp);
 
     SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
-    Copy(r, t, x, y, w * scale, h * scale);
+    {
+        SDL_Rect dst;
+        dst.x = x;
+        dst.y = y;
+        dst.w = src->w * scale;
+        dst.h = src->h * scale;
+        SDL_RenderCopy(r, t, src, &dst);
+    }
     SDL_DestroyTexture(t);
     SDL_free(argb);
     SDL_free(pixels);
@@ -608,6 +647,66 @@ static void SceneStaticTextures(SDL_Renderer *r, Resources *res)
     DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB2101010, 16, 8, 90, 206, 3);
     DrawStaticTexture(r, SDL_PIXELFORMAT_BGR565, 32, 8, 150, 206, 3);
     DrawStaticTexture(r, SDL_PIXELFORMAT_RGBA5551, 8, 8, 260, 206, 3);
+    (void)res;
+}
+
+/* The far ends of the largest textures, in a format the RSX reads and in
+   one it can't, and small textures in the formats it can't read with sides
+   that are powers of two (drawn into as swizzled surfaces on the PS3) */
+/* Render targets a pixel wide or high (drawing into a surface a pixel wide
+   used to hang the RSX), drawn into, cleared and drawn scaled up */
+static void DrawTinyTarget(SDL_Renderer *r, int w, int h, int x, int y)
+{
+    SDL_Texture *t = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+
+    if (!t) {
+        SDL_Log("RCMP %dx%d target: %s", w, h, SDL_GetError());
+        return;
+    }
+    SDL_SetRenderTarget(r, t);
+    SDL_SetRenderDrawColor(r, 0, 0, 255, 255);
+    SDL_RenderClear(r);
+    Rect(r, 0, h / 2, w, (h + 1) / 2, 255, 128, 0, 255, SDL_BLENDMODE_NONE);
+    SDL_SetRenderTarget(r, NULL);
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
+    Copy(r, t, x, y, w * 4, h * 4);
+    SDL_DestroyTexture(t);
+}
+
+static void SceneLargeStaticTextures(SDL_Renderer *r, Resources *res)
+{
+    SDL_Rect src;
+
+    Background(r);
+    DrawTinyTarget(r, 1, 8, 280, 4);
+    DrawTinyTarget(r, 2, 8, 288, 4);
+    DrawTinyTarget(r, 8, 1, 280, 40);
+    DrawTinyTarget(r, 1, 1, 280, 48);
+    src.x = 4096 - 48;
+    src.y = 0;
+    src.w = 48;
+    src.h = 16;
+    DrawStaticTexturePart(r, SDL_PIXELFORMAT_ARGB8888, 4096, 16, &src, 4, 4, 3);
+    DrawStaticTexturePart(r, SDL_PIXELFORMAT_RGB24, 4096, 16, &src, 160, 4, 3);
+    src.x = 0;
+    src.y = 4096 - 40;
+    src.w = 16;
+    src.h = 40;
+    DrawStaticTexturePart(r, SDL_PIXELFORMAT_ARGB8888, 16, 4096, &src, 4, 60, 3);
+    DrawStaticTexturePart(r, SDL_PIXELFORMAT_RGB24, 16, 4096, &src, 60, 60, 3);
+    src.x = 2048 - 32;
+    src.y = 1024 - 24;
+    src.w = 48;
+    src.h = 40;
+    DrawStaticTexturePart(r, SDL_PIXELFORMAT_RGB24, 2048, 1024, &src, 120, 60, 3);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_RGB24, 32, 16, 4, 186, 2);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_BGR24, 8, 16, 80, 186, 2);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_RGB332, 16, 16, 110, 186, 2);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB2101010, 1, 8, 150, 186, 4);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_RGB332, 4, 1, 164, 186, 4);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_ARGB2101010, 64, 8, 190, 186, 2);
+    DrawStaticTexture(r, SDL_PIXELFORMAT_BGR24, 8, 8, 190, 206, 2);
     (void)res;
 }
 
@@ -692,6 +791,7 @@ static const Scene scenes[] = {
     { "targets kept", SceneTargetsKept, 0.0 },
     { "static textures", SceneStaticTextures, 0.0 },
     { "target updated in another format", SceneTargetUpdateFormat, 0.0 },
+    { "large static textures", SceneLargeStaticTextures, 0.0 },
 };
 
 static int ChannelDiff(Uint32 a, Uint32 b)

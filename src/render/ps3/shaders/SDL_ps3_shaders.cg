@@ -173,3 +173,95 @@ float4 FS_ARGB2101010(float2 texcoord : TEXCOORD0,
     float b = (b2 - high2 * 4.0) * 64.0 + floor(b3 / 4.0);
     return float4(r, g, b, a * 85.0) / 255.0;
 }
+
+/* Pixels read back in another format: the RSX draws them into an A8R8G8B8
+   surface in main memory, in that format's bytes (bytes 0 to 3 of each
+   texel in its alpha, red, green and blue). The texture remap puts the
+   fields of the format, highest first, in alpha, red, green and blue of the
+   texels read; the texture coordinates are in texels (unnormalized). Every
+   step is on whole numbers below 2^24, so the results are exact. Fields are
+   cut down from 8 bits, as SDL does. */
+
+/* A texel's fields, highest first in alpha, red, green, blue, as a 'bits'
+   wide whole number: each byte divided by 2^(8 - bits) */
+float Pack(float4 t, float4 div, float4 weight)
+{
+    float4 bytes = floor(t * 255.0 + 0.5);
+    float4 fields = floor(bytes / div);
+    return dot(fields, weight);
+}
+
+/* Two pixels to a texel, each in two bytes, high byte first. 'texcoord'
+   is between the two pixels. */
+#define PACK16_SHADER(name, b0, b1, b2, b3)                                              \
+float4 name(float2 texcoord : TEXCOORD0,                                                 \
+            uniform sampler2D tex : TEXUNIT0) : COLOR                                    \
+{                                                                                        \
+    const float4 div = float4(exp2(8 - b1), exp2(8 - b2), exp2(8 - b3), exp2(8 - b0));   \
+    const float4 weight = float4(exp2(b2 + b3), exp2(b3), 1.0, exp2(b1 + b2 + b3));      \
+    float p0 = Pack(tex2D(tex, float2(texcoord.x - 0.5, texcoord.y)), div, weight);      \
+    float p1 = Pack(tex2D(tex, float2(texcoord.x + 0.5, texcoord.y)), div, weight);      \
+    float h0 = floor(p0 / 256.0), h1 = floor(p1 / 256.0);                                \
+    return float4(p0 - h0 * 256.0, h1, p1 - h1 * 256.0, h0) / 255.0;                     \
+}
+
+PACK16_SHADER(FS_PACK16_0565, 0, 5, 6, 5)
+PACK16_SHADER(FS_PACK16_1555, 1, 5, 5, 5)
+PACK16_SHADER(FS_PACK16_5551, 5, 5, 5, 1)
+PACK16_SHADER(FS_PACK16_4444, 4, 4, 4, 4)
+
+/* Four pixels to a texel, a byte each (RGB332). 'texcoord' is in the
+   middle of the four. */
+float4 FS_PACK8_0332(float2 texcoord : TEXCOORD0,
+                     uniform sampler2D tex : TEXUNIT0) : COLOR
+{
+    const float4 div = float4(32.0, 32.0, 64.0, 256.0);
+    const float4 weight = float4(32.0, 4.0, 1.0, 0.0);
+    float p0 = Pack(tex2D(tex, float2(texcoord.x - 1.5, texcoord.y)), div, weight);
+    float p1 = Pack(tex2D(tex, float2(texcoord.x - 0.5, texcoord.y)), div, weight);
+    float p2 = Pack(tex2D(tex, float2(texcoord.x + 0.5, texcoord.y)), div, weight);
+    float p3 = Pack(tex2D(tex, float2(texcoord.x + 1.5, texcoord.y)), div, weight);
+    return float4(p1, p2, p3, p0) / 255.0;
+}
+
+/* ARGB2101010, as SDL's ARGB2101010_FROM_RGBA: v ? v * 4 + 3 : 0 for each
+   colour, and (a * 3) / 255 for alpha */
+float4 FS_PACK_ARGB2101010(float2 texcoord : TEXCOORD0,
+                           uniform sampler2D tex : TEXUNIT0) : COLOR
+{
+    float4 t = floor(tex2D(tex, texcoord) * 255.0 + 0.5);
+    float a = step(84.5, t.w) + step(169.5, t.w) + step(254.5, t.w);
+    float3 c = t.xyz * 4.0 + 3.0 * min(t.xyz, 1.0);
+    float r_high = floor(c.x / 16.0), g_high = floor(c.y / 64.0), b_high = floor(c.z / 256.0);
+    return float4((c.x - r_high * 16.0) * 16.0 + g_high,
+                  (c.y - g_high * 64.0) * 4.0 + b_high,
+                  c.z - b_high * 256.0,
+                  a * 64.0 + r_high) / 255.0;
+}
+
+/* 24 bit: the four bytes of texel x are bytes 4x to 4x + 3 of the row, byte
+   i being channel i % 3 (red, green or blue of the remapped texel) of pixel
+   i / 3. 'texcoord' is the texel's own position in source pixels, so the
+   row's first pixel is at texcoord.x - x. */
+float Channel(float4 t, float c)
+{
+    float first = 1.0 - min(c, 1.0), last = max(c - 1.0, 0.0);
+    return dot(t.xyz, float3(first, 1.0 - first - last, last));
+}
+
+float Byte24(sampler2D tex, float start, float y, float i)
+{
+    float p = floor(i / 3.0);
+    return Channel(tex2D(tex, float2(start + p + 0.5, y)), i - p * 3.0);
+}
+
+float4 FS_PACK24(float2 texcoord : TEXCOORD0,
+                 float4 position : WPOS,
+                 uniform sampler2D tex : TEXUNIT0) : COLOR
+{
+    float x = floor(position.x);
+    float start = floor(texcoord.x) - x;
+    float i = x * 4.0;
+    return float4(Byte24(tex, start, texcoord.y, i + 1.0), Byte24(tex, start, texcoord.y, i + 2.0),
+                  Byte24(tex, start, texcoord.y, i + 3.0), Byte24(tex, start, texcoord.y, i));
+}

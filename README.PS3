@@ -105,8 +105,13 @@ Implementation notes:
   the RSX, which converts them on the way. The formats the RSX can't read
   (RGB24, BGR24, RGB332, ARGB2101010) are kept as ARGB8888, and updates are
   drawn into them in the same way, decoded from their bytes by fragment
-  programs. SDL_RenderReadPixels() in other formats is converted with VMX,
-  2 to 20 times faster than SDL's SDL_ConvertPixels(). Most of these formats reach the renderer through a
+  programs; those with sides that are powers of two are swizzled too.
+  SDL_RenderReadPixels() in another format than the screen's or the
+  target's has the RSX write the pixels in that format, packed by fragment
+  programs, so it takes about as long as reading them back unconverted
+  (12 to 15 ms for 1920x1080, against 33 to 195 ms converting with SDL's
+  SDL_ConvertPixels()). Formats SDL_RenderReadPixels() takes that aren't
+  RGB are converted by SDL. Most of these formats reach the renderer through a
   fork hook (see "Merging SDL3"). SDL_ConvertPixels() to RGB332 is broken
   in SDL itself (every pixel gets the same value, or none), so the renderer
   gives RGB332 what SDL_MapRGB() would. Large

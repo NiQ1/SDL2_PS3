@@ -641,6 +641,98 @@ int PS3_ConvertPixels(int width, int height,
     return 0;
 }
 
+SDL_bool PS3_GetPackLayout(Uint32 src_format, Uint32 dst_format, PS3_PackLayout *pack)
+{
+    PS3_Layout src_layout, dst_layout;
+    PS3_Padding padding;
+    int c, i, pad_slot;
+
+    if (!PS3_GetLayout(src_format, &src_layout) || !PS3_GetLayout(dst_format, &dst_layout)) {
+        return SDL_FALSE;
+    }
+    padding = PS3_GetPadding(&src_layout, &dst_layout);
+    switch (padding) {
+    case PS3_PAD_ZERO:
+        pad_slot = PS3_SLOT_ZERO;
+        break;
+    case PS3_PAD_ONES:
+        pad_slot = PS3_SLOT_ONES;
+        break;
+    case PS3_PAD_ALPHA:
+        pad_slot = PS3_SLOT_A;
+        break;
+    case PS3_PAD_RAW:
+        pad_slot = PS3_SLOT_RAW;
+        break;
+    case PS3_PAD_KEEP:
+        pad_slot = PS3_SLOT_KEEP;
+        break;
+    default:
+        return SDL_FALSE;
+    }
+
+    SDL_zerop(pack);
+    if (dst_layout.kind == PS3_KIND_BYTES) {
+        pack->kind = (dst_layout.bpp == 4) ? PS3_PACK_BYTES32 : PS3_PACK_BYTES24;
+        for (i = 0; i < 4; ++i) {
+            pack->slots[i] = PS3_SLOT_ZERO;
+        }
+        for (c = 0; c < PS3_CHANNELS; ++c) {
+            if (dst_layout.bits[c]) {
+                pack->slots[PS3_ByteOf(&dst_layout, c)] = c;
+            }
+        }
+        if (dst_layout.pad_byte >= 0) {
+            pack->slots[dst_layout.pad_byte] = pad_slot;
+        }
+    } else if (dst_layout.kind == PS3_KIND_PACKED) {
+        /* Fields from the highest bit down; bits without a channel are 0, as
+           PS3_Encode() leaves them. Unused fields go first. */
+        int fields[8], field_bits[8], count = 0, top = dst_layout.bpp * 8;
+        for (;;) {
+            int next = -1;
+            for (c = 0; c < PS3_CHANNELS; ++c) {
+                if (dst_layout.bits[c] && dst_layout.shift[c] + dst_layout.bits[c] <= top &&
+                    (next < 0 || dst_layout.shift[c] > dst_layout.shift[next])) {
+                    next = c;
+                }
+            }
+            if (next < 0) {
+                if (top > 0) {
+                    fields[count] = PS3_SLOT_ZERO;
+                    field_bits[count++] = top;
+                }
+                break;
+            }
+            if (dst_layout.shift[next] + dst_layout.bits[next] < top) {
+                fields[count] = PS3_SLOT_ZERO;
+                field_bits[count++] = top - dst_layout.shift[next] - dst_layout.bits[next];
+            }
+            fields[count] = next;
+            field_bits[count++] = dst_layout.bits[next];
+            top = dst_layout.shift[next];
+            if (count > 4) {
+                return SDL_FALSE;
+            }
+        }
+        if (count > 4) {
+            return SDL_FALSE;
+        }
+        pack->kind = (dst_layout.bpp == 2) ? PS3_PACK_16 : PS3_PACK_8;
+        for (i = 0; i < 4; ++i) {
+            const int from = i - (4 - count);
+            pack->slots[i] = (from >= 0) ? fields[from] : PS3_SLOT_ZERO;
+            pack->bits[i] = (from >= 0) ? field_bits[from] : 0;
+        }
+    } else {
+        pack->kind = PS3_PACK_WIDE;
+        for (i = 0; i < 4; ++i) {
+            pack->slots[i] = i;
+        }
+    }
+    return SDL_TRUE;
+}
+
 #endif /* SDL_VIDEO_RENDER_PS3 */
 
 /* vi: set ts=4 sw=4 expandtab: */

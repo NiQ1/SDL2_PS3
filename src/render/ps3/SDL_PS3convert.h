@@ -24,11 +24,43 @@
 #define SDL_PS3convert_h_
 
 /* Pixel conversion for the PS3 renderer, with VMX. SDL_ConvertPixels() is
-   slow on the PPU. The renderer converts pixels read back in another
-   format, and updates in a format the RSX can neither read nor draw in
-   (there are none in SDL 2 now). The results are SDL_ConvertPixels()'s,
-   except for RGB332, which SDL_ConvertPixels() can't make (see
-   SDL_PS3convert.c). */
+   slow on the PPU. The RSX converts most pixels read back in another format
+   itself, as PS3_GetPackLayout() describes; the CPU converts the rest, and
+   updates in a format the RSX can neither read nor draw in (there are none
+   in SDL 2 now). The results are SDL_ConvertPixels()'s, except for RGB332,
+   which SDL_ConvertPixels() can't make (see SDL_PS3convert.c). */
+
+/* How pixels are laid out in a format, for the RSX to write them */
+typedef enum
+{
+    PS3_PACK_BYTES32, /* a byte for each slot, in memory order */
+    PS3_PACK_BYTES24, /* the same, in 3 bytes */
+    PS3_PACK_16,      /* 16 bit pixels with 4 fields of 'bits', highest first */
+    PS3_PACK_8,       /* the same in 8 bits */
+    PS3_PACK_WIDE     /* ARGB2101010: alpha, red, green and blue slots */
+} PS3_PackKind;
+
+/* What a slot gets */
+#define PS3_SLOT_A     0  /* alpha, 0xFF from a source without it */
+#define PS3_SLOT_R     1
+#define PS3_SLOT_G     2
+#define PS3_SLOT_B     3
+#define PS3_SLOT_ZERO  4
+#define PS3_SLOT_ONES  5
+#define PS3_SLOT_RAW   6  /* the source's own padding byte */
+#define PS3_SLOT_KEEP  7  /* left as it was in the destination */
+
+typedef struct
+{
+    PS3_PackKind kind;
+    int slots[4];
+    int bits[4]; /* PS3_PACK_16 and PS3_PACK_8: 0 for an unused field */
+} PS3_PackLayout;
+
+/* How pixels converted from 'src_format' (ARGB8888 or RGB888) to
+   'dst_format' are laid out, padding as SDL_ConvertPixels() would do it.
+   SDL_FALSE when the RSX can't make them (formats that aren't RGB) */
+extern SDL_bool PS3_GetPackLayout(Uint32 src_format, Uint32 dst_format, PS3_PackLayout *pack);
 
 /* Whether PS3_ConvertPixels() converts this format itself: any format but
    palettized and YUV ones */
