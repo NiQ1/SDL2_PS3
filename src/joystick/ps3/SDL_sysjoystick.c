@@ -274,6 +274,27 @@ static int PS3_JoystickOpen(SDL_Joystick *joystick, int device_index)
     return 0;
 }
 
+/* The pad port of an open joystick of this driver, for the haptic driver:
+   games can change the player index, so it can't tell the port from that */
+int PS3_JoystickGetPort(SDL_Joystick *joystick)
+{
+    return joystick->hwdata ? joystick->hwdata->port : -1;
+}
+
+/* The large motor's speed for an SDL rumble strength. Measured on a
+   DUALSHOCK 3, the motor (0-255) can hardly be felt below about 96, where
+   it gives a weak rumble, and feels strong from about 160, so strengths
+   are spread over 96-255: the weakest rumble can still be felt. */
+#define PS3_LARGE_MOTOR_MIN 96
+
+Uint8 PS3_JoystickLargeMotorSpeed(Uint16 strength)
+{
+    if (strength == 0) {
+        return 0;
+    }
+    return (Uint8)(PS3_LARGE_MOTOR_MIN + ((255 - PS3_LARGE_MOTOR_MIN) * (Uint32)strength + 65534) / 65535);
+}
+
 static int PS3_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
 {
     const int port = joystick->hwdata->port;
@@ -287,7 +308,7 @@ static int PS3_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency_rumbl
        motor[1] is the large (low frequency) motor, with a 0-255 speed */
     SDL_zero(param);
     param.motor[0] = high_frequency_rumble ? 1 : 0;
-    param.motor[1] = (Uint8)(low_frequency_rumble >> 8);
+    param.motor[1] = PS3_JoystickLargeMotorSpeed(low_frequency_rumble);
     if (cellPadSetActDirect(port, &param) != CELL_PAD_OK) {
         return SDL_SetError("cellPadSetActDirect() failed");
     }
