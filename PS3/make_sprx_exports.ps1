@@ -2,8 +2,9 @@
 # libraries (SDL_mixer, SDL_image, SDL_ttf, SDL_net), built with
 # /p:SDLPS3Library=Shared: the module's information and the library it
 # exports, which is every function its public header declares with
-# "extern DECLSPEC ... SDLCALL". The build runs it, so the list follows the
-# header.
+# "extern DECLSPEC" (SDLCALL and an SDL_DEPRECATED before DECLSPEC are
+# optional: SDL_ttf's header has both kinds). The build runs it, so the
+# list follows the header.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File make_sprx_exports.ps1 <name> <header> <output.c>
 
@@ -16,7 +17,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $text = [IO.File]::ReadAllText($Header)
-$found = [regex]::Matches($text, 'extern\s+DECLSPEC\b[^;{]*?\bSDLCALL\s+(\w+)\s*\(')
+$text = [regex]::Replace($text, '(?s)/\*.*?\*/', '')
+$found = [regex]::Matches($text, 'extern\s+(?:SDL_DEPRECATED\s+)?DECLSPEC\b[^;{(]*?(\w+)\s*\(')
 $functions = New-Object 'System.Collections.Generic.List[string]'
 foreach ($m in $found) {
     $f = $m.Groups[1].Value

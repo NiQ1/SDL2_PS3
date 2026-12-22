@@ -96,7 +96,9 @@ The system doesn't relocate DLLs, so each has its own address: SDL.xex at
 The DLLs export the libraries' whole API by number (the only way the system
 finds a DLL's exports): SDL's from src/dynapi/SDL_dynapi_procs.h, the
 others' from their public headers (Xbox360/make_dll_exports.ps1 lists them
-when building). The exports are small stubs that jump to the functions,
+when building; a function added to the list later is given a number after
+the others, so that programs built earlier keep working). The exports are
+small stubs that jump to the functions,
 because the system's loader gets the calls wrong for a function at an
 address whose low 16 bits are 0 (see src/core/xbox360/SDL_xbox360dll.h).
 

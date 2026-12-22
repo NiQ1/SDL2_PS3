@@ -6,6 +6,10 @@
 # the stubs described in src/core/xbox360/SDL_xbox360dll.h. The build runs
 # it, so the list follows the header.
 #
+# Functions declared without SDLCALL, or with SDL_DEPRECATED before
+# DECLSPEC (SDL_ttf's header has both kinds), were missed at first; they
+# come after all the others, so that the others keep their numbers.
+#
 #   powershell -NoProfile -ExecutionPolicy Bypass -File make_dll_exports.ps1 <name> <header> <output.c>
 
 param(
@@ -19,6 +23,14 @@ $ErrorActionPreference = 'Stop'
 $text = [IO.File]::ReadAllText($Header)
 $found = [regex]::Matches($text, 'extern\s+DECLSPEC\b[^;{]*?\bSDLCALL\s+(\w+)\s*\(')
 $functions = New-Object 'System.Collections.Generic.List[string]'
+foreach ($m in $found) {
+    $f = $m.Groups[1].Value
+    if (-not $functions.Contains($f)) {
+        $functions.Add($f)
+    }
+}
+$uncommented = [regex]::Replace($text, '(?s)/\*.*?\*/', '')
+$found = [regex]::Matches($uncommented, 'extern\s+(?:SDL_DEPRECATED\s+)?DECLSPEC\b[^;{(]*?(\w+)\s*\(')
 foreach ($m in $found) {
     $f = $m.Groups[1].Value
     if (-not $functions.Contains($f)) {
